@@ -15,6 +15,8 @@
  */
 package org.springaicommunity.playground.service.mcp.bundle;
 
+import org.springaicommunity.playground.observability.source.OtlpCollector;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.mcp.risk.McpComposition;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,12 @@ public class BundleArtifactWriter {
     public static final String HOST_GATEWAY = "host.docker.internal:host-gateway";
     static final String BUNDLE_ACTUATOR_ENDPOINTS = "health,info,metrics,prometheus," + BundleStatusEndpoint.ID;
     static final String UI_ENABLED_ENV = "SPRING_AI_PLAYGROUND_UI_ENABLED";
+    static final String SOURCE_KIND_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_KIND";
+    static final String SOURCE_NAME_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_NAME";
+    static final String SOURCE_SHIPYARD_SERVER_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_SHIPYARDSERVER";
+    static final String SOURCE_SHIPYARD_TARGET_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_SHIPYARDTARGET";
+    static final String SOURCE_INSTANCE_ID_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_INSTANCEID";
+    static final String SOURCE_ENVIRONMENT_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_ENVIRONMENT";
     private static final String DOCKERIGNORE = """
             *
             !home
@@ -187,6 +195,11 @@ public class BundleArtifactWriter {
         dockerfile.append("ENV SPRING_AI_MCP_SERVER_VERSION=").append(manifest.server().version()).append('\n');
         dockerfile.append("ENV MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=").append(BUNDLE_ACTUATOR_ENDPOINTS)
                 .append('\n');
+        dockerfile.append("ENV ").append(SOURCE_KIND_ENV).append('=').append(SourceIdentity.Kind.SHIPYARD.label())
+                .append('\n');
+        dockerfile.append("ENV ").append(SOURCE_NAME_ENV).append('=').append(manifest.server().name()).append('\n');
+        dockerfile.append("ENV ").append(SOURCE_SHIPYARD_SERVER_ENV).append('=').append(manifest.server().name())
+                .append('\n');
         for (String line : modelEnvLines(manifest.requires().models())) {
             dockerfile.append("ENV ").append(line).append('\n');
         }
@@ -217,7 +230,19 @@ public class BundleArtifactWriter {
                     .append(CONTAINER_OLLAMA_BASE_URL).append("}\"\n");
         }
         yaml.append("      SPRING_AI_PLAYGROUND_MCPSERVER_AUTHTOKEN: \"${SAIP_MCP_AUTH_TOKEN:-}\"\n");
+        SourceIdentity shipped = SourceIdentity.forShippedServer(manifest.server().name(), DeployTarget.LOCAL_NAME,
+                null);
+        composeEnv(yaml, SOURCE_SHIPYARD_TARGET_ENV, SourceIdentity.SHIPYARD_TARGET_ENV, shipped.shipyardTarget());
+        composeEnv(yaml, SOURCE_INSTANCE_ID_ENV, SourceIdentity.INSTANCE_ID_ENV, shipped.instanceId());
+        composeEnv(yaml, SOURCE_ENVIRONMENT_ENV, SourceIdentity.ENVIRONMENT_ENV, "");
+        OtlpCollector.NONE.containerEnvironment().keySet()
+                .forEach(variable -> composeEnv(yaml, variable, variable, ""));
         return yaml.toString();
+    }
+
+    private static void composeEnv(StringBuilder yaml, String containerName, String hostName, String fallback) {
+        yaml.append("      ").append(containerName).append(": \"${").append(hostName).append(":-").append(fallback)
+                .append("}\"\n");
     }
 
     private String readme(BundleManifest manifest, ShipRequest request,
@@ -263,6 +288,28 @@ public class BundleArtifactWriter {
                         .append(envVar.secret() ? "yes" : "no").append(" |\n");
             }
         }
+
+        md.append("\n## Telemetry (optional)\n\nThe server reports to an OpenTelemetry collector as `service.name=")
+                .append(manifest.server().name()).append("`, `saip.source.kind=shipyard`, `saip.shipyard.server=")
+                .append(manifest.server().name()).append("` and `saip.shipyard.target=<target>`, so it stays apart ")
+                .append("from the app that shipped it. Nothing is sent unless the standard OpenTelemetry variable `")
+                .append(OtlpCollector.ENDPOINT_ENV)
+                .append("` is set in the compose environment, for example ")
+                .append("`http://host.docker.internal:4318` for a collector on the Docker host; traces, metrics and ")
+                .append("logs then go to its `/v1/*` paths. `").append(OtlpCollector.HEADERS_ENV)
+                .append("` carries the collector's credentials when it needs them, and the per-signal `")
+                .append(OtlpCollector.TRACES_ENDPOINT_ENV).append("`, `").append(OtlpCollector.METRICS_ENDPOINT_ENV)
+                .append("` and `").append(OtlpCollector.LOGS_ENDPOINT_ENV).append("` send one signal elsewhere. `")
+                .append(OtlpCollector.PROTOCOL_ENV).append("=").append(OtlpCollector.GRPC_PROTOCOL)
+                .append("` (or the per-signal `").append(OtlpCollector.TRACES_PROTOCOL_ENV).append("` and `")
+                .append(OtlpCollector.LOGS_PROTOCOL_ENV)
+                .append("`) sends traces and logs over gRPC; metrics always use HTTP. `")
+                .append(SourceIdentity.SHIPYARD_TARGET_ENV)
+                .append("` (default `local`), `").append(SourceIdentity.INSTANCE_ID_ENV).append("` (default `")
+                .append(manifest.server().name()).append("@local`) and `").append(SourceIdentity.ENVIRONMENT_ENV)
+                .append("` (unset by default; it becomes `deployment.environment.name`) name the deployment; ")
+                .append("Spring AI Playground sets them when it runs ")
+                .append("the server from its Shipyard tab.\n");
 
         BundleManifest.Models models = manifest.requires().models();
         md.append("\n## Model requirement\n\n");

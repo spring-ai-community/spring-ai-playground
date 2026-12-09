@@ -20,6 +20,8 @@ import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardServer;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardTarget;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.DeployTarget.Origin;
@@ -43,6 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 @Service
 public class DeployTargetService {
@@ -175,12 +178,30 @@ public class DeployTargetService {
         }
         Map<String, String> effective = new LinkedHashMap<>(env);
         RUN_SETTINGS.forEach(name -> configuredRunSetting(name).ifPresent(value -> effective.put(name, value)));
+        effective.putAll(shippedIdentity(entry.name(), target).runEnvironment());
+        effective.putAll(collectorFor(target).containerEnvironment());
         if (target.isRemote() && Optional.ofNullable(effective.get(DockerCliService.AUTH_TOKEN_ENV))
                 .filter(token -> !token.isBlank()).isEmpty()) {
             throw new IllegalArgumentException("A server on a remote target must require a bearer token");
         }
         this.dockerCliService.up(target, entry.dir(), entry.name(), effective);
         remember(entry.name(), target.name());
+    }
+
+    public SourceIdentity shippedIdentity(String serverName, DeployTarget target) {
+        return SourceIdentity.forShippedServer(serverName, target.name(),
+                this.environment.getProperty(SourceIdentity.ENVIRONMENT_PROPERTY),
+                this.environment.getProperty(SourceIdentity.INSTANCE_ID_PROPERTY));
+    }
+
+    public OtlpCollector collector() {
+        return OtlpCollector.resolve(this.environment);
+    }
+
+    public OtlpCollector collectorFor(DeployTarget target) {
+        return target.isRemote()
+                ? collector().reachableThrough(endpoint -> !RunPlanner.loopbackUrl(endpoint), UnaryOperator.identity())
+                : collector().reachableThrough(endpoint -> true, RunPlanner::reachableFromContainer);
     }
 
     public void stop(BundleEntry entry) {

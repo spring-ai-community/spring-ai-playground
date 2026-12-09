@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.service.mcp.bundle;
 
 import io.modelcontextprotocol.spec.McpSchema;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.chat.ChatService;
 import org.springaicommunity.playground.service.chat.ChatService.RagSource;
@@ -65,7 +66,7 @@ public class ShipyardService {
 
     public record ServerState(BundleEntry entry, DeployTarget target, DockerAvailability docker,
             ContainerStatus status, int hostPort, Optional<String> authToken, boolean managedByConfiguration,
-            List<SourceChange> changes) {
+            List<SourceChange> changes, SourceIdentity source) {
 
         public boolean live() {
             return status.state() == ContainerState.RUNNING || status.state() == ContainerState.STARTING;
@@ -148,7 +149,8 @@ public class ShipyardService {
                 : new ContainerStatus(ContainerState.ABSENT, null);
         int hostPort = status.hostPort() != null ? status.hostPort() : entry.effectiveHttpPort();
         return new ServerState(entry, target, docker, status, hostPort, this.deployTargetService.authToken(serverName),
-                this.bundleExportService.managedByConfiguration(serverName), this.freshnessService.changes(entry));
+                this.bundleExportService.managedByConfiguration(serverName), this.freshnessService.changes(entry),
+                this.deployTargetService.shippedIdentity(serverName, target));
     }
 
     public FlowDraft draft(ShipRequest prefill) {

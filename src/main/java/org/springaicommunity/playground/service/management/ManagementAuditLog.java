@@ -52,7 +52,7 @@ public class ManagementAuditLog extends BoundedRingBuffer<ManagementAuditLog.Ent
         addWithEviction(entry);
         logger.info("mgmt.call client={} tool={} level={} outcome={} durationMs={} summary={}", entry.client(),
                 entry.tool(), entry.level(), entry.outcome(), entry.durationMs(), entry.summary());
-        this.meterRegistry.counter("mgmt.call", "tool", entry.tool(), "outcome", entry.outcome().name())
+        this.meterRegistry.counter("saip.mgmt.call", "tool", entry.tool(), "outcome", entry.outcome().name())
                 .increment();
         if (entry.level() != ApprovalLevel.READ || entry.outcome() != ManagementOutcome.OK) {
             this.riskEvents.record(new RiskEvent(entry.epochMs(), RISK_EVENT_TYPE, severityOf(entry),

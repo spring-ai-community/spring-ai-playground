@@ -39,7 +39,7 @@ public final class WrappedExternalToolCallback implements ToolCallback {
     private static final Logger logger = LoggerFactory.getLogger(WrappedExternalToolCallback.class);
 
     private final ToolCallback delegate;
-    public static final String PROXIED_CALL_METER = "mcp.proxied.call";
+    public static final String PROXIED_CALL_METER = "saip.mcp.proxied.call";
 
     private final String compositionId;
     private final String compositionName;

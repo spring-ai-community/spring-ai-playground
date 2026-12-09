@@ -21,6 +21,8 @@ import io.micrometer.core.instrument.Timer;
 import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.client.transport.customizer.McpSyncHttpClientRequestCustomizer;
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
@@ -59,6 +61,7 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,6 +76,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import io.modelcontextprotocol.spec.McpClientTransport;
@@ -135,6 +139,8 @@ public class McpClientService {
     private final ObjectProvider<McpToolRiskEvaluator> riskEvaluatorProvider;
     private final McpNotificationStore notificationStore;
     private final MeterRegistry meterRegistry;
+    private final McpTracePropagation tracePropagation;
+    private final McpLoopbackProof loopbackProof;
     private final Map<String, List<McpSchema.Root>> rootsByServer = new ConcurrentHashMap<>();
 
     private final Map<McpTransportType, McpClientPropertiesService<?>> typeMcpClientPropertiesServiceMap;
@@ -157,6 +163,7 @@ public class McpClientService {
             ObjectProvider<McpToolRiskEvaluator> riskEvaluatorProvider,
             McpNotificationStore notificationStore,
             MeterRegistry meterRegistry,
+            McpTracePropagation tracePropagation, McpLoopbackProof loopbackProof,
             SpringAiPlaygroundOptions playgroundOptions,
             ObjectProvider<ToolSpecService> toolSpecServiceProvider) {
         this.mcpSyncClientConfigurer = mcpSyncClientConfigurer;
@@ -169,6 +176,8 @@ public class McpClientService {
         this.riskEvaluatorProvider = riskEvaluatorProvider;
         this.notificationStore = notificationStore;
         this.meterRegistry = meterRegistry;
+        this.tracePropagation = tracePropagation;
+        this.loopbackProof = loopbackProof;
         this.typeMcpClientPropertiesServiceMap = Arrays.stream(mcpClientPropertiesServices)
                 .collect(Collectors.toMap(McpClientPropertiesService::getTransportType, Function.identity()));
         this.hitl = playgroundOptions.hitl();
@@ -188,12 +197,13 @@ public class McpClientService {
         return self != null && self.equalsIgnoreCase(serverName);
     }
 
-    public boolean isSelfLoopbackClient(Implementation clientInfo) {
-        if (clientInfo == null || clientInfo.name() == null) return false;
-        String name = clientInfo.name();
-        if (name.contains(TEST_CLIENT_INFIX)) return false;
-        String self = selfLoopbackServerName();
-        return self != null && name.endsWith(self);
+    public boolean isSelfLoopbackCall() {
+        return this.loopbackProof.presentedByCurrentRequest();
+    }
+
+    Implementation clientInfoFor(McpServerInfo mcpServerInfo) {
+        return new Implementation(mcpClientCommonProperties.getName() + " - " + mcpServerInfo.serverName(),
+                mcpClientCommonProperties.getVersion());
     }
 
     public Duration approvalWait() {
@@ -209,21 +219,31 @@ public class McpClientService {
                 Map.of(McpServerHitlToolGate.INTERACTIVE_HITL_META_KEY, true));
     }
 
-    private McpClientOps newClientOps(NamedClientMcpTransport namedClientMcpTransport, Implementation info,
-            Duration requestTimeout) {
+    private McpClientOps newClientOps(McpServerInfo mcpServerInfo, Implementation info, Duration requestTimeout) {
+        NamedClientMcpTransport namedClientMcpTransport = buildMcpClientTransport(mcpServerInfo);
+        UnaryOperator<Map<String, Object>> requestMeta = requestMetaFor(mcpServerInfo);
         return this.mcpClientCommonProperties.getType() == ClientType.SYNC
-                ? newSync(namedClientMcpTransport, info, requestTimeout)
-                : newAsync(namedClientMcpTransport, info, requestTimeout);
+                ? newSync(namedClientMcpTransport, info, requestTimeout, requestMeta)
+                : newAsync(namedClientMcpTransport, info, requestTimeout, requestMeta);
+    }
+
+    private UnaryOperator<Map<String, Object>> requestMetaFor(McpServerInfo mcpServerInfo) {
+        boolean ownServer = isBuiltInServer(mcpServerInfo);
+        return callerMeta -> this.tracePropagation.requestMeta(ownServer, callerMeta);
+    }
+
+    public Runnable inCallerTrace(Runnable task) {
+        return this.tracePropagation.inCurrentTrace(task);
     }
 
     private McpSyncClientOps newSync(NamedClientMcpTransport namedClientMcpTransport, Implementation info,
-            Duration requestTimeout) {
+            Duration requestTimeout, UnaryOperator<Map<String, Object>> requestMeta) {
         logger.info("Creating SYNC MCP client: name={}, transport={}",
                 namedClientMcpTransport.name(), namedClientMcpTransport.transport().getClass().getSimpleName());
         String serverKey = namedClientMcpTransport.name();
         McpClient.SyncSpec syncSpec = McpClient.sync(namedClientMcpTransport.transport())
                 .clientInfo(info)
-                .transportContextProvider(McpLoopbackIdentity::snapshotMdc)
+                .transportContextProvider(this::snapshotTransportContext)
                 .requestTimeout(requestTimeout)
                 .loggingConsumer(n -> notificationStore.record(serverKey,
                         McpNotificationStore.Event.of(McpNotificationStore.Kind.LOGGING,
@@ -247,11 +267,11 @@ public class McpClientService {
         syncSpec = mcpSyncClientConfigurer.configure(namedClientMcpTransport.name(), syncSpec);
         McpSyncClient mcpSyncClient = syncSpec.requestTimeout(requestTimeout).build();
         mcpSyncClient.initialize();
-        return new McpSyncClientOps(mcpSyncClient);
+        return new McpSyncClientOps(mcpSyncClient, requestMeta);
     }
 
     private McpAsyncClientOps newAsync(NamedClientMcpTransport namedClientMcpTransport, Implementation implementation,
-            Duration requestTimeout) {
+            Duration requestTimeout, UnaryOperator<Map<String, Object>> requestMeta) {
         logger.info("Creating ASYNC MCP client: name={}, transport={}",
                 namedClientMcpTransport.name(), namedClientMcpTransport.transport().getClass().getSimpleName());
         String serverKey = namedClientMcpTransport.name();
@@ -294,7 +314,7 @@ public class McpClientService {
         asyncSpec = mcpAsyncClientConfigurer.configure(namedClientMcpTransport.name(), asyncSpec);
         McpAsyncClient mcpAsyncClient = asyncSpec.requestTimeout(requestTimeout).build();
         mcpAsyncClient.initialize().block();
-        return new McpAsyncClientOps(mcpAsyncClient);
+        return new McpAsyncClientOps(mcpAsyncClient, requestMeta);
     }
 
     private static String describeLogging(McpSchema.LoggingMessageNotification n) {
@@ -369,7 +389,7 @@ public class McpClientService {
     }
 
     private void recordServerHandler(String kind, String serverName, String outcome) {
-        meterRegistry.counter("mcp.server.handler",
+        meterRegistry.counter("saip.mcp.server.handler",
                 "kind", kind,
                 "server", serverName,
                 "outcome", outcome).increment();
@@ -388,11 +408,9 @@ public class McpClientService {
             return;
         }
 
-        Implementation info =
-                new Implementation(mcpClientCommonProperties.getName() + " - " + mcpServerInfo.serverName(),
-                        mcpClientCommonProperties.getVersion());
+        Implementation info = clientInfoFor(mcpServerInfo);
         try {
-            McpClientOps mcpClientOps = newClientOps(buildMcpClientTransport(mcpServerInfo), info,
+            McpClientOps mcpClientOps = newClientOps(mcpServerInfo, info,
                     this.mcpClientCommonProperties.getRequestTimeout());
             McpClientOps previous = connectingMcpClientOpsMap.put(key, mcpClientOps);
             closeApprovalAwareClient(key);
@@ -479,7 +497,7 @@ public class McpClientService {
     }
 
     private void recordLifecycle(String outcome, McpServerInfo mcpServerInfo) {
-        meterRegistry.counter("mcp.server.lifecycle",
+        meterRegistry.counter("saip.mcp.server.lifecycle",
                 "outcome", outcome,
                 "server", mcpServerInfo.serverName(),
                 "transport", String.valueOf(mcpServerInfo.mcpTransportType())).increment();
@@ -494,7 +512,7 @@ public class McpClientService {
             outcome = "error";
             throw e;
         } finally {
-            sample.stop(meterRegistry.timer("mcp.primitive",
+            sample.stop(meterRegistry.timer("saip.mcp.primitive",
                     "kind", kind,
                     "server", mcpServerInfo.serverName(),
                     "transport", String.valueOf(mcpServerInfo.mcpTransportType()),
@@ -522,11 +540,12 @@ public class McpClientService {
         if (awaitsOAuthSignIn(mcpServerInfo)) return TestConnectionResult.failure(OAUTH_SIGN_IN_REQUIRED);
         McpSyncClient transientClient = null;
         try {
-            McpClientTransport transport = buildMcpClientTransport(mcpServerInfo).transport();
+            McpClientTransport transport = buildMcpClientTransport(mcpServerInfo, false).transport();
             Implementation info =
                     new Implementation(mcpClientCommonProperties.getName() + TEST_CLIENT_INFIX
                             + mcpServerInfo.serverName(), mcpClientCommonProperties.getVersion());
             transientClient = McpClient.sync(transport).clientInfo(info)
+                    .transportContextProvider(this::snapshotTransportContext)
                     .requestTimeout(mcpClientCommonProperties.getRequestTimeout()).build();
             transientClient.initialize();
             int toolCount = transientClient.listTools().tools().size();
@@ -560,14 +579,16 @@ public class McpClientService {
             Map<String, Object> arguments) {
         McpSyncClient transientClient = null;
         try {
-            McpClientTransport transport = buildMcpClientTransport(mcpServerInfo).transport();
+            McpClientTransport transport = buildMcpClientTransport(mcpServerInfo, false).transport();
             Implementation info = new Implementation(mcpClientCommonProperties.getName() + TEST_CLIENT_INFIX
                     + mcpServerInfo.serverName(), mcpClientCommonProperties.getVersion());
             transientClient = McpClient.sync(transport).clientInfo(info)
+                    .transportContextProvider(this::snapshotTransportContext)
                     .requestTimeout(mcpClientCommonProperties.getRequestTimeout()).build();
             transientClient.initialize();
-            return transientClient.callTool(new McpSchema.CallToolRequest(toolName,
-                    arguments == null ? Map.of() : arguments));
+            return transientClient.callTool(McpSchema.CallToolRequest.builder().name(toolName)
+                    .arguments(arguments == null ? Map.of() : arguments)
+                    .meta(requestMetaFor(mcpServerInfo).apply(null)).build());
         } catch (RuntimeException e) {
             throw new IllegalStateException(safeErrorMessage(mcpServerInfo, e), e);
         } finally {
@@ -708,13 +729,11 @@ public class McpClientService {
     private ApprovalAwareClient approvalAwareClientOps(McpServerInfo mcpServerInfo) {
         return this.approvalAwareClientOpsMap.computeIfAbsent(clientKey(mcpServerInfo), key -> {
             McpServerInfo current = currentBuiltInServerInfo(mcpServerInfo);
-            Implementation info = new Implementation(
-                    mcpClientCommonProperties.getName() + " - " + current.serverName(),
-                    mcpClientCommonProperties.getVersion());
+            Implementation info = clientInfoFor(current);
             logger.info("Creating approval-aware MCP client: serverName={}, requestTimeout={}",
                     current.serverName(), this.hitl.transportTimeout());
             return new ApprovalAwareClient(
-                    newClientOps(buildMcpClientTransport(current), info, this.hitl.transportTimeout()));
+                    newClientOps(current, info, this.hitl.transportTimeout()));
         });
     }
 
@@ -1000,12 +1019,37 @@ public class McpClientService {
     }
 
     private NamedClientMcpTransport buildMcpClientTransport(McpServerInfo mcpServerInfo) {
+        return buildMcpClientTransport(mcpServerInfo, true);
+    }
+
+    private NamedClientMcpTransport buildMcpClientTransport(McpServerInfo mcpServerInfo,
+            boolean presentsLoopbackProof) {
         String registrationId = OAuthClientRegistrations.registrationId(mcpServerInfo);
         return new NamedClientMcpTransport(mcpServerInfo.serverName(),
                 this.typeMcpClientPropertiesServiceMap.get(mcpServerInfo.mcpTransportType())
                         .buildClientTransport(this.objectMapper, mcpServerInfo.connectionAsJson(),
                                 registrationId, this.oauth2ClientManager,
-                                isBuiltInServer(mcpServerInfo) ? McpLoopbackIdentity.headerCustomizer() : null));
+                                requestCustomizer(mcpServerInfo, presentsLoopbackProof)));
+    }
+
+    private McpTransportContext snapshotTransportContext() {
+        Map<String, Object> metadata = new LinkedHashMap<>(McpLoopbackIdentity.mdcMetadata());
+        metadata.putAll(this.tracePropagation.snapshot());
+        return McpTransportContexts.of(metadata);
+    }
+
+    private McpSyncHttpClientRequestCustomizer requestCustomizer(McpServerInfo mcpServerInfo,
+            boolean presentsLoopbackProof) {
+        boolean ownServer = isBuiltInServer(mcpServerInfo);
+        McpSyncHttpClientRequestCustomizer trace = this.tracePropagation.headerCustomizer(ownServer);
+        if (!ownServer) return trace;
+        McpSyncHttpClientRequestCustomizer identity = McpLoopbackIdentity.headerCustomizer();
+        McpSyncHttpClientRequestCustomizer proof = this.loopbackProof.headerCustomizer();
+        return (request, method, uri, body, context) -> {
+            trace.customize(request, method, uri, body, context);
+            identity.customize(request, method, uri, body, context);
+            if (presentsLoopbackProof) proof.customize(request, method, uri, body, context);
+        };
     }
 
     private static boolean isTimeout(Throwable error) {
@@ -1032,7 +1076,7 @@ public class McpClientService {
                 .filter(server -> regId.equals(OAuthClientRegistrations.registrationId(server)))
                 .findFirst()
                 .ifPresent(server -> {
-                    meterRegistry.counter("mcp.oauth.authorized",
+                    meterRegistry.counter("saip.mcp.oauth.authorized",
                             "server", server.serverName()).increment();
                     StatusEntry currentStatus = getStatus(server);
                     if (currentStatus.status() != ServerStatus.AWAITING_AUTHORIZATION) return;

@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: "Spring AI Playground"
+    type: file
+    folder: "Spring AI Playground"
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/grafana/dashboards/spring-ai-playground
+      foldersFromFilesStructure: false

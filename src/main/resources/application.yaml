@@ -21,6 +21,7 @@ management:
         spring.ai.chat.client: true
         spring.ai.tool: true
         db.vector.client.operation: true
+        saip.mcp.primitive: true
       maximum-expected-value:
         gen_ai.client.operation: 5m
         spring.ai.chat.client: 5m
@@ -37,6 +38,15 @@ management:
   tracing:
     sampling:
       probability: 1.0
+  otlp:
+    metrics:
+      export:
+        # Push is off until a collector is configured: OTEL_EXPORTER_OTLP_ENDPOINT (or the metrics-specific
+        # variable) in the environment, or management.otlp.metrics.export.url here. Setting
+        # management.otlp.metrics.export.enabled yourself overrides that default either way.
+        # Seconds, like the Prometheus scrape endpoint, so a pushed timer and a scraped one share a name
+        # (spring_ai_chat_client_seconds_*) and the Grafana dashboards under grafana/ work for both paths.
+        base-time-unit: seconds
 
 spring:
   http:
@@ -92,6 +102,10 @@ spring:
         retain-days: 30
         persist: true
         max-spans-per-trace: 200
+        # Who this process is in an external observability stack (OTel resource attributes and Prometheus
+        # common tags) comes from spring.ai.playground.observability.source.*: kind (local), name
+        # (spring.application.name), instance-id (the installation's device id) and environment (local) by
+        # default, with OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES honoured where a key is not set here.
       tool-studio:
         timeout-seconds: 30
         spec-location: "classpath*:tool/default-tool-specs*.json"

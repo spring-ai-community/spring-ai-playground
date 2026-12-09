@@ -75,7 +75,7 @@ class ManagementSchemasTest {
                 mock(ObjectProvider.class),
                 ManagementTestSupport.auditLog(ManagementTestSupport.options(ApprovalMode.ALL),
                         new McpRiskEventRingBuffer()),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(), ManagementTestSupport.SOURCE);
         SyncToolSpecification specification = gate.wrap(tool);
         McpServerTransportProvider transportProvider = mock(McpServerTransportProvider.class);
         when(transportProvider.notifyClients(any(), any())).thenReturn(Mono.empty());

@@ -136,10 +136,10 @@ final class HitlApprovalInterceptor implements AgentRoundInterceptor {
     }
 
     private void countDecision(String outcome) {
-        this.meterRegistry.counter("mcp.hitl.decision", "outcome", outcome, "side", "chat").increment();
+        this.meterRegistry.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "chat").increment();
     }
 
     private void countLoop(String outcome) {
-        this.meterRegistry.counter("chat.tool.loop", "outcome", outcome).increment();
+        this.meterRegistry.counter("saip.chat.tool.loop", "outcome", outcome).increment();
     }
 }

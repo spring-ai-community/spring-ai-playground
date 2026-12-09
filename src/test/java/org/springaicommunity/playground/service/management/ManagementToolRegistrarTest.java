@@ -97,7 +97,8 @@ class ManagementToolRegistrarTest {
         SpringAiPlaygroundOptions options = new SpringAiPlaygroundOptions(null, false, null, null, null, null, null,
                 null, management, null);
         ManagementApprovalGate gate = new ManagementApprovalGate(options, mock(ObjectProvider.class),
-                ManagementTestSupport.auditLog(options, new McpRiskEventRingBuffer()), new SimpleMeterRegistry());
+                ManagementTestSupport.auditLog(options, new McpRiskEventRingBuffer()), new SimpleMeterRegistry(),
+                ManagementTestSupport.SOURCE);
         return new ManagementToolRegistrar(options, syncServerProvider, toolSpecService, authTokenService,
                 contributions, gate, homeDir, environment);
     }

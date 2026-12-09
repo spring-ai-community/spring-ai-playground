@@ -427,7 +427,7 @@ class AgentLoopManagerHitlTest {
     }
 
     private double decisionCount(String outcome) {
-        return meterRegistry.counter("mcp.hitl.decision", "outcome", outcome, "side", "chat").count();
+        return meterRegistry.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "chat").count();
     }
 
     private static Map<String, String> answerAll(List<HumanQuestion> questions, String label) {

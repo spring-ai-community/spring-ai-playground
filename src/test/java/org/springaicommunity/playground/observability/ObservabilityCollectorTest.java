@@ -21,6 +21,7 @@ import io.micrometer.observation.ObservationView;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.TraceContext;
 import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.handler.TracingObservationHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -678,6 +679,25 @@ class ObservabilityCollectorTest {
                 .containsEntry("gen_ai.prompt.truncated_messages", "1")
                 .containsEntry("gen_ai.prompt.0.content", "first")
                 .doesNotContainKey("gen_ai.prompt.1.content");
+    }
+
+    @Test
+    void prefersTheSpanTheTracingHandlerAttachedOverTheAmbientSpan() {
+        Tracer tracer = mockTracer("ambient", List.of("ambientspan"));
+        ObservabilityCollector collector = new ObservabilityCollector(buffer,
+                absent(), present(tracer), absent(), props, vectorOperationLog);
+        Observation.Context root = ctx("spring.ai.chat.client");
+        TracingObservationHandler.TracingContext tracingContext = new TracingObservationHandler.TracingContext();
+        tracingContext.setSpan(mockSpan("handled", "handledspan"));
+        root.put(TracingObservationHandler.TracingContext.class, tracingContext);
+
+        collector.onStart(root);
+        collector.onStop(root);
+
+        List<TraceRecord> snapshot = buffer.snapshot();
+        assertThat(snapshot).hasSize(1);
+        assertThat(snapshot.get(0).traceId()).isEqualTo("handled");
+        assertThat(snapshot.get(0).spans()).extracting(SpanRecord::spanId).containsExactly("handledspan");
     }
 
     private Observation.Context ctx(String name) {

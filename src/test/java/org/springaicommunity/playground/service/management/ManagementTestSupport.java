@@ -23,31 +23,35 @@ import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ApprovalMode;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.Management;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-final class ManagementTestSupport {
+public final class ManagementTestSupport {
 
-    record EchoInput(String text) {
+    public static final SourceIdentity SOURCE = new SourceIdentity(SourceIdentity.NAMESPACE,
+            "spring-ai-playground-test", "device-test", SourceIdentity.Kind.LOCAL, "test", null, null);
+
+    public record EchoInput(String text) {
     }
 
-    record EchoData(String echoed) {
+    public record EchoData(String echoed) {
     }
 
     private ManagementTestSupport() {
     }
 
-    static SpringAiPlaygroundOptions options(ApprovalMode approval) {
+    public static SpringAiPlaygroundOptions options(ApprovalMode approval) {
         return new SpringAiPlaygroundOptions(null, false, null, null, null, null, null,
                 null, new Management(true, null, null, approval, null), null);
     }
 
-    static ManagementAuditLog auditLog(SpringAiPlaygroundOptions options, McpRiskEventRingBuffer riskEvents) {
+    public static ManagementAuditLog auditLog(SpringAiPlaygroundOptions options, McpRiskEventRingBuffer riskEvents) {
         return new ManagementAuditLog(options, riskEvents, new SimpleMeterRegistry());
     }
 
-    static McpSyncServerExchange exchange(String clientName, boolean supportsElicitation) {
+    public static McpSyncServerExchange exchange(String clientName, boolean supportsElicitation) {
         McpSyncServerExchange exchange = mock(McpSyncServerExchange.class);
         when(exchange.getClientInfo()).thenReturn(new Implementation(clientName, "1.0.0"));
         when(exchange.getClientCapabilities()).thenReturn(supportsElicitation

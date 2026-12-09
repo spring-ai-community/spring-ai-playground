@@ -17,21 +17,31 @@ package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.browserless.SpringBrowserlessTest;
 import com.vaadin.flow.component.ClickEvent;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
+import org.springaicommunity.playground.service.tool.runtime.SandboxGuardMetrics;
+import org.springaicommunity.playground.webui.observability.components.ChartCanvas;
 import org.springaicommunity.playground.webui.observability.ObservabilityDashboardSidebar.DashboardEntry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.springaicommunity.playground.service.management.ManagementAuditLog;
+import org.springaicommunity.playground.service.management.ManagementToolRegistrar;
+import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -59,6 +69,9 @@ class ObservabilityDataSweepTest extends SpringBrowserlessTest {
 
     @Autowired
     private McpRiskEventRingBuffer riskEventBuffer;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @Test
     void dashboardsRenderSeededTrafficAndTraceDetailOpens() {
@@ -116,6 +129,57 @@ class ObservabilityDataSweepTest extends SpringBrowserlessTest {
                 .doesNotContain("In tokens0").doesNotContain("Out tokens0");
     }
 
+    @Test
+    void seededMcpSandboxAndHitlMetersSurfaceOnTheirDashboards() {
+        seedMeters();
+
+        ObservabilityView view = navigate(ObservabilityView.class);
+        ObservabilityDashboardSidebar sidebar = $(ObservabilityDashboardSidebar.class, view).first();
+
+        sidebar.select(new DashboardEntry("mcp-primitives", "MCP Inspector", VaadinIcon.SEARCH));
+        roundTrip();
+        McpPrimitivesTab primitivesTab = $(McpPrimitivesTab.class, view).first();
+        assertThat(primitivesTab.getElement().getTextRecursively()).contains("Error rate")
+                .doesNotContain("Error rate0.0%").doesNotContain("Sampling / Elicitation0");
+        assertThat(chartOptionsOf(primitivesTab)).contains("seed.primitive").contains("seed-primitive-server")
+                .contains("seed.handler / seed-handler-outcome");
+
+        sidebar.select(new DashboardEntry("safety", "Safety", VaadinIcon.SHIELD));
+        roundTrip();
+        SafetyTab safetyTab = $(SafetyTab.class, view).first();
+        assertThat(safetyTab.getElement().getTextRecursively()).contains("HITL decisions")
+                .doesNotContain("· 0 HITL decisions").doesNotContain("Sandbox guard blocks0");
+        assertThat(chartOptionsOf(safetyTab)).contains("seed-side / seed-hitl-outcome")
+                .contains("seed-category / seed-reason");
+
+        sidebar.select(new DashboardEntry("tools", "Tool Studio", VaadinIcon.TOOLS));
+        roundTrip();
+        assertThat(chartOptionsOf($(ToolsTab.class, view).first())).contains("seed-category / seed-reason");
+
+        sidebar.select(new DashboardEntry("mcp", "MCP Servers", VaadinIcon.TOOLBOX));
+        roundTrip();
+        assertThat(chartOptionsOf($(McpTab.class, view).first())).contains("seed-lifecycle-outcome");
+    }
+
+    private void seedMeters() {
+        Timer.builder("saip.mcp.primitive").tags("kind", "seed.primitive", "outcome", "error",
+                "server", "seed-primitive-server").register(this.meterRegistry).record(Duration.ofMillis(40));
+        this.meterRegistry.counter("saip.mcp.server.handler", "kind", "seed.handler",
+                "outcome", "seed-handler-outcome").increment();
+        this.meterRegistry.counter("saip.mcp.server.lifecycle", "outcome", "seed-lifecycle-outcome",
+                "server", "seed-lifecycle-server", "transport", "STREAMABLE_HTTP").increment();
+        this.meterRegistry.counter(SandboxGuardMetrics.COUNTER_NAME, "category", "seed-category",
+                "reason", "seed-reason").increment();
+        this.meterRegistry.counter("saip.mcp.hitl.decision", "outcome", "seed-hitl-outcome",
+                "side", "seed-side").increment();
+    }
+
+    private String chartOptionsOf(Component tab) {
+        return $(ChartCanvas.class, tab).all().stream()
+                .map(chart -> chart.getElement().getProperty("chartOption", ""))
+                .collect(Collectors.joining("\n"));
+    }
+
     private Div traceCard(ObservabilityView view, String marker) {
         return $(Div.class, view)
                 .withCondition(div -> "pointer".equals(div.getStyle().get("cursor"))
@@ -163,6 +227,20 @@ class ObservabilityDataSweepTest extends SpringBrowserlessTest {
         return new TraceRecord(traceId, "conv-seed", "msg-" + traceId, "ollama", "qwen-seed:1b",
                 startEpochMs, 1234L, status, 120L, 340L, 460L, finishReason, true, 1, true,
                 "user-seed", "session-seed", Set.of("getWeather"), Set.of("weather-server"), spans, Map.of());
+    }
+
+    @Autowired
+    private ManagementAuditLog auditLog;
+
+    @Autowired
+    private SystemMetricsSnapshot systemMetrics;
+
+    @Autowired
+    private ManagementToolRegistrar managementRegistrar;
+
+    private Div auditRowTitled(SafetyTab safetyTab, String title) {
+        return $(Div.class, safetyTab)
+                .withCondition(row -> title.equals(row.getElement().getAttribute("title"))).first();
     }
 
 }

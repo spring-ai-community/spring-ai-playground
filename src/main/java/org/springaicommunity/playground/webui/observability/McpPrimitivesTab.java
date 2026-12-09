@@ -52,9 +52,9 @@ public class McpPrimitivesTab extends BaseDashboardTab {
         this.systemMetrics = systemMetrics;
 
         Div intro = buildIntro(
-                "MCP primitives — protocol-level operations (resources, prompts, ping, sampling, " +
-                "elicitation, …) as defined by the Model Context Protocol spec. These are not " +
-                "tool calls — tool invocations live in MCP Servers (external) or Tool Studio (built-in).");
+                "MCP primitives - protocol-level operations (resources, prompts, ping, sampling, " +
+                "elicitation, ...) as defined by the Model Context Protocol spec. These are not " +
+                "tool calls - tool invocations live in MCP Servers (external) or Tool Studio (built-in).");
 
         Div cardRow = DashboardLayout.kpiGrid(totalCallsCard, distinctKindsCard,
                 avgLatencyCard, maxLatencyCard, errorRateCard, serverHandlersCard);
@@ -62,23 +62,23 @@ public class McpPrimitivesTab extends BaseDashboardTab {
         Div grid = DashboardLayout.chartGrid();
         grid.add(
                 DashboardLayout.chartCard("Calls by primitive",
-                        "lifetime — resources/prompts/ping/roots/…",
-                        "Timer mcp.primitive grouped by kind tag. Kinds: resources.list, resources.read, " +
+                        "since start - resources/prompts/ping/roots/...",
+                        "Timer saip.mcp.primitive grouped by kind tag. Kinds: resources.list, resources.read, " +
                                 "prompts.list, prompts.get, tools.list, tools.call, ping, capabilities, " +
                                 "logging.set_level, roots.add, roots.remove. Self-loopback excluded.",
                         callsByKindBar),
                 DashboardLayout.chartCard("Avg latency by primitive",
-                        "ms — top 8",
-                        "Mean = totalTime / count per kind, derived from the same mcp.primitive Timer.",
+                        "ms - top 8",
+                        "Mean = totalTime / count per kind, derived from the same saip.mcp.primitive Timer.",
                         avgLatencyByKindBar),
                 DashboardLayout.chartCard("Top servers",
                         "by primitive call count",
-                        "Server tag on mcp.primitive Timer (grouped). Lets you see which MCP servers " +
+                        "Server tag on saip.mcp.primitive Timer (grouped). Lets you see which MCP servers " +
                                 "you actually interact with through the Inspector.",
                         topServersBar),
                 DashboardLayout.chartCard("Server-initiated handlers",
-                        "sampling / elicitation outcome lifetime",
-                        "Counter mcp.server.handler — when the MCP server asks the client to sample " +
+                        "sampling / elicitation outcome since start",
+                        "Counter saip.mcp.server.handler - when the MCP server asks the client to sample " +
                                 "or elicit (LLM completion / user input), records outcome: success / " +
                                 "timeout / cancel / reject / error.",
                         handlerOutcomesBar)
@@ -98,22 +98,22 @@ public class McpPrimitivesTab extends BaseDashboardTab {
         double overallMaxMs = maxLatencyAcross(snap);
 
         totalCallsCard.setValue(String.valueOf(total),
-                "Σ mcp.primitive timer count across all kinds (lifetime, self-loopback excluded)");
+                "Sum of saip.mcp.primitive timer count across all kinds (since start, self-loopback excluded)");
         distinctKindsCard.setValue(String.valueOf(snap.mcpPrimitiveCountByKind.size()),
-                "Distinct mcp.primitive 'kind' tags seen — resources.list, tools.call, ping, …");
+                "Distinct saip.mcp.primitive 'kind' tags seen - resources.list, tools.call, ping, ...");
         avgLatencyCard.setValue(total == 0 ? "—" : FormatUtils.formatLatencyMs(overallAvgMs),
-                "Σ totalTime / Σ count across all mcp.primitive timers");
+                "Sum of totalTime / sum of count across all saip.mcp.primitive timers");
         maxLatencyCard.setValue(total == 0 ? "—" : FormatUtils.formatLatencyMs(overallMaxMs),
-                "Largest max() across all mcp.primitive timer kinds");
+                "Largest max() across all saip.mcp.primitive timer kinds");
         if (total == 0) {
-            errorRateCard.setValue("0.0%", "no MCP primitive calls in lifetime");
+            errorRateCard.setValue("0.0%", "no MCP primitive calls since start");
         } else {
             errorRateCard.setValue(
                     String.format(Locale.ROOT, "%.1f%%", err * 100.0 / total),
-                    err + " errors of " + total + " primitive calls · mcp.primitive outcome tag");
+                    err + " errors of " + total + " primitive calls · saip.mcp.primitive outcome tag");
         }
         serverHandlersCard.setValue(String.valueOf(handlerTotal),
-                "Σ mcp.server.handler counter across all kinds (sampling + elicitation) and outcomes");
+                "Sum of saip.mcp.server.handler counter across all kinds (sampling + elicitation) and outcomes");
 
         callsByKindBar.horizontalBarChart(snap.mcpPrimitiveCountByKind, DashboardPalette.PRIMARY, 8);
 

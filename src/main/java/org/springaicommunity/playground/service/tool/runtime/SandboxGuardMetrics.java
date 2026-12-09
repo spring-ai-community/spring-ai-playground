@@ -19,7 +19,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 
 public final class SandboxGuardMetrics {
 
-    public static final String COUNTER_NAME = "sandbox.guard.blocked";
+    public static final String COUNTER_NAME = "saip.sandbox.guard.blocked";
 
     private static volatile MeterRegistry meterRegistry;
 

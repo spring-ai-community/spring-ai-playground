@@ -187,6 +187,9 @@ class BundleExportServiceTest {
                 .contains("ENV SPRING_AI_MCP_SERVER_VERSION=0.1.0\n")
                 .contains("ENV MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,metrics,prometheus,bundle\n")
                 .contains("ENV SPRING_AI_MODEL_CHAT=none\n").contains("ENV SPRING_AI_MODEL_EMBEDDING=none\n")
+                .contains("ENV SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_KIND=shipyard\n")
+                .contains("ENV SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_NAME=bundle-test-server\n")
+                .contains("ENV SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_SHIPYARDSERVER=bundle-test-server\n")
                 .doesNotContain("OLLAMA");
 
         String compose = Files.readString(result.bundleDir().resolve("compose.yaml"));
@@ -194,6 +197,19 @@ class BundleExportServiceTest {
                 .contains("    image: saip-mcp/bundle-test-server:0.1.0\n")
                 .contains("host.docker.internal:host-gateway")
                 .contains("BUNDLE_TEST_API_KEY: \"${BUNDLE_TEST_API_KEY}\"")
+                .contains("SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_SHIPYARDTARGET: \"${SAIP_SHIPYARD_TARGET:-local}\"")
+                .contains("SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_INSTANCEID: "
+                        + "\"${SAIP_SOURCE_INSTANCE_ID:-bundle-test-server@local}\"")
+                .contains("SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_ENVIRONMENT: \"${SAIP_SOURCE_ENVIRONMENT:-}\"")
+                .contains("OTEL_EXPORTER_OTLP_ENDPOINT: \"${OTEL_EXPORTER_OTLP_ENDPOINT:-}\"")
+                .contains("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: \"${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}\"")
+                .contains("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: \"${OTEL_EXPORTER_OTLP_METRICS_ENDPOINT:-}\"")
+                .contains("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: \"${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-}\"")
+                .contains("OTEL_EXPORTER_OTLP_HEADERS: \"${OTEL_EXPORTER_OTLP_HEADERS:-}\"")
+                .contains("OTEL_EXPORTER_OTLP_PROTOCOL: \"${OTEL_EXPORTER_OTLP_PROTOCOL:-}\"")
+                .contains("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: \"${OTEL_EXPORTER_OTLP_TRACES_PROTOCOL:-}\"")
+                .contains("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: \"${OTEL_EXPORTER_OTLP_LOGS_PROTOCOL:-}\"")
+                .doesNotContain("SAIP_OTLP_ENDPOINT")
                 .doesNotContain("volumes").doesNotContain("SPRING_AI_MODEL_CHAT");
 
         String serverJson = Files.readString(result.bundleDir().resolve("server.json"));
