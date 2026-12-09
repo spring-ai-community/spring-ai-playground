@@ -15,6 +15,7 @@
  */
 package org.springaicommunity.playground.service.mcp.bundle;
 
+import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.DockerAvailability;
 import org.springframework.stereotype.Service;
@@ -37,7 +38,7 @@ import java.util.stream.Stream;
 public class RunPlanner {
 
     public static final String CONTAINER_HOST = "host.docker.internal";
-    private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]",
+    private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]",
             CONTAINER_HOST);
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -117,6 +118,7 @@ public class RunPlanner {
             loopback.forEach((server, url) -> targetLines.add(new Line(Kind.NOTE, "Proxied upstream '" + server
                     + "' runs on this machine and is reached from the container at " + url)));
         }
+        targetLines.add(telemetryLine(entry.name(), target));
         String command = "docker " + String.join(" ", Stream.concat(target.cliArguments().stream(),
                 Stream.of("compose", "-f", entry.dir().resolve("compose.yaml").toString(), "up", "-d", "--build"))
                 .toList());
@@ -125,6 +127,20 @@ public class RunPlanner {
                 this.deployTargetService.configuredRunSetting(DockerCliService.AUTH_TOKEN_ENV), target.isRemote(),
                 configuredOllamaEndpoint(), BundleArtifactWriter.localImage(manifest),
                 target.endpointHost() + ":" + entry.effectiveHttpPort(), command);
+    }
+
+    private Line telemetryLine(String serverName, DeployTarget target) {
+        String identity = this.deployTargetService.shippedIdentity(serverName, target).instanceId();
+        OtlpCollector forwarded = this.deployTargetService.collectorFor(target);
+        if (forwarded.configured()) {
+            return new Line(Kind.NOTE, "Telemetry: reports to " + String.join(", ", forwarded.origins()) + " as "
+                    + identity);
+        }
+        return new Line(Kind.NOTE, this.deployTargetService.collector().configured()
+                ? "Telemetry: off - this app exports to a loopback collector that " + target.endpointHost()
+                        + " cannot reach; point " + OtlpCollector.ENDPOINT_ENV + " at one it can"
+                : "Telemetry: off - set " + OtlpCollector.ENDPOINT_ENV
+                        + " on this app to have the server report as " + identity);
     }
 
     public List<Line> modelLines(BundleManifest manifest, DeployTarget target, String ollamaEndpoint) {

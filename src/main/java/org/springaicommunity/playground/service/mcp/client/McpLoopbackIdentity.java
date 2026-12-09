@@ -32,10 +32,14 @@ public final class McpLoopbackIdentity {
     }
 
     public static McpTransportContext snapshotMdc() {
+        return McpTransportContexts.of(mdcMetadata());
+    }
+
+    public static Map<String, Object> mdcMetadata() {
         Map<String, Object> metadata = new LinkedHashMap<>();
         put(metadata, MdcIdentityFilter.CONVERSATION_HEADER, MDC.get(MdcIdentityFilter.CONVERSATION_ID));
         put(metadata, MdcIdentityFilter.SESSION_HEADER, MDC.get(MdcIdentityFilter.SESSION_ID));
-        return metadata.isEmpty() ? McpTransportContext.EMPTY : McpTransportContext.create(metadata);
+        return metadata;
     }
 
     public static McpSyncHttpClientRequestCustomizer headerCustomizer() {

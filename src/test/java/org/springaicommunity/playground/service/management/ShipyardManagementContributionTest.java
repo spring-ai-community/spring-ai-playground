@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardServer;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService.ExportResult;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService.ValidationReport;
@@ -43,6 +44,7 @@ import org.springaicommunity.playground.service.mcp.bundle.ShipRequest;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ServerState;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ServerSummary;
+import org.springaicommunity.playground.service.management.ShipyardManagementContribution.RunData;
 import org.springaicommunity.playground.service.management.ShipyardManagementContribution.LogsData;
 import org.springaicommunity.playground.service.management.ShipyardManagementContribution.ShipData;
 import org.springaicommunity.playground.service.management.ShipyardManagementContribution.StatusData;
@@ -220,6 +222,8 @@ class ShipyardManagementContributionTest {
         assertThat(runRequest.getValue().ollamaEndpoint()).isEqualTo("http://ollama.lan:11434");
         assertThat(result.message()).contains("STARTING");
         assertThat(String.valueOf(result.data())).doesNotContain("secret-token");
+        assertThat(((RunData) result.data()).source()).isEqualTo(new SourceIdentity.Summary("shipyard",
+                "spring-ai-playground", "field-kit", "field-kit@local", "field-kit", "local", "test"));
     }
 
     @Test
@@ -397,7 +401,8 @@ class ShipyardManagementContributionTest {
     private static ServerState state(BundleEntry entry, DeployTarget target, ContainerState state,
             Optional<String> token) {
         return new ServerState(entry, target, new DockerAvailability(true, true, "29.3.1"),
-                new ContainerStatus(state, 18290, List.of()), 18290, token, false, List.of());
+                new ContainerStatus(state, 18290, List.of()), 18290, token, false, List.of(),
+                SourceIdentity.forShippedServer(entry.name(), target.name(), "test"));
     }
 
 }

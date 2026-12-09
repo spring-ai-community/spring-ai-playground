@@ -17,6 +17,7 @@ package org.springaicommunity.playground.service.mcp.bundle;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -304,7 +305,9 @@ public class DockerCliService {
         containerName(serverName);
         Map<String, String> providedEnv = new LinkedHashMap<>();
         envValues.forEach((name, value) -> {
-            if (value != null && !value.isBlank()) providedEnv.put(name, value);
+            if (value != null && (!value.isBlank() || OtlpCollector.FORWARDED_VARIABLES.contains(name))) {
+                providedEnv.put(name, value);
+            }
         });
         ProcResult result = this.commandRunner.run(
                 command(target, "compose", "-f", bundleDir.resolve("compose.yaml").toString(),

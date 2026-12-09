@@ -130,7 +130,7 @@ class ManagementToolsCatalogTest {
     void theWholeCatalogStaysWithinTheContextBudget() throws JsonProcessingException {
         ManagementApprovalGate gate = new ManagementApprovalGate(
                 ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE), mock(ObjectProvider.class), auditLog,
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(), ManagementTestSupport.SOURCE);
         ObjectMapper mapper = new ObjectMapper();
 
         long total = 0;
@@ -150,7 +150,7 @@ class ManagementToolsCatalogTest {
                 .capabilities(ServerCapabilities.builder().tools(true).build()).build();
         ManagementApprovalGate gate = new ManagementApprovalGate(
                 ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE), mock(ObjectProvider.class), auditLog,
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(), ManagementTestSupport.SOURCE);
 
         for (ManagementTool tool : allTools()) {
             SyncToolSpecification specification = gate.wrap(tool);
@@ -165,7 +165,7 @@ class ManagementToolsCatalogTest {
     void annotationsFollowTheApprovalLevel() {
         ManagementApprovalGate gate = new ManagementApprovalGate(
                 ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE), mock(ObjectProvider.class), auditLog,
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(), ManagementTestSupport.SOURCE);
 
         for (ManagementTool tool : allTools()) {
             McpSchema.ToolAnnotations annotations = gate.wrap(tool).tool().annotations();

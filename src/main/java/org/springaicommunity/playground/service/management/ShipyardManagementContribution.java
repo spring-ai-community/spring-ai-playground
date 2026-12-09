@@ -30,6 +30,7 @@ import io.modelcontextprotocol.spec.McpSchema.TextResourceContents;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ComposedTool;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardKnowledge;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardModel;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardServer;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService.ExportResult;
@@ -169,7 +170,8 @@ public class ShipyardManagementContribution implements ManagementToolContributio
 
     public record ServerData(String name, String version, String description, int toolCount, int proxiedCount,
                              int knowledgeCount, boolean modelFree, String state, String endpoint, String target,
-                             boolean outOfDate, boolean managedByConfiguration, String problem) {
+                             boolean outOfDate, boolean managedByConfiguration, String problem,
+                             SourceIdentity.Summary source) {
     }
 
     public record ServersData(List<ServerData> servers) {
@@ -204,7 +206,7 @@ public class ShipyardManagementContribution implements ManagementToolContributio
     }
 
     public record RunData(String name, String target, String endpoint, String state, boolean tokenRequired,
-                          String nextStep) {
+                          String nextStep, SourceIdentity.Summary source) {
     }
 
     public record SnippetData(String client, String content) {
@@ -216,7 +218,8 @@ public class ShipyardManagementContribution implements ManagementToolContributio
 
     public record StatusData(String name, String state, String target, String endpoint, int hostPort,
                              boolean tokenConfigured, List<String> unavailable, List<String> changedSinceShipped,
-                             boolean managedByConfiguration, List<SnippetData> connect, ContainerData container) {
+                             boolean managedByConfiguration, List<SnippetData> connect, ContainerData container,
+                             SourceIdentity.Summary source) {
     }
 
     public record LogsData(String name, int lines, int matched, String text) {
@@ -402,7 +405,8 @@ public class ShipyardManagementContribution implements ManagementToolContributio
                             state.status().state().name(), result.authToken().isPresent(),
                             "Call saip_shipyard_status until state is RUNNING, then hand over the connection "
                                     + "snippet." + (result.authToken().isPresent()
-                                    ? " The bearer token is shown to the person in the app, not here." : ""));
+                                    ? " The bearer token is shown to the person in the app, not here." : ""),
+                            state.source().summary());
                     return ManagementResult.ok("Container of '" + entry.name() + "' is " + data.state() + " on "
                             + result.target().where() + ".", data);
                 });
@@ -442,7 +446,7 @@ public class ShipyardManagementContribution implements ManagementToolContributio
                                     .map(dependency -> dependency.name() + " (" + dependency.kind() + "): "
                                             + dependency.detail()).toList(),
                             state.changes().stream().map(change -> change.change() + " " + change.source()).toList(),
-                            state.managedByConfiguration(), connect, containerData(state));
+                            state.managedByConfiguration(), connect, containerData(state), state.source().summary());
                     return ManagementResult.ok("'" + data.name() + "' is " + data.state() + " on "
                             + state.target().where() + (state.changes().isEmpty() ? "." : ", out of date."), data);
                 });
@@ -557,7 +561,7 @@ public class ShipyardManagementContribution implements ManagementToolContributio
     private ServerData serverData(ServerSummary summary) {
         if (summary.entry().isEmpty()) {
             return new ServerData(summary.name(), null, null, 0, 0, 0, true, "NOT_EXPORTED", null, null, false,
-                    true, summary.problem());
+                    true, summary.problem(), null);
         }
         ServerState state = this.shipyardService.state(summary.name());
         BundleManifest manifest = state.entry().manifest();
@@ -565,7 +569,8 @@ public class ShipyardManagementContribution implements ManagementToolContributio
                 manifest.contents().tools().size(), manifest.contents().composedMembers().size(),
                 manifest.contents().ragPipelines().size(), manifest.requires().models().modelFree(),
                 state.status().state().name(), ConnectionSnippetService.mcpUrl(state.target(), state.hostPort()),
-                state.target().name(), summary.outOfDate(), state.managedByConfiguration(), summary.problem());
+                state.target().name(), summary.outOfDate(), state.managedByConfiguration(), summary.problem(),
+                state.source().summary());
     }
 
     private static ShippableTool shippable(ToolSpec tool, String kind, ToolChoices choices) {

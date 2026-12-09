@@ -29,6 +29,7 @@ import io.modelcontextprotocol.spec.McpSchema.Tool;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
+import org.springaicommunity.playground.service.mcp.client.McpTracePropagation;
 import org.springaicommunity.playground.service.mcp.risk.McpRiskMdcKeys;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
@@ -44,7 +45,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -59,9 +59,12 @@ class ExternalClientToolCallObserverTest {
     private final McpClientService mcpClientService = mock(McpClientService.class);
     private final ObservationRegistry observationRegistry = ObservationRegistry.create();
     private final List<Observation.Context> stopped = new ArrayList<>();
+    @SuppressWarnings("unchecked")
     private final ExternalClientToolCallObserver observer = new ExternalClientToolCallObserver(observationRegistry,
-            mcpClientServiceProvider, new ObjectMapper());
+            mcpClientServiceProvider, new ObjectMapper(),
+            new McpTracePropagation(mock(ObjectProvider.class), mock(ObjectProvider.class)));
     private final ToolCallback callback = mock(ToolCallback.class);
+    private boolean loopbackCall;
     private final CallToolRequest request = new CallToolRequest("team_echo", Map.of("message", "hi"));
     private final CallToolResult okResult = CallToolResult.builder().addTextContent("Echo: hi").isError(false).build();
     private final CallToolResult errorResult = CallToolResult.builder().addTextContent("boom").isError(true).build();
@@ -69,10 +72,7 @@ class ExternalClientToolCallObserverTest {
     @BeforeEach
     void setUp() {
         when(mcpClientServiceProvider.getIfAvailable()).thenReturn(mcpClientService);
-        when(mcpClientService.isSelfLoopbackClient(any())).thenAnswer(invocation -> {
-            Implementation info = invocation.getArgument(0);
-            return info != null && info.name().endsWith(LOOPBACK_NAME);
-        });
+        when(mcpClientService.isSelfLoopbackCall()).thenAnswer(invocation -> this.loopbackCall);
         when(callback.getToolDefinition()).thenReturn(DefaultToolDefinition.builder().name("team_echo")
                 .description("Echo").inputSchema("{\"type\":\"object\"}").build());
         when(callback.getToolMetadata()).thenReturn(ToolMetadata.builder().build());
@@ -131,6 +131,7 @@ class ExternalClientToolCallObserverTest {
 
     @Test
     void chatLoopbackCallIsNotRecordedAgain() {
+        this.loopbackCall = true;
         CallToolResult result = observer.observe(syncSpecification(okResult), callback).callHandler()
                 .apply(syncExchange(CHAT_CLIENT), request);
 
@@ -181,9 +182,11 @@ class ExternalClientToolCallObserverTest {
         when(loopback.getClientInfo()).thenReturn(CHAT_CLIENT);
         AsyncToolSpecification observed = observer.observe(specification, callback);
 
+        this.loopbackCall = true;
         assertThat(observed.callHandler().apply(loopback, request).block()).isSameAs(errorResult);
         assertThat(stopped).isEmpty();
 
+        this.loopbackCall = false;
         assertThat(observed.callHandler().apply(external, request).block()).isSameAs(errorResult);
         assertThat(stopped).singleElement().satisfies(context -> assertThat(context.getError())
                 .hasMessage(ExternalClientToolCallObserver.ERROR_RESULT_MESSAGE));

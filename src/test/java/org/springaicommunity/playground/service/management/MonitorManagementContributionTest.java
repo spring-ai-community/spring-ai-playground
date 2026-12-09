@@ -115,6 +115,26 @@ class MonitorManagementContributionTest {
     }
 
     @Test
+    void hitlReportsApprovalDecisionsByOutcomeAndBySide() {
+        SystemMetricsSnapshot.Snapshot snapshot = new SystemMetricsSnapshot.Snapshot();
+        snapshot.mcpHitlByOutcome.put("approved", 3L);
+        snapshot.mcpHitlByOutcome.put("timeout", 1L);
+        snapshot.mcpHitlBySideOutcome.put("chat / approved", 2L);
+        snapshot.mcpHitlBySideOutcome.put("mcp / approved", 1L);
+        snapshot.mcpHitlBySideOutcome.put("mcp / timeout", 1L);
+        when(metricsSnapshot.capture()).thenReturn(snapshot);
+
+        ManagementResult result = tool("saip_monitor_hitl").handle(Map.of(), ManagementCaller.ANONYMOUS);
+
+        MonitorManagementContribution.HitlData data = (MonitorManagementContribution.HitlData) result.data();
+        assertThat(result.message()).isEqualTo("Approval decisions since start.");
+        assertThat(data.byOutcome()).containsExactly(Map.entry("approved", 3L), Map.entry("timeout", 1L));
+        assertThat(data.bySideAndOutcome()).containsExactly(Map.entry("chat / approved", 2L),
+                Map.entry("mcp / approved", 1L), Map.entry("mcp / timeout", 1L));
+        assertThat(tool("saip_monitor_hitl").approvalFor(Map.of())).isEqualTo(ManagementApproval.READ_ONLY);
+    }
+
+    @Test
     void managementLogReturnsTheAuditTrailWithALimit() {
         for (int index = 0; index < 3; index++) {
             auditLog.record(new ManagementAuditLog.Entry(2000L + index, "cursor", "saip_x", ApprovalLevel.READ,
@@ -132,13 +152,13 @@ class MonitorManagementContributionTest {
 
     @Test
     void proxiedCallsAreSummedPerExposedToolFromTheMeters() {
-        meterRegistry.timer("mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
+        meterRegistry.timer("saip.mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
                 "read_wiki_contents", "outcome", "ok").record(200, TimeUnit.MILLISECONDS);
-        meterRegistry.timer("mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
+        meterRegistry.timer("saip.mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
                 "read_wiki_contents", "outcome", "ok").record(400, TimeUnit.MILLISECONDS);
-        meterRegistry.timer("mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
+        meterRegistry.timer("saip.mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
                 "read_wiki_contents", "outcome", "error").record(100, TimeUnit.MILLISECONDS);
-        meterRegistry.timer("mcp.proxied.call", "alias", "other", "server", "S", "tool", "t", "outcome", "ok")
+        meterRegistry.timer("saip.mcp.proxied.call", "alias", "other", "server", "S", "tool", "t", "outcome", "ok")
                 .record(10, TimeUnit.MILLISECONDS);
 
         ManagementResult result = tool("saip_monitor_proxied_calls").handle(Map.of(), ManagementCaller.ANONYMOUS);

@@ -81,6 +81,6 @@ final class LoopGuardInterceptor implements AgentRoundInterceptor {
     }
 
     private void countLoop(String outcome) {
-        this.meterRegistry.counter("chat.tool.loop", "outcome", outcome).increment();
+        this.meterRegistry.counter("saip.chat.tool.loop", "outcome", outcome).increment();
     }
 }

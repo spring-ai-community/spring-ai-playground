@@ -27,6 +27,7 @@ import com.vaadin.flow.component.textfield.TextField;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleManifest;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService;
@@ -92,7 +93,9 @@ class DeployTargetUiTest extends SpringBrowserlessTest {
         assertThat(tokenField(dialog).getLabel()).endsWith("(optional)");
         assertThat(tokenField(dialog).getValue()).isEmpty();
         assertThat(command(dialog)).startsWith("docker compose -f ").doesNotContain("--context");
-        assertThat(spanTexts(dialog)).contains("Port: localhost:18400 -> 8282")
+        String telemetryOff = "Telemetry: off - set " + OtlpCollector.ENDPOINT_ENV
+                + " on this app to have the server report as " + SERVER_NAME + "@local";
+        assertThat(spanTexts(dialog)).contains("Port: localhost:18400 -> 8282", telemetryOff)
                 .anyMatch(text -> text.startsWith("Docker 29.3.1 reachable on Docker on this machine"));
         assertThat(runButton(dialog).isEnabled()).isTrue();
     }
@@ -132,6 +135,20 @@ class DeployTargetUiTest extends SpringBrowserlessTest {
         assertThat(targets.targetOf(SERVER_NAME).name()).isEqualTo("build-box");
         assertThat(this.commands).anySatisfy(command ->
                 assertThat(command).containsSequence("--context", "build-box", "compose"));
+    }
+
+    @Test
+    void theRunDialogSaysWhereTheServerWillReportItsTelemetry() {
+        RunPlanDialog dialog = open(targets(Map.of(OtlpCollector.TRACES_PROPERTY, "http://localhost:4318/v1/traces",
+                OtlpCollector.LOGS_PROPERTY, "http://127.0.0.1:4318/v1/logs")), () -> { });
+
+        assertThat(spanTexts(dialog)).contains(
+                "Telemetry: reports to http://host.docker.internal:4318 as " + SERVER_NAME + "@local");
+
+        test(targetSelect(dialog)).selectItem("build-box - docker context build-box (ssh://ops@build.example.com)");
+
+        assertThat(spanTexts(dialog)).anyMatch(text -> text.startsWith(
+                "Telemetry: off - this app exports to a loopback collector that build.example.com cannot reach"));
     }
 
     @Test

@@ -25,6 +25,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
+import org.springaicommunity.playground.service.mcp.client.McpTracePropagation;
 import org.springaicommunity.playground.service.mcp.risk.McpRiskMdcKeys;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.observation.DefaultToolCallingObservationConvention;
@@ -48,28 +49,35 @@ public class ExternalClientToolCallObserver {
     public static final String CALLER_CLIENT = "saip.mcp.client";
 
     static final String ERROR_RESULT_MESSAGE = "Tool call returned an error result";
+    static final String TOOL_ERROR_TYPE = "tool_error";
+    static final String TOOLS_CALL_METHOD = "tools/call";
 
     private static final ToolCallingObservationConvention CONVENTION = new DefaultToolCallingObservationConvention();
 
     private final ObservationRegistry observationRegistry;
     private final ObjectProvider<McpClientService> mcpClientServiceProvider;
     private final ObjectMapper objectMapper;
+    private final McpTracePropagation tracePropagation;
 
     public ExternalClientToolCallObserver(ObservationRegistry observationRegistry,
-            ObjectProvider<McpClientService> mcpClientServiceProvider, ObjectMapper objectMapper) {
+            ObjectProvider<McpClientService> mcpClientServiceProvider, ObjectMapper objectMapper,
+            McpTracePropagation tracePropagation) {
         this.observationRegistry = observationRegistry;
         this.mcpClientServiceProvider = mcpClientServiceProvider;
         this.objectMapper = objectMapper;
+        this.tracePropagation = tracePropagation;
     }
 
     public SyncToolSpecification observe(SyncToolSpecification specification, ToolCallback callback) {
         BiFunction<McpSyncServerExchange, CallToolRequest, CallToolResult> delegate = specification.callHandler();
         return SyncToolSpecification.builder()
                 .tool(specification.tool())
-                .callHandler((exchange, request) -> isChatLoopback(exchange.getClientInfo())
+                .callHandler((exchange, request) -> isChatLoopback()
                         ? delegate.apply(exchange, request)
-                        : observed(callback, request, exchange.getClientInfo(),
-                                () -> delegate.apply(exchange, request)))
+                        : this.tracePropagation.inServerSpan(request.meta(), TOOLS_CALL_METHOD, request.name(),
+                                ExternalClientToolCallObserver::errorTypeOf,
+                                () -> observed(callback, request, exchange.getClientInfo(),
+                                        () -> delegate.apply(exchange, request))))
                 .build();
     }
 
@@ -78,15 +86,16 @@ public class ExternalClientToolCallObserver {
                 specification.callHandler();
         return AsyncToolSpecification.builder()
                 .tool(specification.tool())
-                .callHandler((exchange, request) -> isChatLoopback(exchange.getClientInfo())
+                .callHandler((exchange, request) -> isChatLoopback()
                         ? delegate.apply(exchange, request)
-                        : Mono.defer(() -> {
-                            Observation observation = start(callback, request, exchange.getClientInfo());
-                            return delegate.apply(exchange, request)
-                                    .doOnNext(result -> markErrorResult(observation, result))
-                                    .doOnError(observation::error)
-                                    .doFinally(signal -> observation.stop());
-                        }))
+                        : this.tracePropagation.inServerSpanAsync(request.meta(), TOOLS_CALL_METHOD,
+                                request.name(), ExternalClientToolCallObserver::errorTypeOf, () -> {
+                                    Observation observation = start(callback, request, exchange.getClientInfo());
+                                    return delegate.apply(exchange, request)
+                                            .doOnNext(result -> markErrorResult(observation, result))
+                                            .doOnError(observation::error)
+                                            .doFinally(signal -> observation.stop());
+                                }))
                 .build();
     }
 
@@ -132,14 +141,18 @@ public class ExternalClientToolCallObserver {
         }
     }
 
+    static String errorTypeOf(CallToolResult result) {
+        return result != null && Boolean.TRUE.equals(result.isError()) ? TOOL_ERROR_TYPE : null;
+    }
+
     private static void markErrorResult(Observation observation, CallToolResult result) {
         if (result != null && Boolean.TRUE.equals(result.isError())) {
             observation.error(new IllegalStateException(ERROR_RESULT_MESSAGE));
         }
     }
 
-    private boolean isChatLoopback(Implementation clientInfo) {
+    private boolean isChatLoopback() {
         McpClientService mcpClientService = this.mcpClientServiceProvider.getIfAvailable();
-        return mcpClientService != null && mcpClientService.isSelfLoopbackClient(clientInfo);
+        return mcpClientService != null && mcpClientService.isSelfLoopbackCall();
     }
 }

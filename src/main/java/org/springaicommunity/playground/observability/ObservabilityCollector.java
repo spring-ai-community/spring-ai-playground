@@ -21,6 +21,7 @@ import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationView;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.handler.TracingObservationHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -356,6 +357,12 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         return "local-" + fallbackTraceCounter.incrementAndGet();
     }
 
+    private static Span observedSpan(Observation.Context context) {
+        TracingObservationHandler.TracingContext tracingContext =
+                context.get(TracingObservationHandler.TracingContext.class);
+        return tracingContext == null ? null : tracingContext.getSpan();
+    }
+
     private Optional<String> activeTraceOfConversation(String conversationId) {
         if (conversationId == null || conversationId.isBlank()) return Optional.empty();
         return active.values().stream()
@@ -427,8 +434,11 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         if (context.get(CTX_TRACE_ID) != null) {
             return;
         }
-        Tracer tracer = tracerProvider.getIfAvailable();
-        Span current = tracer == null ? null : tracer.currentSpan();
+        Span current = observedSpan(context);
+        if (current == null) {
+            Tracer tracer = tracerProvider.getIfAvailable();
+            current = tracer == null ? null : tracer.currentSpan();
+        }
         if (current != null) {
             context.put(CTX_TRACE_ID, current.context().traceId());
             context.put(CTX_SPAN_ID, current.context().spanId());

@@ -112,9 +112,9 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpHitlDecisionsAreGroupedByOutcomeAcrossSides() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        registry.counter("mcp.hitl.decision", "outcome", "approved", "side", "chat").increment();
-        registry.counter("mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
-        registry.counter("mcp.hitl.decision", "outcome", "declined", "side", "chat").increment();
+        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "chat").increment();
+        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
+        registry.counter("saip.mcp.hitl.decision", "outcome", "declined", "side", "chat").increment();
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -125,10 +125,10 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpHitlDecisionsAlsoKeepTheSideSplit() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        registry.counter("mcp.hitl.decision", "outcome", "approved", "side", "chat").increment();
-        registry.counter("mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
-        registry.counter("mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
-        registry.counter("mcp.hitl.decision", "outcome", "declined", "side", "chat").increment();
+        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "chat").increment();
+        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
+        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
+        registry.counter("saip.mcp.hitl.decision", "outcome", "declined", "side", "chat").increment();
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -360,15 +360,15 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpPrimitiveTimersAggregatePerKindAndOutcome() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Timer t1 = Timer.builder("mcp.primitive")
+        Timer t1 = Timer.builder("saip.mcp.primitive")
                 .tag("kind", "resources.read").tag("server", "weather")
                 .tag("transport", "STDIO").tag("outcome", "success")
                 .register(registry);
-        Timer t2 = Timer.builder("mcp.primitive")
+        Timer t2 = Timer.builder("saip.mcp.primitive")
                 .tag("kind", "resources.read").tag("server", "weather")
                 .tag("transport", "STDIO").tag("outcome", "error")
                 .register(registry);
-        Timer t3 = Timer.builder("mcp.primitive")
+        Timer t3 = Timer.builder("saip.mcp.primitive")
                 .tag("kind", "prompts.get").tag("server", "docs")
                 .tag("transport", "STREAMABLE_HTTP").tag("outcome", "success")
                 .register(registry);
@@ -396,10 +396,10 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpServerHandlerCountersKeyedByKindAndOutcome() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Counter.builder("mcp.server.handler")
+        Counter.builder("saip.mcp.server.handler")
                 .tag("kind", "sampling").tag("server", "s1").tag("outcome", "success")
                 .register(registry).increment(3);
-        Counter.builder("mcp.server.handler")
+        Counter.builder("saip.mcp.server.handler")
                 .tag("kind", "elicitation").tag("server", "s1").tag("outcome", "timeout")
                 .register(registry).increment();
 
@@ -413,9 +413,9 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpOauthAuthorizedCounterSumsToLifetimeTotal() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Counter.builder("mcp.oauth.authorized").tag("server", "github")
+        Counter.builder("saip.mcp.oauth.authorized").tag("server", "github")
                 .register(registry).increment(2);
-        Counter.builder("mcp.oauth.authorized").tag("server", "slack")
+        Counter.builder("saip.mcp.oauth.authorized").tag("server", "slack")
                 .register(registry).increment();
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
@@ -426,13 +426,13 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpLifecycleCountersCollapseByOutcomeAndPerServer() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Counter.builder("mcp.server.lifecycle")
+        Counter.builder("saip.mcp.server.lifecycle")
                 .tag("outcome", "connect").tag("server", "s1").tag("transport", "STDIO")
                 .register(registry).increment(2);
-        Counter.builder("mcp.server.lifecycle")
+        Counter.builder("saip.mcp.server.lifecycle")
                 .tag("outcome", "disconnect").tag("server", "s1").tag("transport", "STDIO")
                 .register(registry).increment();
-        Counter.builder("mcp.server.lifecycle")
+        Counter.builder("saip.mcp.server.lifecycle")
                 .tag("outcome", "error").tag("server", "s2").tag("transport", "SSE")
                 .register(registry).increment();
 
@@ -451,13 +451,13 @@ class SystemMetricsSnapshotTest {
     @Test
     void sandboxGuardCountersAggregatePerCategory() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Counter.builder("sandbox.guard.blocked")
+        Counter.builder("saip.sandbox.guard.blocked")
                 .tag("category", "fetch").tag("reason", "literal-private-ip")
                 .register(registry).increment(2);
-        Counter.builder("sandbox.guard.blocked")
+        Counter.builder("saip.sandbox.guard.blocked")
                 .tag("category", "fetch").tag("reason", "host-not-in-allowlist")
                 .register(registry).increment();
-        Counter.builder("sandbox.guard.blocked")
+        Counter.builder("saip.sandbox.guard.blocked")
                 .tag("category", "fs").tag("reason", "path-escapes-base")
                 .register(registry).increment(5);
 

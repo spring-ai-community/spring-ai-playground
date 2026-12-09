@@ -15,14 +15,21 @@
  */
 package org.springaicommunity.playground.service.management;
 
+import org.springaicommunity.playground.observability.source.SourceIdentity;
+
 import java.util.ArrayList;
 import java.util.List;
 
 public record ManagementResult(boolean ok, String message, boolean persisted, boolean restartRequired,
-                               List<String> warnings, Object data) {
+                               List<String> warnings, Object data, SourceIdentity.Summary source) {
 
     public ManagementResult {
         warnings = warnings == null ? List.of() : List.copyOf(warnings);
+    }
+
+    public ManagementResult(boolean ok, String message, boolean persisted, boolean restartRequired,
+            List<String> warnings, Object data) {
+        this(ok, message, persisted, restartRequired, warnings, data, null);
     }
 
     public static ManagementResult ok(String message, Object data) {
@@ -41,14 +48,21 @@ public record ManagementResult(boolean ok, String message, boolean persisted, bo
         return new ManagementResult(false, message, false, false, List.of(), data);
     }
 
+    public ManagementResult answeredBy(SourceIdentity identity) {
+        return new ManagementResult(this.ok, this.message, this.persisted, this.restartRequired, this.warnings,
+                this.data, identity.summary());
+    }
+
     public ManagementResult withWarnings(List<String> additional) {
         List<String> merged = new ArrayList<>(this.warnings);
         merged.addAll(additional);
-        return new ManagementResult(this.ok, this.message, this.persisted, this.restartRequired, merged, this.data);
+        return new ManagementResult(this.ok, this.message, this.persisted, this.restartRequired, merged, this.data,
+                this.source);
     }
 
     public ManagementResult requiringRestart() {
-        return new ManagementResult(this.ok, this.message, this.persisted, true, this.warnings, this.data);
+        return new ManagementResult(this.ok, this.message, this.persisted, true, this.warnings, this.data,
+                this.source);
     }
 
 }

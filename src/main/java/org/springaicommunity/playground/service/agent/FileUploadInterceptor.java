@@ -57,7 +57,7 @@ final class FileUploadInterceptor implements AgentRoundInterceptor {
     private String resolve(ToolCall call, AgentTurn turn, FileUploadHandler handler) {
         if (!turn.tryInteract()) {
             logger.info("file-upload.deferred reason=interaction-budget");
-            this.meterRegistry.counter("chat.tool.loop", "outcome", "interaction-budget").increment();
+            this.meterRegistry.counter("saip.chat.tool.loop", "outcome", "interaction-budget").increment();
             return AgentTurnMessages.interactionBudget(call.name());
         }
         FileUploadHandler.Result result;

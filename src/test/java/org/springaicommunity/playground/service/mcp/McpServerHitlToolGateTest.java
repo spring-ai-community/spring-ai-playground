@@ -70,6 +70,7 @@ class McpServerHitlToolGateTest {
             deniedToolCallRecorder, new SpringAiPlaygroundOptions(null, false, null, null, null, null,
                     new SpringAiPlaygroundOptions.Hitl(45), null, null, null));
     private final AtomicInteger delegateCalls = new AtomicInteger();
+    private boolean loopbackCall;
     private final CallToolResult delegateResult =
             CallToolResult.builder().addTextContent("ok").isError(false).build();
 
@@ -77,11 +78,7 @@ class McpServerHitlToolGateTest {
     void setUp() {
         when(mcpClientServiceProvider.getIfAvailable()).thenReturn(mcpClientService);
         when(mcpClientService.selfLoopbackServerName()).thenReturn(LOOPBACK_NAME);
-        when(mcpClientService.isSelfLoopbackClient(any())).thenAnswer(invocation -> {
-            Implementation info = invocation.getArgument(0);
-            return info != null && info.name() != null && !info.name().contains(McpClientService.TEST_CLIENT_INFIX)
-                    && info.name().endsWith(LOOPBACK_NAME);
-        });
+        when(mcpClientService.isSelfLoopbackCall()).thenAnswer(invocation -> this.loopbackCall);
     }
 
     private final BiFunction<McpSyncServerExchange, CallToolRequest, CallToolResult> delegate = (exchange, request) -> {
@@ -211,7 +208,7 @@ class McpServerHitlToolGateTest {
     }
 
     private double decisionCount(String outcome) {
-        return meterRegistry.counter("mcp.hitl.decision", "outcome", outcome, "side", "server").count();
+        return meterRegistry.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "server").count();
     }
 
     @Test
@@ -239,6 +236,7 @@ class McpServerHitlToolGateTest {
 
     @Test
     void loopbackInspectorDeclineIsNotRecordedAsAnExternalClientDenial() {
+        this.loopbackCall = true;
         McpSyncServerExchange exchange = exchange("spring-ai-playground - " + LOOPBACK_NAME, true);
         when(exchange.createElicitation(any())).thenReturn(new ElicitResult(ElicitResult.Action.DECLINE, Map.of()));
 
@@ -250,6 +248,7 @@ class McpServerHitlToolGateTest {
 
     @Test
     void loopbackCallerSkipsElicitation() {
+        this.loopbackCall = true;
         String loopbackClient = "spring-ai-playground - " + LOOPBACK_NAME;
         McpSyncServerExchange exchange = exchange(loopbackClient, true);
 
@@ -262,6 +261,7 @@ class McpServerHitlToolGateTest {
 
     @Test
     void loopbackInspectorCallWithMetaElicits() {
+        this.loopbackCall = true;
         String loopbackClient = "spring-ai-playground - " + LOOPBACK_NAME;
         McpSyncServerExchange exchange = exchange(loopbackClient, true);
         when(exchange.createElicitation(any())).thenReturn(ApprovalConfirmation.accepted());
@@ -270,6 +270,18 @@ class McpServerHitlToolGateTest {
 
         assertEquals(1, delegateCalls.get());
         assertSame(delegateResult, result);
+        verify(exchange).createElicitation(any());
+    }
+
+    @Test
+    void aClientNamedLikeTheLoopbackClientIsStillGated() {
+        McpSyncServerExchange exchange = exchange("spring-ai-playground - " + LOOPBACK_NAME, true);
+        when(exchange.createElicitation(any())).thenReturn(new ElicitResult(ElicitResult.Action.DECLINE, Map.of()));
+
+        CallToolResult result = invoke(decorated(required()), exchange);
+
+        assertEquals(0, delegateCalls.get());
+        assertTrue(result.isError());
         verify(exchange).createElicitation(any());
     }
 

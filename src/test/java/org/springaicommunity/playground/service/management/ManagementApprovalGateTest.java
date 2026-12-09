@@ -23,7 +23,6 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.ElicitFormRequest;
 import io.modelcontextprotocol.spec.McpSchema.ElicitRequest;
 import io.modelcontextprotocol.spec.McpSchema.ElicitResult;
-import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import io.modelcontextprotocol.spec.McpSchema.ProgressNotification;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,27 +61,26 @@ class ManagementApprovalGateTest {
     private final McpClientService clientService = mock(McpClientService.class);
     private final McpRiskEventRingBuffer riskEvents = new McpRiskEventRingBuffer();
     private final AtomicInteger handlerCalls = new AtomicInteger();
+    private boolean loopbackCall;
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     @BeforeEach
     void setUp() {
         when(clientServiceProvider.getIfAvailable()).thenReturn(clientService);
         when(clientService.selfLoopbackServerName()).thenReturn(LOOPBACK_NAME);
-        when(clientService.isSelfLoopbackClient(any())).thenAnswer(invocation -> {
-            Implementation info = invocation.getArgument(0);
-            return info != null && info.name().endsWith(LOOPBACK_NAME);
-        });
+        when(clientService.isSelfLoopbackCall()).thenAnswer(invocation -> this.loopbackCall);
     }
 
     private ManagementApprovalGate gate(ApprovalMode mode, ManagementAuditLog[] auditHolder) {
         SpringAiPlaygroundOptions options = ManagementTestSupport.options(mode);
         ManagementAuditLog auditLog = ManagementTestSupport.auditLog(options, riskEvents);
         auditHolder[0] = auditLog;
-        return new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters);
+        return new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters,
+                ManagementTestSupport.SOURCE);
     }
 
     private double decisions(String outcome) {
-        return meters.counter("mcp.hitl.decision", "outcome", outcome, "side", "server").count();
+        return meters.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "server").count();
     }
 
     private ManagementTool readTool() {
@@ -155,6 +153,11 @@ class ManagementApprovalGateTest {
         Map<?, ?> structured = (Map<?, ?>) result.structuredContent();
         assertThat(structured.get("ok")).isEqualTo(true);
         assertThat(((Map<?, ?>) structured.get("data")).get("echoed")).isEqualTo("hi");
+        Map<?, ?> source = (Map<?, ?>) structured.get("source");
+        assertThat(source.get("kind")).isEqualTo("local");
+        assertThat(source.get("serviceName")).isEqualTo("spring-ai-playground-test");
+        assertThat(source.get("serviceInstanceId")).isEqualTo("device-test");
+        assertThat(source.containsKey("shipyardServer")).isFalse();
         verify(exchange, never()).createElicitation(any());
     }
 
@@ -206,7 +209,8 @@ class ManagementApprovalGateTest {
         });
         SpringAiPlaygroundOptions options = ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE);
         ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider,
-                ManagementTestSupport.auditLog(options, riskEvents), meters, new ApprovalWaitCountdown(180, Duration.ofMillis(20)));
+                ManagementTestSupport.auditLog(options, riskEvents), meters, ManagementTestSupport.SOURCE,
+                new ApprovalWaitCountdown(180, Duration.ofMillis(20)));
 
         CallToolResult result = gate.wrap(destructiveTool()).callHandler().apply(exchange,
                 new CallToolRequest("saip_test_delete", Map.of("text", "x"), Map.of("progressToken", "tok-2")));
@@ -225,7 +229,8 @@ class ManagementApprovalGateTest {
         when(exchange.createElicitation(any())).thenReturn(McpServerHitlToolGate.approvalExpired());
         SpringAiPlaygroundOptions options = ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE);
         ManagementAuditLog auditLog = ManagementTestSupport.auditLog(options, riskEvents);
-        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters);
+        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters,
+                ManagementTestSupport.SOURCE);
 
         CallToolResult result = gate.wrap(destructiveTool()).callHandler()
                 .apply(exchange, new CallToolRequest("saip_test_delete", Map.of("text", "x")));
@@ -248,7 +253,7 @@ class ManagementApprovalGateTest {
         SpringAiPlaygroundOptions options = ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE);
         ManagementAuditLog auditLog = ManagementTestSupport.auditLog(options, riskEvents);
         ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters,
-                new ApprovalWaitCountdown(1, Duration.ofMillis(200)));
+                ManagementTestSupport.SOURCE, new ApprovalWaitCountdown(1, Duration.ofMillis(200)));
 
         CallToolResult result = gate.wrap(destructiveTool()).callHandler()
                 .apply(exchange, new CallToolRequest("saip_test_delete", Map.of("text", "x")));
@@ -266,7 +271,8 @@ class ManagementApprovalGateTest {
         when(exchange.createElicitation(any())).thenReturn(new ElicitResult(ElicitResult.Action.DECLINE, Map.of()));
         SpringAiPlaygroundOptions options = ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE);
         ManagementAuditLog auditLog = ManagementTestSupport.auditLog(options, riskEvents);
-        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters);
+        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters,
+                ManagementTestSupport.SOURCE);
 
         CallToolResult result = gate.wrap(destructiveTool()).callHandler()
                 .apply(exchange, new CallToolRequest("saip_test_delete", Map.of("text", "x")));
@@ -350,6 +356,7 @@ class ManagementApprovalGateTest {
 
     @Test
     void chatLoopbackIsRefusedAndInspectorIsNot() {
+        this.loopbackCall = true;
         McpSyncServerExchange chat = ManagementTestSupport.exchange("Spring AI Playground - " + LOOPBACK_NAME, true);
 
         CallToolResult refused = call(ApprovalMode.DESTRUCTIVE, readTool(), chat, Map.of("text", "x"));
@@ -392,7 +399,8 @@ class ManagementApprovalGateTest {
         McpSyncServerExchange exchange = ManagementTestSupport.exchange("cursor", true);
         SpringAiPlaygroundOptions options = ManagementTestSupport.options(ApprovalMode.ALL);
         ManagementAuditLog auditLog = ManagementTestSupport.auditLog(options, riskEvents);
-        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters);
+        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters,
+                ManagementTestSupport.SOURCE);
 
         CallToolResult result = gate.wrap(refusing).callHandler()
                 .apply(exchange, new CallToolRequest("saip_test_plan", Map.of("text", "wiki")));
@@ -424,7 +432,8 @@ class ManagementApprovalGateTest {
     void auditSummaryMasksSensitiveArguments() {
         SpringAiPlaygroundOptions options = ManagementTestSupport.options(ApprovalMode.ALL);
         ManagementAuditLog auditLog = ManagementTestSupport.auditLog(options, riskEvents);
-        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters);
+        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters,
+                ManagementTestSupport.SOURCE);
         ManagementTool tool = ManagementTool.named("saip_test_secret", "test", SecretInput.class)
                 .description("secret").handle((input, caller) -> ManagementResult.ok("ok", null));
         McpSyncServerExchange exchange = ManagementTestSupport.exchange("cursor", true);

@@ -217,7 +217,7 @@ public class ToolPrimitive extends Div {
         Map<String, String> callerMdc = MDC.getCopyOfContextMap();
         setRunning(true);
         long startNs = System.nanoTime();
-        Thread.ofVirtual().name("mcp-inspector-tool-call").start(() -> {
+        Thread.ofVirtual().name("mcp-inspector-tool-call").start(this.clientService.inCallerTrace(() -> {
             if (callerMdc != null) MDC.setContextMap(callerMdc);
             McpSchema.CallToolResult result = null;
             String error = null;
@@ -238,7 +238,7 @@ public class ToolPrimitive extends Div {
                 ui.access(() -> showCallOutcome(args, finalResult, finalError, elapsedMs));
             } catch (UIDetachedException ignore) {
             }
-        });
+        }));
     }
 
     private void showCallOutcome(Map<String, Object> args, McpSchema.CallToolResult result, String error,

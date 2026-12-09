@@ -30,6 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ApprovalMode;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.mcp.ApprovalConfirmation;
 import org.springaicommunity.playground.service.mcp.ApprovalWaitCountdown;
 import org.springaicommunity.playground.service.mcp.McpServerHitlToolGate;
@@ -56,22 +57,25 @@ public class ManagementApprovalGate {
     private final ManagementAuditLog auditLog;
     private final ApprovalWaitCountdown countdown;
     private final MeterRegistry meterRegistry;
+    private final SourceIdentity sourceIdentity;
 
     @Autowired
     public ManagementApprovalGate(SpringAiPlaygroundOptions options,
             ObjectProvider<McpClientService> mcpClientServiceProvider, ManagementAuditLog auditLog,
-            MeterRegistry meterRegistry) {
-        this(options, mcpClientServiceProvider, auditLog, meterRegistry, ApprovalWaitCountdown.of(options.hitl()));
+            MeterRegistry meterRegistry, SourceIdentity sourceIdentity) {
+        this(options, mcpClientServiceProvider, auditLog, meterRegistry, sourceIdentity,
+                ApprovalWaitCountdown.of(options.hitl()));
     }
 
     ManagementApprovalGate(SpringAiPlaygroundOptions options,
             ObjectProvider<McpClientService> mcpClientServiceProvider, ManagementAuditLog auditLog,
-            MeterRegistry meterRegistry, ApprovalWaitCountdown countdown) {
+            MeterRegistry meterRegistry, SourceIdentity sourceIdentity, ApprovalWaitCountdown countdown) {
         this.options = options;
         this.mcpClientServiceProvider = mcpClientServiceProvider;
         this.auditLog = auditLog;
-        this.meterRegistry = meterRegistry;
         this.countdown = countdown;
+        this.meterRegistry = meterRegistry;
+        this.sourceIdentity = sourceIdentity;
     }
 
     public SyncToolSpecification wrap(ManagementTool tool) {
@@ -184,7 +188,7 @@ public class ManagementApprovalGate {
     }
 
     private void countDecision(String outcome) {
-        this.meterRegistry.counter("mcp.hitl.decision", "outcome", outcome, "side", "server").increment();
+        this.meterRegistry.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "server").increment();
     }
 
     private Stop expired(ManagementTool tool) {
@@ -204,7 +208,7 @@ public class ManagementApprovalGate {
     private ManagementCaller callerOf(McpSyncServerExchange exchange, CallToolRequest request) {
         Implementation info = exchange.getClientInfo();
         McpClientService mcpClientService = this.mcpClientServiceProvider.getIfAvailable();
-        boolean selfLoopback = mcpClientService != null && mcpClientService.isSelfLoopbackClient(info);
+        boolean selfLoopback = mcpClientService != null && mcpClientService.isSelfLoopbackCall();
         Map<String, Object> meta = request.meta();
         boolean interactive = meta != null
                 && Boolean.TRUE.equals(meta.get(McpServerHitlToolGate.INTERACTIVE_HITL_META_KEY));
@@ -248,7 +252,7 @@ public class ManagementApprovalGate {
         long durationMs = (System.nanoTime() - startNanos) / 1_000_000L;
         this.auditLog.record(new ManagementAuditLog.Entry(System.currentTimeMillis(), caller.label(), tool.name(),
                 level, outcome, summarize(arguments, result), durationMs));
-        Map<String, Object> structured = ManagementJson.toMap(result);
+        Map<String, Object> structured = ManagementJson.toMap(result.answeredBy(this.sourceIdentity));
         return CallToolResult.builder()
                 .addTextContent(ManagementJson.write(structured))
                 .structuredContent(structured)

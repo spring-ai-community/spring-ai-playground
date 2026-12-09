@@ -196,3 +196,11 @@ spring:
           topP: 0.9
           frequencyPenalty: 0.0
           presencePenalty: 0.6
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    metrics:
+      export:
+        enabled: false

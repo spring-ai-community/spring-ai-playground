@@ -87,6 +87,7 @@ class McpClientServiceUnitTest {
                 emptyProvider(),
                 mock(McpNotificationStore.class),
                 meterRegistry,
+                new McpTracePropagation(emptyProvider(), emptyProvider()), new McpLoopbackProof(),
                 new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null), emptyProvider());
     }
 
@@ -124,6 +125,7 @@ class McpClientServiceUnitTest {
                 presentProvider(evaluator),
                 mock(McpNotificationStore.class),
                 meterRegistry,
+                new McpTracePropagation(emptyProvider(), emptyProvider()), new McpLoopbackProof(),
                 new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null), emptyProvider());
         McpClientOps ops = mock(McpClientOps.class);
         when(ops.listTools()).thenReturn(List.of(
@@ -146,6 +148,7 @@ class McpClientServiceUnitTest {
         McpClientService sampling = new McpClientService(null, null, props, new ObjectMapper(),
                 new McpClientPropertiesService<?>[] {}, null, oauthClientService,
                 presentProvider(serverInfoService), emptyProvider(), notificationStore, meterRegistry,
+                new McpTracePropagation(emptyProvider(), emptyProvider()), new McpLoopbackProof(),
                 new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null), emptyProvider());
         McpServerInfo server = new McpServerInfo(McpTransportType.STDIO, "sampling-server", "", 0L, 0L, "{}");
         McpSchema.CreateMessageRequest request = McpSchema.CreateMessageRequest.builder()
@@ -247,6 +250,25 @@ class McpClientServiceUnitTest {
     }
 
     @Test
+    void theClientNameCarriesNoLoopbackSecret() {
+        McpServerInfo builtIn = builtInServer("qa-desk");
+        when(serverInfoService.getDefaultMcpServerInfo()).thenReturn(builtIn);
+        McpServerInfo external = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "other", "", 0L, 0L, "{}");
+
+        assertThat(service.clientInfoFor(builtIn).name()).isEqualTo("test-app - qa-desk");
+        assertThat(service.clientInfoFor(external).name()).isEqualTo("test-app - other");
+    }
+
+    @Test
+    void aCallOutsideAnHttpRequestIsNotTheLoopback() {
+        assertThat(service.isSelfLoopbackCall()).isFalse();
+    }
+
+    private static McpServerInfo builtInServer(String name) {
+        return new McpServerInfo(McpTransportType.STREAMABLE_HTTP, name, "", 0L, 0L, "{}");
+    }
+
+    @Test
     void inspectorCallOfAManagementToolWaitsForTheApprovalWindow() {
         McpServerInfo builtIn = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "spring-ai-playground-built-in-mcp",
                 "", 0L, 0L, "{}");
@@ -295,6 +317,7 @@ class McpClientServiceUnitTest {
         McpClientService registering = new McpClientService(null, null, props, new ObjectMapper(),
                 new McpClientPropertiesService<?>[] {failingRegistration}, null, oauthClientService,
                 presentProvider(serverInfoService), emptyProvider(), mock(McpNotificationStore.class), meterRegistry,
+                new McpTracePropagation(emptyProvider(), emptyProvider()), new McpLoopbackProof(),
                 new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null),
                 emptyProvider());
         McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "keyed", "", 0L, 0L,

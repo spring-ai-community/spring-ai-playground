@@ -15,6 +15,7 @@
  */
 package org.springaicommunity.playground.observability.ollama;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService.InstalledModel;
@@ -40,9 +41,14 @@ class OllamaMetricsCollectorTest {
                 List.of(installed("qwen3.5:2b"), installed("gemma4:e4b-mlx")),
                 List.of(new RunningModel("qwen3.5:2b", 2 * GB, 2 * GB, Instant.now()))));
 
-        new OllamaMetricsCollector(monitor, buffer).sample();
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        new OllamaMetricsCollector(monitor, buffer, meterRegistry).sample();
 
         assertThat(buffer.size()).isEqualTo(1);
+        assertThat(meterRegistry.get(OllamaMetricsCollector.UP).gauge().value()).isEqualTo(1.0);
+        assertThat(meterRegistry.get(OllamaMetricsCollector.RUNNING_MODELS).gauge().value()).isEqualTo(1.0);
+        assertThat(meterRegistry.get(OllamaMetricsCollector.INSTALLED_MODELS).gauge().value()).isEqualTo(2.0);
+        assertThat(meterRegistry.get(OllamaMetricsCollector.VRAM_BYTES).gauge().value()).isEqualTo(2.0 * GB);
         OllamaMetricsRingBuffer.Sample sample = buffer.snapshotSince(0L).get(0);
         assertThat(sample.reachable()).isTrue();
         assertThat(sample.runningModels()).isEqualTo(1);
@@ -55,13 +61,35 @@ class OllamaMetricsCollectorTest {
     }
 
     @Test
-    void skipsSampleWhenOllamaInactive() {
+    void anActiveButUnreachableRuntimeIsReportedDownAndStillSampled() {
+        OllamaMonitorService monitor = mock(OllamaMonitorService.class);
+        OllamaMetricsRingBuffer buffer = new OllamaMetricsRingBuffer(100);
+        when(monitor.snapshot()).thenReturn(
+                new OllamaStatus(true, true, "0.5.0", List.of(installed("qwen3.5:2b")), List.of()),
+                new OllamaStatus(true, false, null, List.of(), List.of()));
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        OllamaMetricsCollector collector = new OllamaMetricsCollector(monitor, buffer, meterRegistry);
+
+        collector.sample();
+        collector.sample();
+
+        assertThat(meterRegistry.get(OllamaMetricsCollector.UP).gauge().value()).isZero();
+        assertThat(meterRegistry.get(OllamaMetricsCollector.INSTALLED_MODELS).gauge().value()).isZero();
+        assertThat(buffer.size()).isEqualTo(2);
+        assertThat(buffer.snapshotSince(0L).getLast().reachable()).isFalse();
+    }
+
+    @Test
+    void aProcessThatDoesNotUseOllamaReportsNoOllamaGauges() {
         OllamaMonitorService monitor = mock(OllamaMonitorService.class);
         OllamaMetricsRingBuffer buffer = new OllamaMetricsRingBuffer(100);
         when(monitor.snapshot()).thenReturn(new OllamaStatus(false, false, null, List.of(), List.of()));
 
-        new OllamaMetricsCollector(monitor, buffer).sample();
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        new OllamaMetricsCollector(monitor, buffer, meterRegistry).sample();
 
         assertThat(buffer.size()).isZero();
+        assertThat(meterRegistry.find(OllamaMetricsCollector.UP).gauge()).isNull();
+        assertThat(meterRegistry.find(OllamaMetricsCollector.INSTALLED_MODELS).gauge()).isNull();
     }
 }

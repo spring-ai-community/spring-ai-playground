@@ -44,6 +44,7 @@ public final class ManagementSchemas {
         properties.put("persisted", Map.of("type", "boolean"));
         properties.put("restartRequired", Map.of("type", "boolean"));
         properties.put("warnings", Map.of("type", "array", "items", Map.of("type", "string")));
+        properties.put("source", Map.of("type", "object"));
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("properties", properties);
