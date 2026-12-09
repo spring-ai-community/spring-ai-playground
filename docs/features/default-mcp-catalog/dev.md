@@ -1,10 +1,10 @@
-description: Default MCP Servers - Dev & Project Management reference: 12 preset MCP connections with transport, auth, required env, and full description per card.
+description: Default MCP Servers - Dev & Project Management reference: 13 preset MCP connections with transport, auth, required env, and full description per card.
 
 # Default MCP Servers - Dev & Project Management
 
 Code hosting, issue trackers, code-quality monitors, learning content, and local repo helpers. Mixes vendor-official remote entries (GitHub, Linear, Atlassian Rovo, Sentry, Asana, Azure DevOps, Microsoft Learn, Context7), the community-run Korean Law MCP, and stdio entries (Git and Puppeteer from `modelcontextprotocol/servers`, Playwright from Microsoft).
 
-## Entries (12)
+## Entries (13)
 
 Click any card to expand the full spec inline - transport (Streamable HTTP / STDIO), authentication shape (OAuth 2.1 / API key / Bearer / none), required environment variables, vendor URL or stdio command, and the upstream docs link.
 
@@ -670,6 +670,55 @@ Security: visits arbitrary URLs as instructed by the agent - review prompts befo
 </div>
 </div>
 
+<div class="tcg-card tcg-card--clickable" id="Floo" data-tool-id="Floo" data-tool-title="Floo" markdown>
+<div class="tcg-name"><span class="tcg-name__text">Floo</span> <span class="cost">🔑</span></div>
+<div class="tcg-art" markdown>:material-server:</div>
+<div class="tcg-type">dev · global <span class="risk risk-l0">ga</span> <span class="rl rl-l3">L3</span></div>
+<div class="tcg-body" markdown>
+Build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP. Bearer-authenticated with FLOO_KEY.
+</div>
+<div class="tcg-stats" markdown>
+<div class="tcg-stats__line" markdown>**Vendor** &nbsp; Floo · T2 vendor</div>
+<div class="tcg-stats__line" markdown>**Auth** &nbsp; &nbsp; &nbsp; &nbsp;Bearer</div>
+</div>
+<div class="tcg-cta">Click for transport · auth · required env · description · docs</div>
+<div class="tcg-detail-template" hidden markdown>
+
+**Vendor** - Floo (vendor-official)
+
+**Transport** - Streamable HTTP
+
+**URL** - `https://api.getfloo.com/mcp`
+
+**Auth** - Bearer
+
+**Stability** - GA · **Tier** - Tier 2
+
+**Required env** - `FLOO_KEY`
+
+**Tags** - global
+
+**Tools** - 40 tools published by the vendor (per its [MCP docs](https://getfloo.com/docs/guides/mcp)); no static per-tool levels - the live set varies by plan / scopes / release, so confirm it and the recomputed levels on the [Inspector](../mcp-server/inspector.md#tools):
+
+??? note "Tools (7 of 40) - list_orgs · list_apps · create_app · plan_deploy · list_deploys · get_logs · set_env_var"
+    - `list_orgs`
+    - `list_apps`
+    - `create_app`
+    - `plan_deploy`
+    - `list_deploys`
+    - `get_logs`
+    - `set_env_var`
+
+**Description**
+
+Build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP. Create and deploy apps, read logs, and set environment variables. Bearer-authenticated with FLOO_KEY.
+
+
+**Docs** - [https://getfloo.com/docs/guides/mcp](https://getfloo.com/docs/guides/mcp)
+
+</div>
+</div>
+
 </div>
 
 ## Workflow combinations { #combinations }
@@ -700,6 +749,7 @@ Mixed-auth page - OAuth for remote vendor surfaces, none for the community stdio
 | Git (stdio) | None | `uv` installed (the entry runs `uvx mcp-server-git`) |
 | Puppeteer (stdio) | None | Node.js 18+ - first run downloads a Chromium |
 | Playwright (stdio) | None | Node.js 18+ - first run downloads browser binaries |
+| Floo | Bearer | `FLOO_KEY` (sent as `Authorization: Bearer ${FLOO_KEY}`) |
 
 ## Picking guide { #picking-guide }
 
@@ -714,4 +764,5 @@ Mixed-auth page - OAuth for remote vendor surfaces, none for the community stdio
 | Local repo inspection without granting GitHub write scope | `Git` stdio (read-only by default) |
 | Browser automation | `Puppeteer` for scraping · `Playwright` for cross-browser tests |
 | Korean statutes / case law lookup | `Korean Law MCP` |
+| Ship and run a production web app from the agent | `Floo` |
 

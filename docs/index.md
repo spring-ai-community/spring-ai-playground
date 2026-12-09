@@ -426,7 +426,7 @@ Unlike many playgrounds that stop at prompt testing, this project connects AI co
 - earn a **Local Pass** by test-running each tool against sample arguments you define
 - **add tools live to the built-in MCP server** the moment each passes - no restart, no redeploy
 - start immediately with **116 pre-loaded default tools** - web, files, GitHub, Wikipedia, weather, finance, geo and Korean services ([browse below](#what-used-to-take-an-afternoon-already-wired-in))
-- connect external services in one click with **58 preset MCP server connections** - Gmail, Notion, Slack, GitHub, BigQuery, Tavily and more ([browse below](#what-used-to-take-an-afternoon-already-wired-in))
+- connect external services in one click with **59 preset MCP server connections** - Gmail, Notion, Slack, GitHub, BigQuery, Tavily and more ([browse below](#what-used-to-take-an-afternoon-already-wired-in))
 - validate retrieval pipelines against your own documents
 - run agentic chat that combines tool use and grounded context (e.g. *"Get today's weather and send it to Slack"*)
 - **ship what passed as its own MCP server** with [Shipyard](features/mcp-server/index.md#shipyard) - tools, proxied tools and RAG knowledge in a Docker bundle that runs without the playground
@@ -569,7 +569,7 @@ Installing an external MCP server normally means cloning a repo, installing the 
 
 </div>
 
-<p class="home-spotlight-cta">→ <a href="features/default-mcp-catalog/">Browse all 58 preset MCP connections</a> across Productivity & Communication (8) · Dev & Project Management (12) · Data & Cloud (18) · Business (12) · Search (6) · Examples (2). New to this surface? Walk through <a href="tutorials/9-mcp-everything/">Tutorial 9 - MCP Everything: All 8 Primitives in One Walkthrough</a>.</p>
+<p class="home-spotlight-cta">→ <a href="features/default-mcp-catalog/">Browse all 59 preset MCP connections</a> across Productivity & Communication (8) · Dev & Project Management (13) · Data & Cloud (18) · Business (12) · Search (6) · Examples (2). New to this surface? Walk through <a href="tutorials/9-mcp-everything/">Tutorial 9 - MCP Everything: All 8 Primitives in One Walkthrough</a>.</p>
 
 ## :material-lightbulb-on-outline: Why This Project Exists
 
