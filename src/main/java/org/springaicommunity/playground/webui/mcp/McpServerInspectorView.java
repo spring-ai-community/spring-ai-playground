@@ -222,7 +222,7 @@ public class McpServerInspectorView extends VerticalLayout {
         prompt.setDuration(0);
         prompt.setPosition(Notification.Position.TOP_END);
         prompt.addThemeVariants(NotificationVariant.LUMO_PRIMARY);
-        Span text = new Span("Approval needed: " + elicitation.request().message());
+        Span text = new Span(InspectorHelpers.promptHeadline(elicitation.request()));
         text.getStyle().set("max-width", "32em");
         Button review = new Button("Review", click -> {
             this.tabSheet.setSelectedTab(this.elicitationTabRef);

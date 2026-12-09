@@ -205,6 +205,23 @@ class McpClientServiceUnitTest {
         McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "slow-desk", "", 0L, 0L, "{}");
         service.listToolCallbacks(server, ops);
 
+        catchThrowable(() -> service.startMcpClient(server));
+        service.listToolCallbacks(server, ops);
+
+        verify(unanswered, times(2)).getToolCallbacks();
+    }
+
+    @Test
+    void stoppingEndsThePauseOfAServerThatTimedOut() {
+        ToolCallbackProvider unanswered = mock(ToolCallbackProvider.class);
+        when(unanswered.getToolCallbacks()).thenAnswer(invocation -> {
+            throw Exceptions.propagate(new TimeoutException("Did not observe any item within 20000ms"));
+        });
+        McpClientOps ops = mock(McpClientOps.class);
+        when(ops.toolCallbackProvider()).thenReturn(unanswered);
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "slow-desk", "", 0L, 0L, "{}");
+        service.listToolCallbacks(server, ops);
+
         service.stopMcpClient(server);
         service.listToolCallbacks(server, ops);
 

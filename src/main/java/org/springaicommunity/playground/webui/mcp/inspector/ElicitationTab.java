@@ -19,12 +19,17 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
+import org.springaicommunity.playground.service.mcp.client.McpNotificationStore;
 import org.springaicommunity.playground.webui.mcp.inspector.primitives.client.ElicitationRequestPrimitive;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ElicitationTab extends VerticalLayout {
 
     private final McpServerInfo serverInfo;
     private final McpClientService clientService;
+    private final Set<String> openedLinks = ConcurrentHashMap.newKeySet();
     private Runnable elicitationUnsubscribe;
 
     public ElicitationTab(McpServerInfo serverInfo, McpClientService clientService) {
@@ -58,9 +63,13 @@ public class ElicitationTab extends VerticalLayout {
         var pending = clientService.snapshotPendingElicitations(serverInfo);
         if (pending.isEmpty()) {
             add(InspectorHelpers.emptyState(
-                    "No pending elicitation requests. When the server asks for structured user input it appears here as a form."));
+                    "No pending elicitation requests. When the server asks for input it appears here as a form, "
+                            + "or as a link to open in your browser."));
             return;
         }
-        for (var p : pending) add(new ElicitationRequestPrimitive(p, serverInfo, clientService));
+        openedLinks.retainAll(pending.stream().map(McpNotificationStore.PendingElicitation::id).toList());
+        for (var elicitation : pending) {
+            add(new ElicitationRequestPrimitive(elicitation, serverInfo, clientService, openedLinks));
+        }
     }
 }

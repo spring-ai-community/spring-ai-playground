@@ -58,6 +58,8 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -67,6 +69,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -132,7 +135,7 @@ public class McpClientService {
     public static final String MANUAL_SAMPLING_MODEL = "manual-inspector-response";
 
     private static final McpSchema.ClientCapabilities INTERACTIVE_CLIENT_CAPABILITIES =
-            McpSchema.ClientCapabilities.builder().roots(true).sampling().elicitation().build();
+            McpSchema.ClientCapabilities.builder().roots(true).sampling().elicitation(true, true).build();
 
     private final McpSyncClientConfigurer mcpSyncClientConfigurer;
     private final McpAsyncClientConfigurer mcpAsyncClientConfigurer;
@@ -257,6 +260,11 @@ public class McpClientService {
                 : newAsync(namedClientMcpTransport, info, requestTimeout, requestMeta);
     }
 
+    private QuestionAwareDeadline questionAwareDeadline(String serverKey) {
+        return new QuestionAwareDeadline(serverKey, requestTimeout(), this.notificationStore,
+                this.tracePropagation::inCurrentTrace);
+    }
+
     private UnaryOperator<Map<String, Object>> requestMetaFor(McpServerInfo mcpServerInfo) {
         boolean ownServer = isBuiltInServer(mcpServerInfo);
         return callerMeta -> this.tracePropagation.requestMeta(ownServer, callerMeta);
@@ -275,12 +283,12 @@ public class McpClientService {
                 .clientInfo(info)
                 .transportContextProvider(this::snapshotTransportContext)
                 .requestTimeout(requestTimeout)
-                .loggingConsumer(n -> notificationStore.record(serverKey,
+                .loggingConsumer(notification -> notificationStore.record(serverKey,
                         McpNotificationStore.Event.of(McpNotificationStore.Kind.LOGGING,
-                                describeLogging(n), n)))
-                .progressConsumer(n -> notificationStore.record(serverKey,
+                                describeLogging(notification), notification)))
+                .progressConsumer(notification -> notificationStore.record(serverKey,
                         McpNotificationStore.Event.of(McpNotificationStore.Kind.PROGRESS,
-                                describeProgress(n), n)))
+                                describeProgress(notification), notification)))
                 .toolsChangeConsumer(tools -> notificationStore.record(serverKey,
                         McpNotificationStore.Event.of(McpNotificationStore.Kind.TOOLS_CHANGED,
                                 "Tools list changed (" + tools.size() + ")", tools)))
@@ -290,12 +298,16 @@ public class McpClientService {
                 .promptsChangeConsumer(prompts -> notificationStore.record(serverKey,
                         McpNotificationStore.Event.of(McpNotificationStore.Kind.PROMPTS_CHANGED,
                                 "Prompts list changed (" + prompts.size() + ")", prompts)))
-                .sampling(req -> awaitSampling(serverKey, req))
-                .elicitation(req -> awaitElicitation(serverKey, req));
+                .sampling(request -> awaitSampling(serverKey, request))
+                .elicitation(request -> awaitElicitation(serverKey, request))
+                .urlElicitation(request -> awaitElicitation(serverKey, request))
+                .elicitationCompleteConsumer(notification ->
+                        notificationStore.completeUrlElicitation(serverKey, notification.elicitationId()));
         List<McpSchema.Root> roots = rootsByServer.getOrDefault(serverKey, List.of());
         syncSpec = syncSpec.capabilities(INTERACTIVE_CLIENT_CAPABILITIES).roots(roots);
         syncSpec = mcpSyncClientConfigurer.configure(namedClientMcpTransport.name(), syncSpec);
-        McpSyncClient mcpSyncClient = syncSpec.requestTimeout(requestTimeout).build();
+        McpSyncClient mcpSyncClient = syncSpec.requestTimeout(requestTimeout)
+                .initializationTimeout(requestTimeout()).build();
         mcpSyncClient.initialize();
         return new McpSyncClientOps(mcpSyncClient, requestMeta);
     }
@@ -307,42 +319,47 @@ public class McpClientService {
         String serverKey = namedClientMcpTransport.name();
         McpClient.AsyncSpec asyncSpec = McpClient.async(namedClientMcpTransport.transport())
                 .clientInfo(implementation).requestTimeout(requestTimeout)
-                .loggingConsumer(n -> {
+                .loggingConsumer(notification -> {
                     notificationStore.record(serverKey, McpNotificationStore.Event.of(
-                            McpNotificationStore.Kind.LOGGING, describeLogging(n), n));
-                    return reactor.core.publisher.Mono.empty();
+                            McpNotificationStore.Kind.LOGGING, describeLogging(notification), notification));
+                    return Mono.empty();
                 })
-                .progressConsumer(n -> {
+                .progressConsumer(notification -> {
                     notificationStore.record(serverKey, McpNotificationStore.Event.of(
-                            McpNotificationStore.Kind.PROGRESS, describeProgress(n), n));
-                    return reactor.core.publisher.Mono.empty();
+                            McpNotificationStore.Kind.PROGRESS, describeProgress(notification), notification));
+                    return Mono.empty();
                 })
                 .toolsChangeConsumer(tools -> {
                     notificationStore.record(serverKey, McpNotificationStore.Event.of(
                             McpNotificationStore.Kind.TOOLS_CHANGED,
                             "Tools list changed (" + tools.size() + ")", tools));
-                    return reactor.core.publisher.Mono.empty();
+                    return Mono.empty();
                 })
                 .resourcesChangeConsumer(resources -> {
                     notificationStore.record(serverKey, McpNotificationStore.Event.of(
                             McpNotificationStore.Kind.RESOURCES_CHANGED,
                             "Resources list changed (" + resources.size() + ")", resources));
-                    return reactor.core.publisher.Mono.empty();
+                    return Mono.empty();
                 })
                 .promptsChangeConsumer(prompts -> {
                     notificationStore.record(serverKey, McpNotificationStore.Event.of(
                             McpNotificationStore.Kind.PROMPTS_CHANGED,
                             "Prompts list changed (" + prompts.size() + ")", prompts));
-                    return reactor.core.publisher.Mono.empty();
+                    return Mono.empty();
                 })
-                .sampling(req -> reactor.core.publisher.Mono.fromCallable(() -> awaitSampling(serverKey, req))
-                        .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic()))
-                .elicitation(req -> reactor.core.publisher.Mono.fromCallable(() -> awaitElicitation(serverKey, req))
-                        .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic()));
+                .sampling(request -> Mono.fromCallable(() -> awaitSampling(serverKey, request))
+                        .subscribeOn(Schedulers.boundedElastic()))
+                .elicitation(request -> Mono.fromCallable(() -> awaitElicitation(serverKey, request))
+                        .subscribeOn(Schedulers.boundedElastic()))
+                .urlElicitation(request -> Mono.fromCallable(() -> awaitElicitation(serverKey, request))
+                        .subscribeOn(Schedulers.boundedElastic()))
+                .elicitationCompleteConsumer(notification -> Mono.fromRunnable(() ->
+                        notificationStore.completeUrlElicitation(serverKey, notification.elicitationId())));
         List<McpSchema.Root> roots = rootsByServer.getOrDefault(serverKey, List.of());
         asyncSpec = asyncSpec.capabilities(INTERACTIVE_CLIENT_CAPABILITIES).roots(roots);
         asyncSpec = mcpAsyncClientConfigurer.configure(namedClientMcpTransport.name(), asyncSpec);
-        McpAsyncClient mcpAsyncClient = asyncSpec.requestTimeout(requestTimeout).build();
+        McpAsyncClient mcpAsyncClient = asyncSpec.requestTimeout(requestTimeout)
+                .initializationTimeout(requestTimeout()).build();
         mcpAsyncClient.initialize().block();
         return new McpAsyncClientOps(mcpAsyncClient, requestMeta);
     }
@@ -361,37 +378,37 @@ public class McpClientService {
         if (notification.progressToken() != null) sb.append(" [").append(notification.progressToken()).append("]");
         sb.append(": ").append(notification.progress());
         if (notification.total() != null) sb.append(" / ").append(notification.total());
-        if (notification.message() != null && !notification.message().isBlank()) sb.append(" ").append(notification.message());
+        if (notification.message() != null && !notification.message().isBlank()) {
+            sb.append(" ").append(notification.message());
+        }
         return sb.toString();
     }
 
     private McpSchema.CreateMessageResult awaitSampling(String serverKey,
             McpSchema.CreateMessageRequest request) {
-        String outcome;
+        CompletableFuture<McpSchema.CreateMessageResult> future =
+                notificationStore.awaitSamplingResponse(serverKey, request, this.hitl.approvalWait());
         try {
-            McpSchema.CreateMessageResult result = notificationStore
-                    .awaitSamplingResponse(serverKey, request, this.hitl.approvalWait())
-                    .get(this.hitl.approvalWaitSeconds(), TimeUnit.SECONDS);
-            outcome = "success";
-            recordServerHandler("sampling", serverKey, outcome);
+            McpSchema.CreateMessageResult result = future.get(this.hitl.approvalWaitSeconds(), TimeUnit.SECONDS);
+            recordServerHandler("sampling", serverKey, "success");
             return result;
         } catch (TimeoutException e) {
             recordServerHandler("sampling", serverKey, "timeout");
-            return McpSchema.CreateMessageResult.builder()
+            return settle(future, McpSchema.CreateMessageResult.builder()
                     .role(McpSchema.Role.ASSISTANT)
                     .content(new McpSchema.TextContent(
                             "No user response within " + this.hitl.approvalWaitSeconds() + " s."))
                     .model(MANUAL_SAMPLING_MODEL)
                     .stopReason(McpSchema.CreateMessageResult.StopReason.END_TURN)
-                    .build();
+                    .build());
         } catch (Exception e) {
             recordServerHandler("sampling", serverKey, "error");
-            return McpSchema.CreateMessageResult.builder()
+            return settle(future, McpSchema.CreateMessageResult.builder()
                     .role(McpSchema.Role.ASSISTANT)
                     .content(new McpSchema.TextContent("Error: " + e.getMessage()))
                     .model(MANUAL_SAMPLING_MODEL)
                     .stopReason(McpSchema.CreateMessageResult.StopReason.END_TURN)
-                    .build();
+                    .build());
         }
     }
 
@@ -412,8 +429,7 @@ public class McpClientService {
         }
     }
 
-    private static McpSchema.ElicitResult settle(CompletableFuture<McpSchema.ElicitResult> future,
-            McpSchema.ElicitResult result) {
+    private static <T> T settle(CompletableFuture<T> future, T result) {
         future.complete(result);
         return result;
     }
@@ -429,6 +445,7 @@ public class McpClientService {
         logger.info("Starting MCP client connection: serverName={}, transportType={}", mcpServerInfo.serverName(),
                 mcpServerInfo.mcpTransportType());
         String key = clientKey(mcpServerInfo);
+        toolListingPausedUntil.remove(key);
 
         Set<String> missing = findMissingEnv(mcpServerInfo);
         if (!missing.isEmpty()) {
@@ -440,8 +457,9 @@ public class McpClientService {
 
         Implementation info = clientInfoFor(mcpServerInfo);
         try {
-            McpClientOps mcpClientOps = newClientOps(mcpServerInfo, info,
-                    this.mcpClientCommonProperties.getRequestTimeout());
+            McpClientOps mcpClientOps = new QuestionAwareClientOps(
+                    newClientOps(mcpServerInfo, info, requestTimeout().plus(this.hitl.transportTimeout())),
+                    questionAwareDeadline(mcpServerInfo.serverName()));
             McpClientOps previous = connectingMcpClientOpsMap.put(key, mcpClientOps);
             closeApprovalAwareClient(key);
             statusCache.put(key, StatusEntry.ok());
@@ -499,16 +517,7 @@ public class McpClientService {
     }
 
     private static Optional<McpOAuthRegistrationException> oauthRegistrationFailure(Throwable error) {
-        Throwable current = error;
-        for (int depth = 0; current != null && depth < 16; depth++) {
-            if (current instanceof McpOAuthRegistrationException registrationFailure) {
-                return Optional.of(registrationFailure);
-            }
-            Throwable next = current.getCause();
-            if (next == current) break;
-            current = next;
-        }
-        return Optional.empty();
+        return CauseChain.first(error, McpOAuthRegistrationException.class);
     }
 
     private static String safeErrorMessage(McpServerInfo info, Throwable t) {
@@ -554,17 +563,14 @@ public class McpClientService {
     }
 
     private static boolean isAuthorizationRequired(Throwable error) {
-        Throwable current = error;
-        for (int depth = 0; current != null && depth < 16; depth++) {
-            if (current instanceof ClientAuthorizationRequiredException) return true;
-            if (current.getClass().getName().endsWith("ClientAuthorizationRequiredException")) return true;
-            String msg = current.getMessage();
-            if (msg != null && msg.contains("ClientAuthorizationRequiredException")) return true;
-            Throwable next = current.getCause();
-            if (next == null || next == current) break;
-            current = next;
-        }
-        return false;
+        return CauseChain.first(error, McpClientService::namesAuthorizationRequired).isPresent();
+    }
+
+    private static boolean namesAuthorizationRequired(Throwable failure) {
+        String requiredName = ClientAuthorizationRequiredException.class.getSimpleName();
+        return failure instanceof ClientAuthorizationRequiredException
+                || failure.getClass().getName().endsWith(requiredName)
+                || (failure.getMessage() != null && failure.getMessage().contains(requiredName));
     }
 
     public TestConnectionResult testConnection(McpServerInfo mcpServerInfo) {
@@ -970,33 +976,49 @@ public class McpClientService {
         notificationStore.completeElicitation(mcpServerInfo.serverName(), pendingId, result);
     }
 
+    public enum CallSource {
+        INSPECTOR, MANAGEMENT;
+
+        public String tag() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
     public Optional<McpSchema.CallToolResult> callTool(McpServerInfo mcpServerInfo, String toolName,
             Map<String, Object> args, Map<String, Object> meta) {
+        return callTool(mcpServerInfo, toolName, args, meta, CallSource.INSPECTOR);
+    }
+
+    public Optional<McpSchema.CallToolResult> callTool(McpServerInfo mcpServerInfo, String toolName,
+            Map<String, Object> args, Map<String, Object> meta, CallSource source) {
+        String sourceTag = source.tag();
         return timePrimitive("tools.call", mcpServerInfo, () -> {
             String cid = UUID.randomUUID().toString().substring(0, 8);
             Set<String> secrets = SecretMasking.collectFromTemplate(mcpServerInfo.connectionAsJson());
-            logger.info("mcp.tool.start cid={} server={} tool={} via=inspector",
-                    cid, mcpServerInfo.serverName(), toolName);
+            logger.info("mcp.tool.start cid={} server={} tool={} via={}",
+                    cid, mcpServerInfo.serverName(), toolName, sourceTag);
             long startNs = System.nanoTime();
             McpClientOps connected = connectingMcpClientOpsMap.get(clientKey(mcpServerInfo));
             boolean approvalCall = connected != null && awaitsHumanApproval(mcpServerInfo, toolName, meta);
             Duration callTimeout = approvalCall ? this.hitl.transportTimeout() : requestTimeout();
+            Supplier<Optional<McpSchema.CallToolResult>> invocation = () -> approvalCall
+                    ? callThroughApprovalAwareClient(mcpServerInfo, toolName, args, meta)
+                    : Optional.ofNullable(connected).map(mcpClientOps -> mcpClientOps.callTool(toolName, args, meta));
             try {
-                Optional<McpSchema.CallToolResult> result = approvalCall
-                        ? callThroughApprovalAwareClient(mcpServerInfo, toolName, args, meta)
-                        : Optional.ofNullable(connected).map(mcpClientOps -> mcpClientOps.callTool(toolName, args, meta));
+                Optional<McpSchema.CallToolResult> result = UrlElicitationRequired.callAfterRequiredLinks(invocation,
+                        requiredLink -> awaitElicitation(mcpServerInfo.serverName(), requiredLink));
                 long durMs = (System.nanoTime() - startNs) / 1_000_000L;
                 boolean ok = result.map(r -> !Boolean.TRUE.equals(r.isError())).orElse(false);
-                logger.info("mcp.tool.done cid={} server={} tool={} durationMs={} ok={} via=inspector",
-                        cid, mcpServerInfo.serverName(), toolName, durMs, ok);
+                logger.info("mcp.tool.done cid={} server={} tool={} durationMs={} ok={} via={}",
+                        cid, mcpServerInfo.serverName(), toolName, durMs, ok, sourceTag);
                 McpServerInfoService infoService = mcpServerInfoServiceProvider.getIfAvailable();
                 if (infoService != null) infoService.markUsed(mcpServerInfo);
                 return result;
             } catch (RuntimeException e) {
                 long durMs = (System.nanoTime() - startNs) / 1_000_000L;
                 String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                logger.warn("mcp.tool.crash cid={} server={} tool={} durationMs={} via=inspector error={}",
-                        cid, mcpServerInfo.serverName(), toolName, durMs,
+                logger.warn("mcp.tool.crash cid={} server={} tool={} durationMs={} via={} error={}",
+                        cid, mcpServerInfo.serverName(), toolName, durMs, sourceTag,
                         SecretMasking.mask(msg, secrets));
                 if (isTimeout(e)) {
                     throw new IllegalStateException("No response from the server within "
@@ -1071,11 +1093,14 @@ public class McpClientService {
     private ToolCallback[] wrapToolCallbacks(McpServerInfo info, McpClientOps ops) {
         Set<String> secrets = SecretMasking.collectFromTemplate(info.connectionAsJson());
         boolean selfLoopback = isSelfLoopback(info.serverName());
+        QuestionAwareDeadline deadline = ops instanceof QuestionAwareClientOps questionAware
+                ? questionAware.deadline() : questionAwareDeadline(info.serverName());
         return Arrays.stream(ops.toolCallbackProvider().getToolCallbacks())
                 .filter(callback -> !selfLoopback
                         || !ManagementToolNames.isReserved(callback.getToolDefinition().name()))
                 .map(callback -> (ToolCallback) new LoggingMcpToolCallback(callback, info.serverName(), secrets,
-                        riskFinalOf(callback)))
+                        riskFinalOf(callback), requiredLink -> awaitElicitation(info.serverName(), requiredLink),
+                        deadline))
                 .toArray(ToolCallback[]::new);
     }
 
@@ -1147,17 +1172,11 @@ public class McpClientService {
     }
 
     private static boolean isTimeout(Throwable error) {
-        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            if (cause instanceof TimeoutException) return true;
-        }
-        return false;
+        return CauseChain.holds(error, TimeoutException.class);
     }
 
     private static boolean isUnreachable(Throwable error) {
-        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            if (cause instanceof IOException || cause instanceof TimeoutException) return true;
-        }
-        return false;
+        return CauseChain.holds(error, IOException.class) || isTimeout(error);
     }
 
     private boolean isBuiltInServer(McpServerInfo mcpServerInfo) {

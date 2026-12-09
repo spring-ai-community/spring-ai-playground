@@ -57,6 +57,11 @@ public final class InspectorHelpers {
         return !(schema.get("properties") instanceof Map<?, ?> properties) || properties.isEmpty();
     }
 
+    public static String promptHeadline(McpSchema.ElicitRequest request) {
+        return (request instanceof McpSchema.ElicitUrlRequest ? "Link to open: " : "Approval needed: ")
+                + request.message();
+    }
+
     public static McpSchema.ElicitResult acceptance(McpSchema.ElicitRequest request) {
         if (request instanceof McpSchema.ElicitFormRequest form
                 && ApprovalConfirmation.matches(form.requestedSchema())) {
