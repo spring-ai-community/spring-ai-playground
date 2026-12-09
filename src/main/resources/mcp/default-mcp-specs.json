@@ -1099,5 +1099,27 @@
         "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
         "rationale": "Reads key indicator definitions and sources; metadata only." }
     ]
+  },
+  {
+    "id": "Floo",
+    "displayName": "Floo",
+    "category": "DEV",
+    "tags": ["global"],
+    "tier": 2,
+    "vendor": "Floo",
+    "vendorOfficial": true,
+    "description": "Build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP. Create and deploy apps, read logs, and set environment variables. Bearer-authenticated with FLOO_KEY.\n\nDocs: https://getfloo.com/docs/guides/mcp",
+    "stability": "GA",
+    "tenantIdRequired": false,
+    "transports": [  {
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://api.getfloo.com/mcp",
+      "auth": "BEARER",
+      "requiredEnv": ["FLOO_KEY"],
+      "requiredHeaders": [{"key": "Authorization", "value": "Bearer ${FLOO_KEY}"}]
+    }],
+    "docsUrl": "https://getfloo.com/docs/guides/mcp",
+    "trustSignals": ["vendor-official"],
+    "docsAdequate": true
   }
 ]
