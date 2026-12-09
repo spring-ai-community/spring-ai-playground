@@ -34,7 +34,7 @@ import java.util.Map;
 final class HitlApprovalInterceptor implements AgentRoundInterceptor {
 
     private static final Logger logger = LoggerFactory.getLogger(HitlApprovalInterceptor.class);
-    private static final int ARGS_DISPLAY_MAX_CHARS = 400;
+    static final int ARGS_DISPLAY_MAX_CHARS = 20_000;
 
     private final ObjectProvider<ToolSpecService> toolSpecServiceProvider;
     private final MeterRegistry meterRegistry;
@@ -127,7 +127,8 @@ final class HitlApprovalInterceptor implements AgentRoundInterceptor {
     private static String displayArgs(String arguments) {
         if (arguments == null) return "{}";
         if (arguments.length() <= ARGS_DISPLAY_MAX_CHARS) return arguments;
-        return arguments.substring(0, ARGS_DISPLAY_MAX_CHARS) + "...";
+        int hidden = arguments.length() - ARGS_DISPLAY_MAX_CHARS;
+        return arguments.substring(0, ARGS_DISPLAY_MAX_CHARS) + "\n...[" + hidden + " more characters not shown]";
     }
 
     private void countDenial(ToolCall call, String outcome) {

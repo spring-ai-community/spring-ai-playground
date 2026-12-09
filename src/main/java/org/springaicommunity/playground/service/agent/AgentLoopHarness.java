@@ -54,17 +54,22 @@ public final class AgentLoopHarness {
     }
 
     static void emitRoundEnd(Consumer<Object> consumer, List<Message> conversationHistory) {
+        emitRoundEnd(consumer, conversationHistory, List.of());
+    }
+
+    static void emitRoundEnd(Consumer<Object> consumer, List<Message> conversationHistory,
+            List<String> actionCards) {
         if (consumer == null) return;
-        consumer.accept(formatLastToolResult(conversationHistory));
+        consumer.accept(formatLastToolResult(conversationHistory, actionCards));
         consumer.accept(MCP_TOOL_EXECUTION_COMPLETED_MESSAGE);
     }
 
-    private static Object formatLastToolResult(List<Message> conversationHistory) {
+    private static Object formatLastToolResult(List<Message> conversationHistory, List<String> actionCards) {
         for (int i = conversationHistory.size() - 1; i >= 0; i--) {
             if (conversationHistory.get(i) instanceof ToolResponseMessage toolResponseMessage) {
                 ToolResponseMessage.ToolResponse toolResponse = toolResponseMessage.getResponses().getLast();
                 return new McpToolResult("tool", toolResponse.name(), toolResponse.id(),
-                        toolResponse.responseData());
+                        toolResponse.responseData(), actionCards);
             }
         }
         Message last = conversationHistory.isEmpty() ? null : conversationHistory.getLast();
@@ -107,5 +112,21 @@ public final class AgentLoopHarness {
 
     public record McpToolCall(String id, String name, Object arguments) {}
 
-    public record McpToolResult(String role, String name, String id, Object responseData) {}
+    public record McpToolResult(String role, String name, String id, Object responseData,
+                                List<String> actionCards) {
+
+        public McpToolResult {
+            actionCards = actionCards == null ? List.of() : List.copyOf(actionCards);
+        }
+
+        public McpToolResult(String role, String name, String id, Object responseData) {
+            this(role, name, id, responseData, List.of());
+        }
+
+        @Override
+        public String toString() {
+            return "McpToolResult[role=" + this.role + ", name=" + this.name + ", id=" + this.id
+                    + ", responseData=" + this.responseData + "]";
+        }
+    }
 }

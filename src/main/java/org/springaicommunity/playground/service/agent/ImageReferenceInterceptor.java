@@ -37,6 +37,17 @@ final class ImageReferenceInterceptor implements AgentRoundInterceptor {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Override
+    public boolean answersInApp() {
+        return true;
+    }
+
+    @Override
+    public boolean asks(ToolCall call, Map<String, Object> toolContext) {
+        return DESCRIBE_IMAGE_TOOL.equals(call.name()) && toolContext != null
+                && toolContext.get(ImageReferenceHandler.TOOL_CONTEXT_KEY) instanceof ImageReferenceHandler;
+    }
+
+    @Override
     public Map<String, Interception> intercept(List<ToolCall> calls, AgentTurn turn,
             Map<String, Object> toolContext) {
         ImageReferenceHandler handler = toolContext == null ? null
@@ -55,11 +66,11 @@ final class ImageReferenceInterceptor implements AgentRoundInterceptor {
             if (resolved.resolved()) {
                 claims.put(call.id(), new Interception(imageResultText(resolved), toMediaMessage(resolved)));
             } else if (resolved.userCancelled()) {
-                turn.markDeclined(call.name());
-                claims.put(call.id(),
-                        Interception.of(AgentTurnMessages.notCompleted(call.name(), noteOf(resolved))));
+                turn.markSkipped(call.name(), noteOf(resolved));
+                claims.put(call.id(), Interception.refused(
+                        AgentTurnMessages.notCompleted(call.name(), noteOf(resolved)), "cancelled"));
             } else {
-                claims.put(call.id(), Interception.of(imageResultText(resolved)));
+                claims.put(call.id(), Interception.refused(imageResultText(resolved), "not-resolved"));
             }
         }
         return claims;

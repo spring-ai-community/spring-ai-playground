@@ -44,6 +44,16 @@ class ChatTurnRecorderTest {
     }
 
     @Test
+    void detachedImageCardsJoinThePendingActionBlocks() {
+        ChatTurnRecorder recorder = recorder();
+        String imageCard = "```saip-action\n{\"type\":\"image\",\"url\":\"data:image/png;base64,AAAA\"}\n```";
+        recorder.mcpProcess(1_500L, "result\n\n", new AgentLoopHarness.McpToolResult("tool", "generateQrCode", "1",
+                "[Image card shown to the user]\n\n" + BLOCK, List.of(imageCard)), false);
+
+        assertThat(recorder.takeActionBlocks("prose")).containsExactly(BLOCK, imageCard);
+    }
+
+    @Test
     void stagesAccumulateAndFinishWritesEveryMetadataKey() {
         ChatTurnRecorder recorder = recorder();
         recorder.ragDocumentsRetrieved(2, List.of("a.txt", "b.txt"));

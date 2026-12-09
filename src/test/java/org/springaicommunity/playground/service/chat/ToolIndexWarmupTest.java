@@ -20,7 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.springaicommunity.playground.service.mcp.risk.McpCompositionToolCallbackProvider;
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
-import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.ai.tool.toolsearch.ToolIndex;
@@ -85,7 +85,7 @@ class ToolIndexWarmupTest {
         warmup(index).run(null);
 
         ArgumentCaptor<List<ToolReference>> captor = ArgumentCaptor.forClass(List.class);
-        verify(index).indexTools(eq(ChatMemory.CONVERSATION_ID), captor.capture());
+        verify(index).indexTools(eq(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY), captor.capture());
         assertThat(captor.getValue()).extracting(ToolReference::toolName).containsExactly("getWeather");
     }
 
@@ -107,6 +107,6 @@ class ToolIndexWarmupTest {
 
         warmup(index).reindexPublishedTools();
 
-        verify(index).indexTools(ChatMemory.CONVERSATION_ID, List.of());
+        verify(index).indexTools(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, List.of());
     }
 }

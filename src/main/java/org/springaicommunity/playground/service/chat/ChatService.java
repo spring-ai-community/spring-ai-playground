@@ -39,7 +39,6 @@ import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
@@ -52,6 +51,7 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.DefaultChatOptions;
 import org.springframework.ai.content.Media;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -84,7 +84,6 @@ import static org.springaicommunity.playground.service.agent.AgentLoopHarness.TO
 import static org.springaicommunity.playground.service.agent.AgentLoopHarness.TOOL_CONTEXT_SESSION_ID;
 import static org.springaicommunity.playground.service.agent.AgentLoopHarness.TOOL_CONTEXT_USER_ID;
 import static org.springaicommunity.playground.service.agent.AgentLoopManager.DYNAMIC_TOOL_POOL;
-import static org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID;
 import static org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT;
 
 @Service
@@ -120,7 +119,7 @@ public class ChatService {
     private final ChatModel chatModel;
     private final ChatOptions chatOptions;
     private final ChatClient chatClient;
-    private final ChatMemory chatMemory;
+    private final ConversationMemory conversationMemory;
     private final RagPipelineService ragPipelineService;
     private final SharedDataReader<List<VectorStoreDocumentInfo>> vectorStoreDocumentsReader;
     private final SharedDataReader<List<McpServerInfo>> mcpServerInfosReader;
@@ -128,7 +127,7 @@ public class ChatService {
     private final ToolCallingAdvisor toolCallingAdvisor;
     private final ObjectProvider<ToolSearchToolCallingAdvisor> dynamicToolCallingAdvisorProvider;
 
-    public ChatService(ChatModel chatModel, ChatClient chatClient, ChatMemory chatMemory,
+    public ChatService(ChatModel chatModel, ChatClient chatClient, ConversationMemory conversationMemory,
             SpringAiPlaygroundOptions playgroundOptions,
             RagPipelineService ragPipelineService,
             SharedDataReader<List<VectorStoreDocumentInfo>> vectorStoreDocumentsReader,
@@ -146,7 +145,7 @@ public class ChatService {
                 .map(ChatService::toChatOptions)
                 .orElseGet(chatModel::getOptions);
         this.chatClient = chatClient;
-        this.chatMemory = chatMemory;
+        this.conversationMemory = conversationMemory;
         this.ragPipelineService = ragPipelineService;
         this.vectorStoreDocumentsReader = vectorStoreDocumentsReader;
         this.mcpServerInfosReader = mcpServerInfosReader;
@@ -310,7 +309,7 @@ public class ChatService {
         List<Message> messages = chatHistory.messagesSupplier().get();
         if (!messages.isEmpty() && MessageType.ASSISTANT.equals(messages.getLast().getMessageType()))
             return;
-        this.chatMemory.add(chatHistory.conversationId(), new AssistantMessage(text));
+        this.conversationMemory.append(chatHistory.conversationId(), new AssistantMessage(text));
     }
 
     private static void cancelPending(PendingInteraction interaction) {
@@ -328,7 +327,9 @@ public class ChatService {
                         this.chatRequestOptionsFactory.build(this.chatModel, chatOptions, chatHistory.extraOptions(),
                                 reasoning).mutate())
                 .advisors(advisor -> {
-                    advisor.param(CONVERSATION_ID, chatHistory.conversationId());
+                    advisor.param(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, chatHistory.conversationId());
+                    advisor.param(SessionMemoryAdvisor.EVENT_FILTER_CONTEXT_KEY,
+                            this.conversationMemory.promptWindow(chatHistory));
                     advisor.param(ATTACHED_USER_PROMPT, prompt == null ? "" : prompt);
                     if (Objects.nonNull(ragProcessMessageConsumer))
                         advisor.param(RAG_PROCESS_MESSAGE_CONSUMER, ragProcessMessageConsumer);

@@ -41,6 +41,11 @@ final class FileUploadInterceptor implements AgentRoundInterceptor {
     }
 
     @Override
+    public boolean answersInApp() {
+        return true;
+    }
+
+    @Override
     public Map<String, Interception> intercept(List<ToolCall> calls, AgentTurn turn,
             Map<String, Object> toolContext) {
         FileUploadHandler handler = toolContext == null ? null

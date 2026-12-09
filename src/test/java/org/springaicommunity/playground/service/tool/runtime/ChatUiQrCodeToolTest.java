@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.JsSandbox;
+import org.springaicommunity.playground.service.agent.ImageCardDataUrl;
 import org.springaicommunity.playground.service.tool.policy.EffectivePolicyResolver.EffectivePolicy;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionParams;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionResult;
@@ -127,6 +128,7 @@ class ChatUiQrCodeToolTest {
         assertThat(result.isOk()).as("%s", result.error()).isTrue();
         Decoded decoded = decode((String) result.result());
         assertThat(decoded.text()).isEqualTo(largest);
+        assertThat(ImageCardDataUrl.validate(decoded.dataUrl()).accepted()).isTrue();
     }
 
     @Test

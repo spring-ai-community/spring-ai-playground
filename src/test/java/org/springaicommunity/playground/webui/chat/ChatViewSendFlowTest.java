@@ -21,17 +21,22 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.details.Details;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.markdown.Markdown;
 import com.vaadin.flow.component.orderedlayout.Scroller;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.router.QueryParameters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springaicommunity.playground.service.chat.ChatHistory;
 import org.springaicommunity.playground.service.chat.ChatHistoryService;
+import org.springaicommunity.playground.service.chat.ChatToolResolver;
 import org.springaicommunity.playground.webui.SttMicButton;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -39,13 +44,23 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.DefaultChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.metadata.ToolMetadata;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,7 +68,13 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 class ChatViewSendFlowTest extends SpringBrowserlessTest {
@@ -63,6 +84,9 @@ class ChatViewSendFlowTest extends SpringBrowserlessTest {
 
     @Autowired
     private ChatHistoryService chatHistoryService;
+
+    @MockitoSpyBean
+    private ChatToolResolver toolResolver;
 
     @BeforeEach
     void stubStreamedReply() {
@@ -293,6 +317,114 @@ class ChatViewSendFlowTest extends SpringBrowserlessTest {
 
         assertThat(awaitAttachEnabled(view)).isTrue();
         assertThat(promptArea(view).isReadOnly()).isFalse();
+    }
+
+    @Test
+    void askUserChoiceToolCallOpensTheDialogAndSendsTheAnswerBackToTheModel() throws InterruptedException {
+        when(chatModel.getOptions()).thenReturn(ToolCallingChatOptions.builder().build());
+        doReturn(List.of(toolCallback("askUserChoice", null))).when(this.toolResolver).resolve(any());
+        when(chatModel.stream(any(Prompt.class)))
+                .thenReturn(toolCallReply("askUserChoice", "{\"question\":\"Which chart?\",\"header\":\"Chart type\","
+                        + "\"options\":[\"Bar chart\",\"Line chart\"]}"))
+                .thenReturn(textReply("Drawing the line chart now"));
+        ChatView view = navigate(ChatView.class);
+
+        test(promptArea(view)).setValue("chart my sales");
+        test(submitButton(view)).click();
+        completePendingPromptValueJs("chart my sales");
+        Dialog dialog = awaitDialog("Chart type");
+        RadioButtonGroup<ChatUserChoiceDialog.Choice> group = $(RadioButtonGroup.class, dialog).single();
+        group.setValue(group.getListDataView().getItems()
+                .filter(choice -> "Line chart".equals(choice.label())).findFirst().orElseThrow());
+        test($(Button.class, dialog)
+                .withCondition(button -> ChatUserChoiceDialog.SUBMIT_LABEL.equals(button.getText())).single())
+                .click();
+
+        assertThat(awaitMarkdownContaining(view, "Drawing the line chart now")).isTrue();
+        String toolResult = toolResultSentBackToTheModel("askUserChoice");
+        assertThat(toolResult).contains("\"answered\":true").contains("\"selected\":[\"Line chart\"]");
+    }
+
+    @Test
+    void imageCardFromAToolResponseIsRenderedInTheReplyButKeptOutOfTheModelContext() throws Exception {
+        String dataUrl = "data:image/png;base64," + Base64.getEncoder().encodeToString(pngImage());
+        String imageCard = "```saip-action\n{\"type\":\"image\",\"url\":\"" + dataUrl
+                + "\",\"caption\":\"Sales chart\"}\n```";
+        when(chatModel.getOptions()).thenReturn(ToolCallingChatOptions.builder().build());
+        doReturn(List.of(toolCallback("renderSalesChart", "Chart ready.\n\n" + imageCard)))
+                .when(this.toolResolver).resolve(any());
+        when(chatModel.stream(any(Prompt.class)))
+                .thenReturn(toolCallReply("renderSalesChart", "{}"))
+                .thenReturn(textReply("Here is your sales chart"));
+        ChatView view = navigate(ChatView.class);
+
+        test(promptArea(view)).setValue("draw my sales");
+        test(submitButton(view)).click();
+        completePendingPromptValueJs("draw my sales");
+
+        assertThat(awaitMarkdownContaining(view, "Here is your sales chart")).isTrue();
+        assertThat(awaitMarkdownContaining(view, dataUrl)).isTrue();
+        assertThat(toolResultSentBackToTheModel("renderSalesChart"))
+                .startsWith("Chart ready.\n\n[Image card shown to the user: Sales chart (image/png, ")
+                .doesNotContain("base64");
+    }
+
+    private String toolResultSentBackToTheModel(String toolName) {
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, atLeast(2)).stream(prompts.capture());
+        return prompts.getAllValues().stream()
+                .flatMap(sent -> sent.getInstructions().stream())
+                .filter(ToolResponseMessage.class::isInstance).map(ToolResponseMessage.class::cast)
+                .flatMap(message -> message.getResponses().stream())
+                .filter(response -> toolName.equals(response.name()))
+                .map(ToolResponseMessage.ToolResponse::responseData)
+                .findFirst().orElseThrow();
+    }
+
+    private static ToolCallback toolCallback(String name, String output) {
+        ToolCallback callback = mock(ToolCallback.class);
+        lenient().when(callback.getToolDefinition()).thenReturn(ToolDefinition.builder().name(name)
+                .description(name).inputSchema("{\"type\":\"object\"}").build());
+        lenient().when(callback.getToolMetadata()).thenReturn(ToolMetadata.builder().build());
+        lenient().when(callback.call(anyString(), any())).thenReturn(output);
+        lenient().when(callback.call(anyString())).thenReturn(output);
+        return callback;
+    }
+
+    private static Flux<ChatResponse> toolCallReply(String toolName, String arguments) {
+        AssistantMessage message = AssistantMessage.builder().content("")
+                .toolCalls(List.of(new AssistantMessage.ToolCall("call-1", "function", toolName, arguments)))
+                .build();
+        return Flux.just(new ChatResponse(List.of(new Generation(message))));
+    }
+
+    private static Flux<ChatResponse> textReply(String text) {
+        return Flux.just(new ChatResponse(List.of(new Generation(new AssistantMessage(text)))));
+    }
+
+    private static byte[] pngImage() throws IOException {
+        BufferedImage image = new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", bytes);
+        return bytes.toByteArray();
+    }
+
+    private Button submitButton(ChatView view) {
+        return $(Button.class, view)
+                .withCondition(button -> "Submit".equals(button.getTooltip().getText()))
+                .single();
+    }
+
+    private Dialog awaitDialog(String header) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 10_000L;
+        while (System.currentTimeMillis() < deadline) {
+            roundTrip();
+            Dialog found = $(Dialog.class).withCondition(dialog -> header.equals(dialog.getHeaderTitle())
+                    && dialog.isOpened()).all().stream().findFirst().orElse(null);
+            if (found != null) return found;
+            Thread.sleep(50L);
+        }
+        throw new AssertionError("dialog " + header + " did not appear within 10s");
     }
 
     private Set<String> knownConversationIds() {

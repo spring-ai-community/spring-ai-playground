@@ -25,6 +25,7 @@ import org.springaicommunity.playground.service.chat.HeadlessChatService.Headles
 import org.springaicommunity.playground.service.chat.HeadlessChatService.HeadlessChatResult;
 import org.springaicommunity.playground.service.chat.HeadlessChatService.Stage;
 import org.springaicommunity.playground.service.chat.HeadlessChatService.StageKind;
+import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
@@ -57,8 +58,9 @@ class HeadlessChatServiceTest {
     private final ChatSessionService chatSessionService = mock(ChatSessionService.class);
     private final ChatService chatService = mock(ChatService.class);
     private final ToolSpecService toolSpecService = mock(ToolSpecService.class);
+    private final ChatStreamRegistry streamRegistry = new ChatStreamRegistry();
     private final HeadlessChatService service = new HeadlessChatService(chatTurnService, chatHistoryService,
-            chatSessionService, chatService, toolSpecService);
+            chatSessionService, chatService, toolSpecService, streamRegistry);
     private final List<Message> messages = new ArrayList<>();
     private final HumanQuestionHandler approvals = HumanQuestionHandler::defaultAnswers;
 
@@ -68,10 +70,12 @@ class HeadlessChatServiceTest {
                 "Ollama", preferences, () -> this.messages);
     }
 
-    private ChatTurn turnEmitting(ArgumentCaptor<ChatTurnListeners> listeners, String... chunks) {
-        ChatTurn turn = new ChatTurn(Flux.fromArray(chunks), 0);
-        when(chatTurnService.send(any(ChatTurnRequest.class), listeners.capture())).thenReturn(turn);
-        return turn;
+    private void turnEmitting(ArgumentCaptor<ChatTurnListeners> listeners, String... chunks) {
+        when(chatTurnService.send(any(ChatTurnRequest.class), listeners.capture())).thenAnswer(invocation -> {
+            ChatTurnListeners captured = invocation.getArgument(1);
+            return new ChatTurn(Flux.fromArray(chunks)
+                    .doFinally(signal -> captured.completeChatHistory().accept(null)), 0);
+        });
     }
 
     @Test
@@ -109,14 +113,19 @@ class HeadlessChatServiceTest {
     }
 
     @Test
-    void toolNamesBecomeToolIdsAndUnknownNamesAreRefused() {
-        ChatHistory base = history("Chat-base", ChatToolPreferences.defaults());
+    void toolNamesBecomeToolIdsLimitTheTurnToThemAndUnknownNamesAreRefused() {
+        ChatHistory base = history("Chat-base", ChatToolPreferences.defaults().withDynamicTools(true));
         when(chatSessionService.newDefaultChat()).thenReturn(base);
         ToolSpec clock = mock(ToolSpec.class);
         when(clock.name()).thenReturn("getCurrentTime");
         when(clock.toolId()).thenReturn("id-clock");
-        when(toolSpecService.getToolSpecList()).thenReturn(List.of(clock));
+        ToolSpec notes = mock(ToolSpec.class);
+        when(notes.name()).thenReturn("fieldNotes");
+        when(notes.toolId()).thenReturn("id-notes");
+        when(toolSpecService.getToolSpecList()).thenReturn(List.of(clock, notes));
         when(toolSpecService.getExternalToolSpecs()).thenReturn(List.of());
+        when(toolSpecService.getToolMcpServerSetting()).thenReturn(
+                new ToolSpecService.ToolMcpServerSetting(true, Set.of("id-clock"), Set.of()));
         when(chatSessionService.startChat(any())).thenReturn(history("Chat-new", ChatToolPreferences.defaults()));
         turnEmitting(ArgumentCaptor.forClass(ChatTurnListeners.class), "ok");
 
@@ -128,9 +137,35 @@ class HeadlessChatServiceTest {
         verify(chatSessionService).startChat(request.capture());
         assertThat(request.getValue().toolPreferences().useBuiltinMcp()).isTrue();
         assertThat(request.getValue().toolPreferences().exposedToolIds()).containsExactly("id-clock");
+        assertThat(request.getValue().toolPreferences().dynamicTools()).isFalse();
         assertThatThrownBy(() -> service.ask(new HeadlessChatRequest("hi", null, null, List.of("nope"), null,
                 null), approvals, stage -> { }))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("nope");
+        assertThatThrownBy(() -> service.ask(new HeadlessChatRequest("hi", null, null, List.of("fieldNotes"), null,
+                null), approvals, stage -> { }))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("[fieldNotes] are published but not exposed")
+                .hasMessageContaining("saip_tools_set_exposure");
+    }
+
+    @Test
+    void aNewConversationWithoutToolsGetsNoToolsEvenWhenTheDefaultChatDiscoversThem() {
+        when(chatSessionService.newDefaultChat()).thenReturn(history("Chat-base", new ChatToolPreferences(true,
+                Set.of("id-clock"), "pipe-1", Map.of(McpTransportType.STREAMABLE_HTTP, List.of("wiki")),
+                ReasoningEffort.DEFAULT, true)));
+        when(chatSessionService.startChat(any())).thenReturn(history("Chat-new", ChatToolPreferences.defaults()));
+        turnEmitting(ArgumentCaptor.forClass(ChatTurnListeners.class), "ok");
+
+        service.ask(new HeadlessChatRequest("hi", null, null, null, null, null), approvals, stage -> { });
+
+        ArgumentCaptor<ChatSessionService.NewChatRequest> request =
+                ArgumentCaptor.forClass(ChatSessionService.NewChatRequest.class);
+        verify(chatSessionService).startChat(request.capture());
+        assertThat(request.getValue().toolPreferences().dynamicTools()).isFalse();
+        assertThat(request.getValue().toolPreferences().useBuiltinMcp()).isFalse();
+        assertThat(request.getValue().toolPreferences().exposedToolIds()).isEmpty();
+        assertThat(request.getValue().toolPreferences().mcpServerNames()).isEmpty();
+        assertThat(request.getValue().toolPreferences().ragSourceId()).isEqualTo("pipe-1");
     }
 
     @Test
@@ -156,6 +191,32 @@ class HeadlessChatServiceTest {
         assertThatThrownBy(() -> service.ask(new HeadlessChatRequest("more", "Chat-missing", null, null, null,
                 null), approvals, stage -> { }))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Chat-missing");
+    }
+
+    @Test
+    void aConversationThatIsStreamingInTheAppIsRefused() {
+        ChatHistory existing = history("Chat-1", ChatToolPreferences.defaults());
+        when(chatHistoryService.getChatHistory("Chat-1")).thenReturn(existing);
+        when(chatTurnService.providerLock(existing)).thenReturn(Optional.empty());
+        streamRegistry.begin("Chat-1");
+
+        assertThatThrownBy(() -> service.ask(new HeadlessChatRequest("more", "Chat-1", null, null, null, null),
+                approvals, stage -> { }))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("answering another message");
+        verify(chatTurnService, never()).send(any(), any());
+    }
+
+    @Test
+    void cardsAreAddedToTheAnswerWithoutImageData() {
+        String map = "```saip-action\n{\"type\":\"map\",\"lat\":1}\n```";
+        String image = "```saip-action\n{\"type\":\"image\",\"url\":\"data:image/png;base64,AAAA\","
+                + "\"caption\":\"Sales QR\"}\n```";
+
+        String answer = HeadlessChatService.withCards("Done.", List.of(map, image));
+
+        assertThat(answer).startsWith("Done.\n\n" + map)
+                .endsWith("[Image card shown in the app: Sales QR]").doesNotContain("base64");
+        assertThat(HeadlessChatService.withCards("Done.", List.of())).isEqualTo("Done.");
     }
 
     @Test

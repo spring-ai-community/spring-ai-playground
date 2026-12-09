@@ -147,6 +147,19 @@ class ChatHistoryPersistenceServiceTest {
     }
 
     @Test
+    void aChatSavedBeforeItsFirstAnswerLoadsBackWithoutATitle() throws IOException {
+        long now = System.currentTimeMillis();
+        chatHistoryPersistenceService.save(new ChatHistory("Chat-untitled", null, now, now, "sys",
+                (DefaultChatOptions) ChatOptions.builder().build(), List::of));
+
+        ChatHistory loaded = chatHistoryPersistenceService.loads().getFirst();
+
+        assertThat(loaded.conversationId()).isEqualTo("Chat-untitled");
+        assertThat(loaded.title()).isNull();
+        assertThat(loaded.messagesSupplier().get()).isEmpty();
+    }
+
+    @Test
     void oldFileWithoutToolPreferencesLoadsDefaults() {
         Map<String, Object> oldFormat = new HashMap<>();
         oldFormat.put("conversationId", "legacy-chat");
