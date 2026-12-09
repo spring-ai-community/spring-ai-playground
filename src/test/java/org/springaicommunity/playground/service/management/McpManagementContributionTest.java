@@ -34,9 +34,15 @@ import org.springaicommunity.playground.service.mcp.McpServerOverviewService.Tra
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.risk.McpRegistrationRiskPreview.RegistrationPreview;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
+import org.springaicommunity.playground.service.management.McpManagementContribution.RegistryData;
+import org.springaicommunity.playground.service.management.McpManagementContribution.RegistryMatch;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryConnectionPlanner;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryServer;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryService.RegistryCard;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 
@@ -86,6 +92,33 @@ class McpManagementContributionTest {
         assertThat(page.total()).isEqualTo(150);
         assertThat(((CatalogData) capped.data()).entries()).hasSize(100);
         assertThat(((CatalogData) atLeastOne.data()).entries()).hasSize(1);
+    }
+
+    @Test
+    void registrySearchSaysWhatCanBeRegisteredAndShortensPublisherText() {
+        McpRegistryServer remote = new McpRegistryServer("com.acme/weather", "Weather", "w".repeat(400), "2.1.0",
+                List.of(new McpRegistryServer.Remote("streamable-http", "https://mcp.acme.com/mcp",
+                        List.of(new McpRegistryServer.Input("X-API-Key", null, null, true, true)), List.of())),
+                List.of());
+        McpRegistryServer local = new McpRegistryServer("io.github.tools/files", null, "File tools", "3.2.1",
+                List.of(), List.of(new McpRegistryServer.Package("npm", "@tools/files-mcp", "3.2.1", "stdio",
+                        List.of(), List.of(), List.of()),
+                        new McpRegistryServer.Package("mcpb", "https://example.com/files.mcpb", null, "stdio",
+                                List.of(), List.of(), List.of())));
+        when(registrationService.searchRegistry("weather")).thenReturn(List.of(
+                new RegistryCard(remote, McpRegistryConnectionPlanner.optionsOf(remote), Optional.empty(), true),
+                new RegistryCard(local, McpRegistryConnectionPlanner.optionsOf(local), Optional.empty(), false)));
+
+        ManagementResult result = tool("saip_mcp_registry_search").handle(Map.of("query", "weather"),
+                ManagementCaller.ANONYMOUS);
+
+        assertThat(result.message()).isEqualTo("2 registry server(s).");
+        List<RegistryMatch> servers = ((RegistryData) result.data()).servers();
+        assertThat(servers.getFirst().registrable()).isTrue();
+        assertThat(servers.getFirst().publisherHost()).isTrue();
+        assertThat(servers.getFirst().description()).hasSize(243).endsWith("...");
+        assertThat(servers.getFirst().needsEnv()).containsExactly("COM_ACME_WEATHER_X_API_KEY");
+        assertThat(servers.getLast().registrable()).as("a local package is added by a person").isFalse();
     }
 
     @Test

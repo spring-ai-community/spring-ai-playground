@@ -112,7 +112,7 @@ class ManagementToolsCatalogTest {
         assertThat(tools).extracting(ManagementTool::name).doesNotHaveDuplicates()
                 .allMatch(name -> name.matches("^saip_[a-z0-9_]+$") && name.length() <= 64
                         && ManagementToolNames.isReserved(name));
-        assertThat(tools).hasSize(57);
+        assertThat(tools).hasSize(59);
     }
 
     @Test

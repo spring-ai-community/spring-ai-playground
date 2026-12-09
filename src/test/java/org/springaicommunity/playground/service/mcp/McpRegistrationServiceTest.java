@@ -29,6 +29,10 @@ import org.springaicommunity.playground.service.mcp.risk.McpExposureService;
 import org.springaicommunity.playground.service.mcp.risk.McpRegistrationRiskPreview;
 import org.springaicommunity.playground.service.mcp.risk.McpRegistrationRiskPreview.RegistrationPreview;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryConnectionPlanner;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryServer;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryService;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryService.RegistryCard;
 
 import java.util.List;
 import java.util.Map;
@@ -53,9 +57,10 @@ class McpRegistrationServiceTest {
     private final McpExposureService exposureService = mock(McpExposureService.class);
     private final McpExposedToolService exposedToolService = mock(McpExposedToolService.class);
     private final McpCompositionService compositionService = mock(McpCompositionService.class);
+    private final McpRegistryService registryService = mock(McpRegistryService.class);
     private final McpRegistrationService service = new McpRegistrationService(serverInfoService, overviewService,
             mock(McpCatalogService.class), clientService, riskPreview, exposureService, exposedToolService,
-            compositionService);
+            compositionService, registryService);
 
     private static CustomRegistration custom(String name) {
         return new CustomRegistration(name, McpTransportType.STREAMABLE_HTTP, "https://mcp.example.com", "/mcp",
@@ -134,6 +139,42 @@ class McpRegistrationServiceTest {
 
         assertThatThrownBy(() -> service.reconnect("built-in")).hasMessageContaining("cannot be reconnected");
         verify(clientService, never()).startMcpClient(any());
+    }
+
+    @Test
+    void planningARegistryServerUsesItsAddressAndAppliesTheRegistrationChecks() {
+        McpRegistryServer weather = new McpRegistryServer("com.acme/weather", "Weather", "", "2.1.0",
+                List.of(new McpRegistryServer.Remote("streamable-http", "https://mcp.acme.com/mcp", List.of(),
+                        List.of())),
+                List.of(new McpRegistryServer.Package("npm", "@acme/weather", "2.1.0", "stdio", List.of(),
+                        List.of(), List.of())));
+        RegistryCard card = new RegistryCard(weather, McpRegistryConnectionPlanner.optionsOf(weather),
+                Optional.empty(), true);
+        McpServerInfo draft = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "weather", "", 0L, 0L,
+                card.options().getFirst().connectionJson());
+        when(registryService.find("com.acme/weather")).thenReturn(Optional.of(card));
+        when(registryService.draft(weather, card.options().getFirst())).thenReturn(draft);
+        when(riskPreview.preview(any(McpRegistrationRiskPreview.RegistrationInput.class)))
+                .thenReturn(new RegistrationPreview(RiskLevel.L5, null, Map.of(), false));
+
+        assertThat(service.planRegistry("com.acme/weather").info()).isEqualTo(draft);
+        verify(serverInfoService).validateRegistration(any());
+        verify(serverInfoService).requireFreeName(any());
+    }
+
+    @Test
+    void aRegistryServerWithOnlyALocalPackageIsLeftToAPerson() {
+        McpRegistryServer local = new McpRegistryServer("io.github.tools/files", null, "File tools", "3.2.1",
+                List.of(), List.of(new McpRegistryServer.Package("npm", "@tools/files-mcp", "3.2.1", "stdio",
+                        List.of(), List.of(), List.of())));
+        when(registryService.find("io.github.tools/files")).thenReturn(Optional.of(new RegistryCard(local,
+                McpRegistryConnectionPlanner.optionsOf(local), Optional.empty(), false)));
+        when(registryService.find("com.acme/missing")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.planRegistry("io.github.tools/files"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no HTTP or SSE address");
+        assertThatThrownBy(() -> service.planRegistry("com.acme/missing"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No active server");
     }
 
 }

@@ -350,6 +350,10 @@ public class McpServerConfigView extends VerticalLayout {
         add(footer);
     }
 
+    private String endpointOf(McpTransportType transport) {
+        return transport == McpTransportType.SSE ? sseEndpointField.getValue() : endpointField.getValue();
+    }
+
     private void refreshRiskPreview() {
         if (populating) return;
         riskPreviewPanel.setVisible(true);
@@ -357,7 +361,8 @@ public class McpServerConfigView extends VerticalLayout {
         try {
             McpRegistrationRiskPreview.RegistrationPreview result = mcpRegistrationRiskPreview.preview(
                     new McpRegistrationRiskPreview.RegistrationInput(serverNameField.getValue(),
-                            transportRadioButtonGroup.getValue(), urlField.getValue(), rowHeaders(),
+                            transportRadioButtonGroup.getValue(), urlField.getValue(),
+                            endpointOf(transportRadioButtonGroup.getValue()), rowHeaders(),
                             Boolean.TRUE.equals(oauthEnabledCheckbox.getValue())));
             lastPreview = result;
             if (result.builtIn()) {
@@ -1017,7 +1022,7 @@ public class McpServerConfigView extends VerticalLayout {
             spec = McpConnectionSpec.stdio(commandField.getValue(),
                     argRows.stream().map(ArgFormRow::getValue).toList(), env);
         } else {
-            String endpoint = transport == McpTransportType.SSE ? sseEndpointField.getValue() : endpointField.getValue();
+            String endpoint = endpointOf(transport);
             HttpConnectionParametersWithExtras.OAuth oauth = Boolean.TRUE.equals(oauthEnabledCheckbox.getValue())
                     ? oauthSubForm.toRecord() : null;
             spec = McpConnectionSpec.http(transport, urlField.getValue(), endpoint, rowHeaders(), oauth);

@@ -38,6 +38,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class McpCatalogService {
@@ -50,6 +53,7 @@ public class McpCatalogService {
     private final ObjectMapper objectMapper;
     private final Map<String, McpCatalogEntry> entriesById;
     private final List<McpCatalogEntry> entriesOrdered;
+    private final Map<String, Optional<Pattern>> addressPatterns = new ConcurrentHashMap<>();
 
     public McpCatalogService(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -141,18 +145,52 @@ public class McpCatalogService {
         if (serverInfo.mcpTransportType() == McpTransportType.STDIO) {
             return findByServerName(serverInfo.serverName()).filter(entry -> runsSamePackage(entry, connection));
         }
-        String host = McpHostClassifier.extractHost(connection.url());
-        if (host == null) return Optional.empty();
-        List<McpCatalogEntry> sameHost = this.entriesOrdered.stream()
-                .filter(entry -> servedFrom(entry, host)).toList();
-        return sameHost.stream().filter(entry -> stripOsSuffix(entry.id()).equals(serverInfo.serverName()))
-                .findFirst().or(() -> sameHost.stream().findFirst());
+        List<McpCatalogEntry> sameAddress = entriesAt(connection);
+        return sameAddress.stream().filter(entry -> stripOsSuffix(entry.id()).equals(serverInfo.serverName()))
+                .findFirst().or(() -> sameAddress.stream().findFirst());
     }
 
-    private static boolean servedFrom(McpCatalogEntry entry, String host) {
-        return entry.transports().stream().filter(transport -> transport.type() != McpTransportType.STDIO)
-                .map(transport -> McpHostClassifier.extractHost(transport.urlTemplate()))
-                .anyMatch(host::equalsIgnoreCase);
+    public Optional<McpCatalogEntry> findByAddress(McpConnectionSpec connection) {
+        return entriesAt(connection).stream().findFirst();
+    }
+
+    private List<McpCatalogEntry> entriesAt(McpConnectionSpec connection) {
+        Optional<String> address = addressOf(fullUrl(connection.url(), connection.endpoint()));
+        if (address.isEmpty()) return List.of();
+        return this.entriesOrdered.stream().filter(entry -> entry.transports().stream()
+                .filter(transport -> transport.type() == connection.transport())
+                .anyMatch(transport -> addressPatternOf(fullUrl(transport.urlTemplate(), transport.endpoint()))
+                        .filter(pattern -> pattern.matcher(address.get()).matches()).isPresent()))
+                .toList();
+    }
+
+    private static String fullUrl(String url, String endpoint) {
+        if (url == null) return null;
+        return endpoint == null ? url : url + endpoint;
+    }
+
+    private static Optional<String> addressOf(String url) {
+        String host = McpHostClassifier.extractHost(url);
+        if (host == null) return Optional.empty();
+        String address = url.strip();
+        int pathStart = address.indexOf('/', address.indexOf("://") + 3);
+        String origin = pathStart < 0 ? address : address.substring(0, pathStart);
+        String path = pathStart < 0 ? "" : address.substring(pathStart).replaceAll("/+$", "");
+        return Optional.of(origin.toLowerCase(Locale.ROOT) + path);
+    }
+
+    private Optional<Pattern> addressPatternOf(String urlTemplate) {
+        if (urlTemplate == null) return Optional.empty();
+        return this.addressPatterns.computeIfAbsent(urlTemplate, template -> addressOf(template).map(address -> {
+            Matcher reference = ENV_REFERENCE.matcher(address);
+            StringBuilder regex = new StringBuilder();
+            int literalStart = 0;
+            while (reference.find()) {
+                regex.append(Pattern.quote(address.substring(literalStart, reference.start()))).append("[^/?#]+");
+                literalStart = reference.end();
+            }
+            return Pattern.compile(regex.append(Pattern.quote(address.substring(literalStart))).toString());
+        }));
     }
 
     private static boolean runsSamePackage(McpCatalogEntry entry, McpConnectionSpec connection) {
@@ -175,6 +213,7 @@ public class McpCatalogService {
         return id;
     }
 
+    private static final Pattern ENV_REFERENCE = Pattern.compile("\\$\\{[^}]*}");
     private static final String[] OS_ID_SUFFIXES = {"-macOS", "-Linux", "-Windows"};
 
     public List<McpCatalogEntry> getByTier(int tier) {

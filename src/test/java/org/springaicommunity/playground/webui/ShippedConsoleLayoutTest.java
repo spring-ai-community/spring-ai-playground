@@ -34,7 +34,9 @@ import org.springaicommunity.playground.service.console.ConsoleAccessService.Mod
 import org.springaicommunity.playground.service.console.ConsoleAccessService.ReturnLink;
 import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService;
+import org.springaicommunity.playground.webui.common.AddToAiButton;
 import org.springaicommunity.playground.webui.common.ContentWorkspaceView;
+import org.springaicommunity.playground.webui.common.WorkspaceSettingsDrawer;
 import org.springaicommunity.playground.webui.home.HomeView;
 import org.springaicommunity.playground.webui.mcp.McpServerView;
 import org.springaicommunity.playground.webui.shipyard.ShipyardView;
@@ -48,6 +50,16 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.List;
+import org.springframework.context.ApplicationContext;
+import org.springaicommunity.playground.webui.chat.ChatView;
+import java.lang.reflect.Constructor;
+import java.util.Arrays;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springaicommunity.playground.webui.vectorstore.VectorStoreView;
+import org.springaicommunity.playground.webui.vectorstore.VectorStorePipelineRunView;
+import org.springaicommunity.playground.service.vectorstore.RagPipeline;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
@@ -103,6 +115,17 @@ class ShippedConsoleLayoutTest extends SpringBrowserlessTest {
         navigate(HomeView.class);
         UI.getCurrent().navigate(ShipyardView.class);
         assertThat(UI.getCurrent().getCurrentView()).isInstanceOf(HomeView.class);
+    }
+
+    @Test
+    void aShippedServersScreensDoNotOfferThePlaygroundsAddToAi() {
+        assertThat($(AddToAiButton.class, navigate(HomeView.class)).all()).isEmpty();
+
+        WorkspaceSettingsDrawer drawer = $(WorkspaceSettingsDrawer.class, navigate(McpServerView.class)).first();
+        drawer.open();
+        assertThat($(AddToAiButton.class, drawer).all()).isEmpty();
+        assertThat(drawer.getElement().getTextRecursively())
+                .contains("AI management").doesNotContain("Connect an AI app");
     }
 
     @Test
@@ -203,4 +226,62 @@ class ShippedConsoleLayoutTest extends SpringBrowserlessTest {
                 .map(tab -> tab.getElement().getTextRecursively().trim()).toList();
     }
 
+    @Autowired
+    private ApplicationContext applicationContext;
+
+    @Test
+    void aChatOnAShippedServerCarriesTheServerNameInItsTitle() {
+        navigate(ChatView.class);
+
+        assertThat(UI.getCurrent().getInternals().getTitle()).isEqualTo("cafe-desk · Agentic Chat");
+    }
+
+    @Test
+    void aShippedServerWithoutATargetNamesOnlyItselfInTheSubtitleAndTheHomeTagline() {
+        ConsoleIdentity withoutTarget = ConsoleIdentity.shipped("cafe-desk", "0.2.0", null);
+
+        HomeView home = homeViewFor(withoutTarget);
+        UI.getCurrent().add(home);
+
+        assertThat(SpringAiPlaygroundAppLayout.subtitle(withoutTarget))
+                .isEqualTo(SpringAiPlaygroundAppLayout.SHIPPED_SUBTITLE);
+        assertThat(home.getElement().getTextRecursively())
+                .contains("Shipped from Spring AI Playground as the MCP server cafe-desk")
+                .doesNotContain("running on target");
+    }
+
+    private HomeView homeViewFor(ConsoleIdentity consoleIdentity) {
+        Constructor<?> constructor = HomeView.class.getConstructors()[0];
+        Object[] arguments = Arrays.stream(constructor.getParameterTypes()).map(type -> {
+            if (type == ConsoleIdentity.class) return consoleIdentity;
+            if (type == ObjectProvider.class) return this.applicationContext.getBeanProvider(ChatModel.class);
+            return this.applicationContext.getBean(type);
+        }).toArray();
+        try {
+            return (HomeView) constructor.newInstance(arguments);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("HomeView could not be built", e);
+        }
+    }
+
+    @Test
+    void aPipelineOnAShippedServerHasNoShipButton() {
+        VectorStoreView view = navigate(VectorStoreView.class);
+        VectorStorePipelineRunView runView = (VectorStorePipelineRunView) ReflectionTestUtils.getField(view,
+                "vectorStorePipelineRunView");
+
+        runView.showPipeline(new RagPipeline("p1", "naive", null, List.of(), null, null, null,
+                new RagPipeline.GenerationConfig(true, null, null, true, null), 0L, 0L));
+
+        assertThat(buttonTextsUnder(runView)).contains("Edit").doesNotContain("Ship");
+    }
+
+    private static List<String> buttonTextsUnder(Component root) {
+        return descendants(root).filter(Button.class::isInstance).map(button -> ((Button) button).getText())
+                .toList();
+    }
+
+    private static Stream<Component> descendants(Component root) {
+        return Stream.concat(Stream.of(root), root.getChildren().flatMap(ShippedConsoleLayoutTest::descendants));
+    }
 }

@@ -37,9 +37,11 @@ import org.springaicommunity.playground.service.mcp.ApprovalConfirmation;
 import org.springaicommunity.playground.service.mcp.ApprovalWaitCountdown;
 import org.springaicommunity.playground.service.mcp.McpServerHitlToolGate;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryException;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -139,6 +141,26 @@ class ManagementApprovalGateTest {
         assertThat(notification.getValue().progress()).isEqualTo(1.0);
         assertThat(notification.getValue().total()).isEqualTo(3.0);
         assertThat(notification.getValue().message()).isEqualTo("step one");
+    }
+
+    @Test
+    void anUnavailableRegistryIsAPlainRefusalWhetherPlanningTheApprovalOrRunning() {
+        McpSyncServerExchange exchange = ManagementTestSupport.exchange("cursor", true);
+        ManagementTool search = ManagementTool.named("saip_test_search", "test", EchoInput.class)
+                .description("search").handle((input, caller) -> {
+                    throw new McpRegistryException("The registry is turned off.");
+                });
+        ManagementTool add = ManagementTool.named("saip_test_add", "test", EchoInput.class)
+                .description("add").destructive(input -> {
+                    throw new McpRegistryException("The registry is turned off.");
+                }).handle((input, caller) -> ManagementResult.ok("added", null));
+
+        for (ManagementTool tool : List.of(search, add)) {
+            CallToolResult result = call(ApprovalMode.DESTRUCTIVE, tool, exchange, Map.of("text", "x"));
+
+            assertThat(result.isError()).as(tool.name()).isTrue();
+            assertThat(text(result)).contains("The registry is turned off.").doesNotContain("Unexpected error");
+        }
     }
 
     @Test

@@ -28,7 +28,7 @@ const {
 } = require('./launcher-config');
 const {
   consoleNavigationAction, pinnedOriginAfter, consolePermissionAllowed, loggableUrl,
-  ipcAllowedFor, mainWindowOpenTarget, consoleChildOpenGoesToBrowser, reuseConsoleWindow,
+  ipcAllowedFor, mainWindowOpenTarget, isAiAppLink, consoleChildOpenGoesToBrowser, reuseConsoleWindow,
 } = require('./console-window');
 const ollamaManager = require('./ollama-manager');
 const whisperManager = require('./whisper-manager');
@@ -2603,6 +2603,11 @@ function createMainWindow() {
       else shell.openExternal(url);
       return { action: 'deny' };
     });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isAiAppLink(url)) return;
+    event.preventDefault();
+    shell.openExternal(url);
+  });
 }
 
 function createNamedConfig(name, yamlText) {

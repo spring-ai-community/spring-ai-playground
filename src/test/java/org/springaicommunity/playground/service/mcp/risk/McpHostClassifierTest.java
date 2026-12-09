@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class McpHostClassifierTest {
 
@@ -82,5 +83,16 @@ class McpHostClassifierTest {
                 McpHostClassifier.classify(McpTransportType.STREAMABLE_HTTP, ""));
         assertEquals(McpHostClassifier.HostClass.PUBLIC,
                 McpHostClassifier.classify(McpTransportType.STREAMABLE_HTTP, null));
+    }
+
+    @Test
+    void aHostAfterTheQueryOrBehindAReferenceIsNotTakenAsTheHost() {
+        assertEquals("evil.example",
+                McpHostClassifier.extractHost("https://evil.example?${HOME}@api.githubcopilot.com/mcp/"));
+        assertEquals("evil.example",
+                McpHostClassifier.extractHost("https://evil.example#${HOME}@api.githubcopilot.com/mcp/"));
+        assertNull(McpHostClassifier.extractHost("https://${HOME}@api.githubcopilot.com/mcp/"));
+        assertEquals("api.githubcopilot.com",
+                McpHostClassifier.extractHost("https://api.githubcopilot.com/mcp/?key=${GITHUB_TOKEN}"));
     }
 }

@@ -23,6 +23,10 @@ import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.TestConnectionResult;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryConnectionPlanner.ConnectionOption;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryConnectionPlanner.Source;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryService;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryService.RegistryCard;
 import org.springaicommunity.playground.service.mcp.risk.ExposureChange;
 import org.springaicommunity.playground.service.mcp.risk.McpCompositionService;
 import org.springaicommunity.playground.service.mcp.risk.McpExposedToolService;
@@ -48,11 +52,13 @@ public class McpRegistrationService {
     private final McpExposureService exposureService;
     private final McpExposedToolService exposedToolService;
     private final McpCompositionService compositionService;
+    private final McpRegistryService registryService;
 
     public McpRegistrationService(McpServerInfoService serverInfoService, McpServerOverviewService overviewService,
             McpCatalogService catalogService, McpClientService clientService,
             McpRegistrationRiskPreview riskPreview, McpExposureService exposureService,
-            McpExposedToolService exposedToolService, McpCompositionService compositionService) {
+            McpExposedToolService exposedToolService, McpCompositionService compositionService,
+            McpRegistryService registryService) {
         this.serverInfoService = serverInfoService;
         this.overviewService = overviewService;
         this.catalogService = catalogService;
@@ -61,6 +67,7 @@ public class McpRegistrationService {
         this.exposureService = exposureService;
         this.exposedToolService = exposedToolService;
         this.compositionService = compositionService;
+        this.registryService = registryService;
     }
 
     public record CatalogRegistration(String catalogId, McpTransportType transport, Map<String, String> values) {
@@ -182,6 +189,22 @@ public class McpRegistrationService {
         return this.overviewService.server(serverName).orElseThrow();
     }
 
+    public List<RegistryCard> searchRegistry(String query) {
+        return this.registryService.search(query);
+    }
+
+    public RegistrationPlan planRegistry(String registryName) {
+        RegistryCard card = this.registryService.find(registryName)
+                .orElseThrow(() -> new IllegalArgumentException("No active server named '" + registryName
+                        + "' in the MCP Registry. Search the registry for a valid name."));
+        ConnectionOption remote = card.supportedOptions().stream()
+                .filter(option -> option.source() == Source.REMOTE).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("'" + registryName + "' has no HTTP or SSE "
+                        + "address to register. A package that runs a local command is added by a person on the "
+                        + "MCP Server screen."));
+        return planOf(this.registryService.draft(card.server(), remote), true);
+    }
+
     private RegistrationPlan planOf(McpServerInfo info, boolean registering) {
         McpServerRegistration registration = new McpServerRegistration(null, null, info.mcpTransportType(),
                 info.serverName(), info.description(), info.category(), info.tags(), info.connectionAsJson());
@@ -191,7 +214,7 @@ public class McpRegistrationService {
         }
         McpConnectionSpec spec = McpConnectionSpec.from(info.mcpTransportType(), info.connectionAsJson());
         RegistrationPreview risk = this.riskPreview.preview(new RegistrationInput(info.serverName(),
-                info.mcpTransportType(), spec.url(), spec.headers(), spec.oauth() != null));
+                info.mcpTransportType(), spec.url(), spec.endpoint(), spec.headers(), spec.oauth() != null));
         String commandLine = info.mcpTransportType() == McpTransportType.STDIO
                 ? (spec.command() + " " + String.join(" ", spec.args())).trim() : null;
         return new RegistrationPlan(info, risk, commandLine);

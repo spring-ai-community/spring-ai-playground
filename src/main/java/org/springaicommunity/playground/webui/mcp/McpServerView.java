@@ -18,8 +18,12 @@ package org.springaicommunity.playground.webui.mcp;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Hr;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
@@ -38,6 +42,9 @@ import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.catalog.McpCategoryService;
 import org.springaicommunity.playground.service.mcp.catalog.McpTagSuggestionService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
+import org.springaicommunity.playground.service.mcp.connect.AddToAiService;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryPickService;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryService;
 import org.springaicommunity.playground.service.mcp.risk.McpCompositionService;
 import org.springaicommunity.playground.service.mcp.risk.McpExposedToolService;
 import org.springaicommunity.playground.service.mcp.risk.McpRegistrationRiskPreview;
@@ -47,6 +54,7 @@ import org.springaicommunity.playground.webui.PersistentUiDataStorage;
 import org.springaicommunity.playground.webui.SpringAiPlaygroundAppLayout;
 import org.springaicommunity.playground.webui.UsageEventTracker;
 import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.AddToAiButton;
 import org.springaicommunity.playground.webui.common.ContentWorkspaceView;
 import org.springaicommunity.playground.webui.common.WorkspaceSettingsDrawer;
 import org.springaicommunity.playground.webui.shipyard.ShipyardView;
@@ -70,6 +78,7 @@ public class McpServerView extends ContentWorkspaceView {
     public static final String MCP_CONNECTION_CHANGE_EVENT = "MCP_CONNECTION_CHANGE_EVENT";
     public static final String MCP_CONNECTION_DELETE_EVENT = "MCP_CONNECTION_DELETE_EVENT";
     public static final String MCP_CONNECTION_RECONNECT_EVENT = "MCP_CONNECTION_RECONNECT_EVENT";
+    public static final String MCP_CONNECTION_REGISTRY_REMOVE_EVENT = "MCP_CONNECTION_REGISTRY_REMOVE_EVENT";
 
     private final McpServerInfoService mcpServerInfoService;
     private final McpClientService mcpClientService;
@@ -98,7 +107,9 @@ public class McpServerView extends ContentWorkspaceView {
             ToolSpecService toolSpecService, UsageAnalyticsService usageAnalyticsService,
             UsageEventTracker usageEventTracker, McpServerAuthTokenService mcpServerAuthTokenService,
             ShipyardService shipyardService, ManagementToolRegistrar managementRegistrar,
-            McpRegistrationService mcpRegistrationService, ConsoleIdentity consoleIdentity) {
+            McpRegistrationService mcpRegistrationService, ConsoleIdentity consoleIdentity,
+            AddToAiService addToAiService, McpRegistryService mcpRegistryService,
+            McpRegistryPickService mcpRegistryPickService) {
         this.shipyardService = shipyardService;
         this.mcpRegistrationService = mcpRegistrationService;
         this.managementRegistrar = managementRegistrar;
@@ -117,8 +128,8 @@ public class McpServerView extends ContentWorkspaceView {
 
         this.mcpServerConnectionView =
                 new McpServerConnectionView(persistentUiDataStorage, mcpServerInfoService,
-                        mcpClientService, mcpCategoryService, mcpCatalogService,
-                        mcpServerInfoChangeSupport);
+                        mcpClientService, mcpCategoryService, mcpCatalogService, mcpRegistryService,
+                        mcpRegistryPickService, mcpServerInfoChangeSupport);
 
         this.mcpServerInfoChangeSupport.addPropertyChangeListener(event -> {
             if (Objects.isNull(event.getNewValue()))
@@ -127,6 +138,9 @@ public class McpServerView extends ContentWorkspaceView {
             switch (event.getPropertyName()) {
                 case MCP_CONNECTION_SELECT_EVENT -> this.selectMcpServerInfo(newMcpServerInfo);
                 case MCP_CONNECTION_CHANGE_EVENT -> {
+                    if (this.mcpServerConnectionView.isRegistryPick(this.selectedServerInfo)) {
+                        mcpRegistryPickService.remove(this.selectedServerInfo.serverName());
+                    }
                     this.mcpServerConnectionView.updateMcpConnections();
                     this.mcpServerConnectionView.selectMcpConnectionContent(newMcpServerInfo);
                     notifySaved(newMcpServerInfo);
@@ -134,6 +148,10 @@ public class McpServerView extends ContentWorkspaceView {
                             this.usageAnalyticsService.mcpServerAddedParams(newMcpServerInfo));
                 }
                 case MCP_CONNECTION_DELETE_EVENT -> {
+                    this.mcpServerConnectionView.updateMcpConnections();
+                    addNewMcpServerDetails();
+                }
+                case MCP_CONNECTION_REGISTRY_REMOVE_EVENT -> {
                     this.mcpServerConnectionView.updateMcpConnections();
                     addNewMcpServerDetails();
                 }
@@ -165,7 +183,12 @@ public class McpServerView extends ContentWorkspaceView {
                 this.mcpCompositionService, this.mcpClientService, this.mcpToolRiskEvaluator, this.toolSpecService,
                 this.usageEventTracker);
         builtInServerDrawer.setBodyFactory(() -> {
-            VerticalLayout drawerBody = new VerticalLayout(accessPanel.build(), new Hr(),
+            VerticalLayout drawerBody = new VerticalLayout();
+            if (addToAiService.offersBuiltInServer()) {
+                drawerBody.add(McpExposedToolsPanel.sectionLabel("Connect an AI app"),
+                        buildConnectRow(addToAiService), new Hr());
+            }
+            drawerBody.add(accessPanel.build(), new Hr(),
                     McpExposedToolsPanel.sectionLabel("AI management"),
                     new McpManagementStatusPanel(this.managementRegistrar).build(), new Hr(),
                     McpExposedToolsPanel.sectionLabel("Composed Tools"), exposeToolsPanel.build());
@@ -188,6 +211,19 @@ public class McpServerView extends ContentWorkspaceView {
         } else {
             addNewMcpServerDetails();
         }
+    }
+
+    private static HorizontalLayout buildConnectRow(AddToAiService addToAiService) {
+        AddToAiButton addToAiButton = new AddToAiButton(() -> addToAiService.builtInServer(
+                VaadinUtils.browserOrigin(), VaadinUtils.isDirectLocalBrowser()));
+        addToAiButton.addThemeVariants(ButtonVariant.LUMO_SMALL);
+        Span endpoint = new Span(addToAiService.builtInServerUrl(VaadinUtils.browserOrigin()));
+        endpoint.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
+                .set("font-size", "var(--lumo-font-size-s)");
+        HorizontalLayout connectRow = new HorizontalLayout(endpoint, addToAiButton);
+        connectRow.setAlignItems(FlexComponent.Alignment.CENTER);
+        connectRow.getStyle().set("flex-wrap", "wrap");
+        return connectRow;
     }
 
     private void notifySaved(McpServerInfo saved) {

@@ -45,6 +45,7 @@ import org.springaicommunity.playground.service.home.ReleaseCheckService;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
+import org.springaicommunity.playground.service.mcp.connect.AddToAiService;
 import org.springaicommunity.playground.service.tool.ToolActivationCalculator;
 import org.springaicommunity.playground.service.tool.ToolSpecPersistenceService;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
@@ -85,7 +86,7 @@ public class HomeInfoView extends Div {
             SystemMetricsSnapshot systemMetricsSnapshot,
             McpRiskEventRingBuffer mcpRiskEventRingBuffer,
             ReleaseCheckService releaseCheckService,
-            Environment environment, ConsoleIdentity identity) {
+            Environment environment, ConsoleIdentity identity, AddToAiService addToAiService) {
         setSizeFull();
         this.releaseCheckService = releaseCheckService;
 
@@ -113,7 +114,7 @@ public class HomeInfoView extends Div {
         HomeSystemPanel systemPanel = new HomeSystemPanel(
                 providerReadinessService, environment,
                 toolSpecService, mcpServerInfoService,
-                observabilityTimeSeries, systemMetricsSnapshot, mcpRiskEventRingBuffer);
+                observabilityTimeSeries, systemMetricsSnapshot, mcpRiskEventRingBuffer, addToAiService);
         HomeSurfaceCards surfaceCards = new HomeSurfaceCards(
                 toolSpecService,
                 mcpServerInfoService, offlineEtlPipelineService, mcpCatalogService,

@@ -33,6 +33,7 @@ import org.springaicommunity.playground.service.mcp.bundle.DeployTarget;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleInfo;
 import org.springaicommunity.playground.webui.ConsoleLinks;
 import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.AddToAiButton;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -79,16 +80,10 @@ public class ConnectSection extends Div {
         Button addHere = new Button("Add to this app", VaadinIcon.BOLT.create(), e -> onAddToThisApp.run());
         addHere.addThemeVariants(ButtonVariant.LUMO_SMALL);
         oneClick.add(addHere);
-        for (ConnectionSnippetService.DeepLink link : connectionSnippetService.deepLinksFor(
-                entry.manifest(), target, hostPort, authToken)) {
-            Anchor anchor = new Anchor();
-            anchor.setUnsafeHref(link.url());
-            anchor.setText("Install in " + link.client());
-            anchor.getElement().getThemeList().add("badge");
-            anchor.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-s)")
-                    .set("text-decoration", "none");
-            oneClick.add(anchor);
-        }
+        AddToAiButton addToAi = new AddToAiButton(
+                () -> connectionSnippetService.addToAiTarget(entry.manifest(), target, hostPort, authToken));
+        addToAi.addThemeVariants(ButtonVariant.LUMO_SMALL);
+        oneClick.add(addToAi);
 
         Tabs clientTabs = new Tabs();
         clientTabs.addThemeVariants(TabsVariant.LUMO_SMALL);
@@ -169,8 +164,8 @@ public class ConnectSection extends Div {
         Anchor openConsole = ConsoleLinks.launch(serverName, openButton);
         ConsoleLinks.availability(openConsole, serverName, console);
         Span access = new Span(switch (console.access()) {
-            case TOKEN -> "screens locked by the bearer token; Open console unlocks them for you";
-            case OPEN -> "screens open to anyone who can reach the port";
+            case TOKEN -> "The screens are locked by the bearer token; Open console unlocks them for you";
+            case OPEN -> "The screens are open to anyone who can reach the port";
             case LEGACY, UNKNOWN, UNAVAILABLE -> console.reasonText();
         });
         access.getStyle().set("font-size", "var(--lumo-font-size-xs)")

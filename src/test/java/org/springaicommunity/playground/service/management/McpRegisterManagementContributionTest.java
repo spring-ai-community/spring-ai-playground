@@ -111,6 +111,27 @@ class McpRegisterManagementContributionTest {
     }
 
     @Test
+    void addingFromTheRegistryNamesTheEntryAndNeedsFullApproval() {
+        when(registrationService.planRegistry("com.acme/weather")).thenReturn(httpPlan(RiskLevel.L5));
+
+        ManagementApproval approval = tool("saip_mcp_add_from_registry")
+                .approvalFor(Map.of("registryName", "com.acme/weather"));
+
+        assertThat(approval.level()).isEqualTo(ApprovalLevel.DESTRUCTIVE);
+        assertThat(approval.summary()).contains("from the MCP Registry entry com.acme/weather", "risk L5");
+    }
+
+    @Test
+    void aRegistryEntryThatCannotBeRegisteredIsRefusedBeforeThePrompt() {
+        when(registrationService.planRegistry("io.github.tools/files"))
+                .thenThrow(new IllegalArgumentException("has no HTTP or SSE address to register"));
+
+        assertThatThrownBy(() -> tool("saip_mcp_add_from_registry")
+                .approvalFor(Map.of("registryName", "io.github.tools/files")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no HTTP or SSE address");
+    }
+
+    @Test
     void catalogStdioEntriesShowTheCommandAndNeedFullApproval() {
         McpServerInfo info = new McpServerInfo(McpTransportType.STDIO, "everything", "d", 0L, 0L,
                 "{\"command\":\"npx\",\"args\":[\"-y\",\"@modelcontextprotocol/server-everything\"]}");

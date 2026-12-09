@@ -51,12 +51,16 @@ import org.springaicommunity.playground.service.mcp.bundle.ShipRequest.Transport
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpec.CodeType;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
+import org.springaicommunity.playground.webui.common.AddToAiButton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
+import com.vaadin.flow.component.internal.PendingJavaScriptInvocation;
+import org.springaicommunity.playground.webui.ConsoleLinks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -139,18 +143,22 @@ class ServerPageViewTest extends SpringBrowserlessTest {
         assertThat(spanTexts(connect)).contains("Endpoint", "http://localhost:18400/mcp");
         assertThat(buttonTexts(connect)).contains("Test connection", "Add to this app", "Copy");
 
-        List<Anchor> installs = $(Anchor.class, connect).all().stream()
-                .filter(anchor -> anchor.getText().startsWith("Install in")).toList();
-        assertThat(installs).extracting(Anchor::getText)
-                .containsExactly("Install in Cursor", "Install in VS Code");
+        assertThat($(AddToAiButton.class, connect).all()).extracting(AddToAiButton::getText)
+                .containsExactly(AddToAiButton.LABEL);
+        UI.getCurrent().getInternals().dumpPendingJavaScriptInvocations();
+        test($(AddToAiButton.class, connect).single()).click();
+        assertThat(UI.getCurrent().getInternals().dumpPendingJavaScriptInvocations())
+                .as("the popup is given the shipped server, not this app")
+                .anySatisfy(pending -> assertThat(pending.getInvocation().getParameters())
+                        .startsWith(SERVER_NAME, "http://localhost:18400/mcp"));
+        assertThat($(Anchor.class, connect).all()).extracting(Anchor::getText)
+                .as("the hand-built install links gave way to the Add to AI popup")
+                .noneMatch(text -> text.startsWith("Install in"));
         Anchor openConsole = $(Anchor.class, connect).all().stream()
                 .filter(anchor -> anchor.getElement().hasAttribute("router-ignore")).findFirst().orElseThrow();
         assertThat(openConsole.getHref()).as("not running: no launch link").isEmpty();
         assertThat(openConsole.getElement().getAttribute("aria-disabled")).isEqualTo("true");
         assertThat(spanTexts(connect)).contains("Console", "http://localhost:18400", "Run the server first");
-        assertThat(installs.getFirst().getHref())
-                .startsWith("cursor://anysphere.cursor-deeplink/mcp/install?name=" + SERVER_NAME);
-        assertThat(installs.getLast().getHref()).startsWith("vscode:mcp/install?%7B%22name%22%3A%22" + SERVER_NAME);
     }
 
     @Test
@@ -161,9 +169,9 @@ class ServerPageViewTest extends SpringBrowserlessTest {
         ConnectSection locked = runningConnectSection(entry, BundleDependencyMonitor.Status.UI_TOKEN);
         ConnectSection open = runningConnectSection(entry, BundleDependencyMonitor.Status.UI_OPEN);
 
-        assertThat(spanTexts(locked)).contains("screens locked by the bearer token; Open console unlocks them for you")
-                .doesNotContain("screens open to anyone who can reach the port");
-        assertThat(spanTexts(open)).contains("screens open to anyone who can reach the port");
+        assertThat(spanTexts(locked)).contains("The screens are locked by the bearer token; Open console unlocks them for you")
+                .doesNotContain("The screens are open to anyone who can reach the port");
+        assertThat(spanTexts(open)).contains("The screens are open to anyone who can reach the port");
         for (ConnectSection connect : List.of(locked, open)) {
             Anchor openConsole = $(Anchor.class, connect).all().stream()
                     .filter(anchor -> anchor.getElement().hasAttribute("router-ignore")).findFirst().orElseThrow();
@@ -202,11 +210,142 @@ class ServerPageViewTest extends SpringBrowserlessTest {
     }
 
     private ConnectSection runningConnectSection(BundleEntry entry, String uiAccess) {
-        ServerPageView page = new ServerPageView(entry, DeployTarget.local(), new DockerAvailability(true, true, "29.3.1"),
-                new ContainerStatus(ContainerState.RUNNING, 18400, List.of(), uiAccess), false, "latest",
-                Optional.of("tok"), this.connectionSnippetService, this.shipyardService, new Span(), List.of(),
-                noActions());
-        return $(ConnectSection.class, page).first();
+        return $(ConnectSection.class, pageWithStatus(entry,
+                new ContainerStatus(ContainerState.RUNNING, 18400, List.of(), uiAccess))).first();
+    }
+
+    private ServerPageView pageWithStatus(BundleEntry entry, ContainerStatus status) {
+        return new ServerPageView(entry, DeployTarget.local(), new DockerAvailability(true, true, "29.3.1"), status,
+                false, "latest", Optional.of("tok"), this.connectionSnippetService, this.shipyardService, new Span(),
+                List.of(), noActions());
+    }
+
+    private static Anchor consoleLink(Component scope) {
+        return consoleLinks(scope).getFirst();
+    }
+
+    private static List<Anchor> consoleLinks(Component scope) {
+        return descendants(scope).filter(Anchor.class::isInstance).map(Anchor.class::cast)
+                .filter(anchor -> anchor.getElement().hasAttribute("router-ignore")).toList();
+    }
+
+    private static Stream<Component> descendants(Component root) {
+        return Stream.concat(Stream.of(root), root.getChildren().flatMap(ServerPageViewTest::descendants));
+    }
+
+    private List<Object> clipboardWritesAfter(Runnable click) {
+        UI.getCurrent().getInternals().dumpPendingJavaScriptInvocations();
+        click.run();
+        roundTrip();
+        return UI.getCurrent().getInternals().dumpPendingJavaScriptInvocations().stream()
+                .map(PendingJavaScriptInvocation::getInvocation)
+                .filter(invocation -> invocation.getExpression().contains("navigator.clipboard.writeText"))
+                .map(invocation -> invocation.getParameters().getFirst()).toList();
+    }
+
+    private Button buttonNamed(Component scope, String text) {
+        return $(Button.class, scope).all().stream().filter(button -> text.equals(button.getText())).findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void theConsoleRowSaysInWordsWhyAConsoleCannotBeOpened() {
+        shipBundle(Transport.BOTH, 18400);
+        BundleEntry entry = this.bundleRegistryService.find(SERVER_NAME).orElseThrow();
+
+        ConnectSection starting = $(ConnectSection.class,
+                pageWithStatus(entry, new ContainerStatus(ContainerState.STARTING, 18400))).first();
+        ConnectSection headless = runningConnectSection(entry, BundleDependencyMonitor.Status.UI_OFF);
+
+        assertThat(spanTexts(starting)).contains("The container is still starting");
+        assertThat(spanTexts(headless))
+                .anyMatch(text -> text.startsWith("This server runs headless; its screens are turned off ("));
+        for (ConnectSection connect : List.of(starting, headless)) {
+            assertThat(consoleLink(connect).getHref()).isEmpty();
+            assertThat(consoleLink(connect).getElement().getAttribute("aria-disabled")).isEqualTo("true");
+            assertThat(buttonNamed(connect, ConsoleLinks.OPEN_LABEL).isEnabled()).isFalse();
+        }
+    }
+
+    @Test
+    void aConsoleThatOpensWithALimitKeepsItsLinkAndExplainsTheLimit() {
+        shipBundle(Transport.BOTH, 18400);
+        BundleEntry entry = this.bundleRegistryService.find(SERVER_NAME).orElseThrow();
+
+        ConnectSection unread = runningConnectSection(entry, null);
+        ConnectSection olderImage = runningConnectSection(entry, BundleDependencyMonitor.Status.UI_NOT_REPORTED);
+
+        String unreadReason = "This server's status could not be read just now, so the link opens its plain "
+                + "address; a locked server then asks for its bearer token";
+        String olderImageReason = "This server's image predates the screen lock, so its screens open without a "
+                + "token and carry no server banner";
+        assertThat(spanTexts(unread)).contains(unreadReason);
+        assertThat(spanTexts(olderImage)).contains(olderImageReason);
+        assertThat(consoleLink(unread).getTitle()).contains(unreadReason);
+        assertThat(consoleLink(olderImage).getTitle()).contains(olderImageReason);
+        for (ConnectSection connect : List.of(unread, olderImage)) {
+            assertThat(consoleLink(connect).getHref()).isEqualTo("/ui/console/" + SERVER_NAME);
+            assertThat(consoleLink(connect).getElement().hasAttribute("aria-disabled")).isFalse();
+            assertThat(buttonNamed(connect, ConsoleLinks.OPEN_LABEL).isEnabled()).isTrue();
+        }
+    }
+
+    @Test
+    void aStdioOnlyServerShowsNoConsoleAddressAndSaysItHasNoScreens() {
+        shipBundle(Transport.STDIO, 18400);
+        BundleEntry entry = this.bundleRegistryService.find(SERVER_NAME).orElseThrow();
+
+        ConnectSection connect = runningConnectSection(entry, BundleDependencyMonitor.Status.UI_OPEN);
+
+        assertThat(spanTexts(connect)).contains("Console", "no HTTP port (stdio only)",
+                "This server speaks stdio only and publishes no HTTP port, so it has no screens to open");
+        assertThat(consoleLink(connect).getHref()).isEmpty();
+    }
+
+    @Test
+    void theHeroOffersOpenConsoleOnlyWhileTheServerRuns() {
+        shipBundle(Transport.BOTH, 18400);
+        BundleEntry entry = this.bundleRegistryService.find(SERVER_NAME).orElseThrow();
+
+        ServerPageView running = pageWithStatus(entry,
+                new ContainerStatus(ContainerState.RUNNING, 18400, List.of(), BundleDependencyMonitor.Status.UI_OPEN));
+        ServerPageView stopped = pageWithStatus(entry, new ContainerStatus(ContainerState.ABSENT, null));
+
+        assertThat(consoleLinks(running)).as("one in the hero, one in the connect section").hasSize(2)
+                .allSatisfy(link -> {
+                    assertThat(link.getHref()).isEqualTo("/ui/console/" + SERVER_NAME);
+                    assertThat(link.getElement().getAttribute("target")).isEqualTo("_blank");
+                    assertThat(link.getTitle()).contains(ConsoleLinks.OPEN_HINT);
+                });
+        assertThat(consoleLinks(stopped)).hasSize(2).allSatisfy(link -> {
+            assertThat(link.getHref()).isEmpty();
+            assertThat(link.getTitle()).contains("Run the server first");
+        });
+        assertThat($(Button.class, running).all()).filteredOn(button -> ConsoleLinks.OPEN_LABEL.equals(button.getText()))
+                .hasSize(2).allMatch(Button::isEnabled);
+        assertThat($(Button.class, stopped).all()).filteredOn(button -> ConsoleLinks.OPEN_LABEL.equals(button.getText()))
+                .hasSize(2).noneMatch(Button::isEnabled);
+    }
+
+    @Test
+    void copyingPutsTheRealTokenOnTheClipboardWhileTheScreenStaysMasked() {
+        shipBundle(Transport.BOTH, 18400);
+        BundleEntry entry = this.bundleRegistryService.find(SERVER_NAME).orElseThrow();
+        ServerPageView page = pageWithStatus(entry,
+                new ContainerStatus(ContainerState.RUNNING, 18400, List.of(), BundleDependencyMonitor.Status.UI_TOKEN));
+        UI.getCurrent().add(page);
+        ConnectSection connect = $(ConnectSection.class, page).first();
+
+        List<Object> copiedToken = clipboardWritesAfter(
+                () -> buttonNamed(connect, ConnectSection.COPY_TOKEN_LABEL).click());
+        List<Object> copiedSnippet = clipboardWritesAfter(() -> buttonNamed(connect, "Copy").click());
+
+        assertThat(copiedToken).containsExactly("tok");
+        assertThat(copiedSnippet).singleElement().asString().contains("Bearer tok")
+                .doesNotContain(ConnectSection.MASK);
+        assertThat($(TextArea.class, connect).first().getValue()).contains("Bearer " + ConnectSection.MASK)
+                .doesNotContain("Bearer tok");
+        assertThat(spanTexts(connect)).contains(ConnectSection.MASK).doesNotContain("tok");
     }
 
     @Test
@@ -532,5 +671,6 @@ class ServerPageViewTest extends SpringBrowserlessTest {
     private List<String> buttonTexts(Component scope) {
         return $(Button.class, scope).all().stream().map(Button::getText).toList();
     }
+
 
 }
