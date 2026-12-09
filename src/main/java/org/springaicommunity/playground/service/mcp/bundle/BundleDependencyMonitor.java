@@ -157,7 +157,7 @@ public class BundleDependencyMonitor {
         if (clientService.isConnecting(upstream)
                 && clientService.pingAndUpdateStatus(upstream).status() == ServerStatus.OK) {
             record(new Dependency(upstream.serverName(), Kind.UPSTREAM, State.UP, null, tools));
-            return List.of();
+            return clientService.leavesToolsOut(upstream) ? tools : List.of();
         }
         try {
             clientService.startMcpClient(upstream);

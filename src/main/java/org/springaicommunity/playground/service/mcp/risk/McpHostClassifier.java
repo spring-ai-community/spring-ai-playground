@@ -61,7 +61,7 @@ public final class McpHostClassifier {
         return HostClass.PUBLIC;
     }
 
-    static String extractHost(String url) {
+    public static String extractHost(String url) {
         if (url == null) return null;
         try {
             URI uri = URI.create(url);

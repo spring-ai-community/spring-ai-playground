@@ -56,6 +56,9 @@ import java.util.stream.Collectors;
 
 public class McpExposedToolsPanel {
 
+    static final String SERVER_NOT_ANSWERING = "This server is not answering right now. Tools already exposed "
+            + "stay selected; expand it again once the server is back.";
+
     private final McpExposedToolService exposedToolService;
     private final McpCompositionService compositionService;
     private final McpClientService clientService;
@@ -250,8 +253,15 @@ public class McpExposedToolsPanel {
         boolean[] built = {false};
         details.addOpenedChangeListener(event -> {
             if (!event.isOpened() || built[0]) return;
+            details.removeAll();
+            List<McpSchema.Tool> tools;
+            try {
+                tools = this.clientService.getToolListAsOpt(server).orElseGet(List::of);
+            } catch (RuntimeException e) {
+                details.add(new Span(SERVER_NOT_ANSWERING));
+                return;
+            }
             built[0] = true;
-            List<McpSchema.Tool> tools = this.clientService.getToolListAsOpt(server).orElseGet(List::of);
             Runnable refreshSummary = () -> info.setText(transport + " · " + tools.size() + " tools · "
                     + exposedCountFor(server) + " exposed");
             refreshSummary.run();

@@ -27,6 +27,7 @@ import org.springaicommunity.playground.service.tool.ToolSpecPersistenceService;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -42,6 +43,8 @@ class DefaultIntegrityVerifierTest {
 
     private AtomicReference<McpRiskEvents.HashLedgerMismatch> captured;
     private DefaultIntegrityVerifier verifier;
+    private ObjectProvider<ToolSpecPersistenceService> provider;
+    private McpRiskSignalSink sink;
 
     private ToolSpec tool(String toolId, String name, String code) {
         ToolSpec spec = new ToolSpec(toolId, name, "Returns the current time", List.of(),
@@ -71,7 +74,34 @@ class DefaultIntegrityVerifierTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<ToolSpecPersistenceService> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(persistence);
-        this.verifier = new DefaultIntegrityVerifier(new CanonicalHasher(new ObjectMapper()), sink, provider);
+        this.provider = provider;
+        this.sink = sink;
+        this.verifier = new DefaultIntegrityVerifier(new CanonicalHasher(new ObjectMapper()), sink, provider,
+                Map::of);
+    }
+
+    @Test
+    void aDefaultToolChangedOnDiskIsCheckedAgainstTheShippedManifest() {
+        CanonicalHasher hasher = new CanonicalHasher(new ObjectMapper());
+        ToolSpec shipped = tool("id-time", "getCurrentTime", "return 'shipped';");
+        DefaultIntegrityVerifier pinned = new DefaultIntegrityVerifier(hasher, this.sink, this.provider,
+                () -> Map.of("getCurrentTime", hasher.hashTool(shipped)));
+
+        assertTrue(pinned.verifyTool(tool("id-time", "getCurrentTime", "return new Date();")).isBlocked(),
+                "the copy loaded from disk differs from what was shipped");
+        assertEquals(DefaultIntegrityVerifier.Status.PASS_PRISTINE, pinned.verifyTool(shipped).status());
+        assertEquals(DefaultIntegrityVerifier.Status.PASS_PRISTINE,
+                pinned.verifyTool(tool("id-weather", "getWeather", "return fetch(url);")).status(),
+                "a default tool the manifest does not list keeps the hash it was loaded with");
+    }
+
+    @Test
+    void theShippedManifestIsReadFromTheClasspath() {
+        DefaultIntegrityVerifier shippedVerifier = new DefaultIntegrityVerifier(
+                new CanonicalHasher(new ObjectMapper()), this.sink, this.provider);
+
+        assertTrue(shippedVerifier.verifyTool(tool("id-time", "getCurrentTime", "return new Date();")).isBlocked(),
+                "the test copy of getCurrentTime is not the one in integrity/default-integrity.json");
     }
 
     @Test
@@ -119,5 +149,11 @@ class DefaultIntegrityVerifierTest {
         assertTrue(verifier.isReservedToolName("getWeather"));
         assertFalse(verifier.isReservedToolName("myCustomTool"));
         assertFalse(verifier.isReservedToolName(null));
+    }
+
+    @Test
+    void aMissingOrUnreadableShippedManifestYieldsNoPinnedHashes() {
+        assertTrue(DefaultIntegrityVerifier.readShippedHashes("integrity/no-such-manifest.json").isEmpty());
+        assertTrue(DefaultIntegrityVerifier.readShippedHashes("application.yaml").isEmpty());
     }
 }

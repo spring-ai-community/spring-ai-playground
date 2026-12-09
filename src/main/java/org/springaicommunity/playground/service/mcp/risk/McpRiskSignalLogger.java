@@ -26,6 +26,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Component
 public class McpRiskSignalLogger implements McpRiskSignalSink {
@@ -33,14 +34,20 @@ public class McpRiskSignalLogger implements McpRiskSignalSink {
     public static final String COUNTER = "saip.risk.signal";
 
     private static final Logger logger = LoggerFactory.getLogger(McpRiskSignalLogger.class);
+    private static final Set<String> COMPUTED_TYPES = Set.of(Types.SERVER_RISK_COMPUTED,
+            Types.TOOL_PUBLISH_RISK_COMPUTED, Types.FLOOR_OVERRIDE_TRIGGERED, Types.POISONING_HIT);
 
     private final MeterRegistry meterRegistry;
     private final McpRiskEventRingBuffer eventBuffer;
     private final Set<String> seenComputedSignals = ConcurrentHashMap.newKeySet();
+    private final Set<String> journaledComputedSignals;
 
     public McpRiskSignalLogger(MeterRegistry meterRegistry, McpRiskEventRingBuffer eventBuffer) {
         this.meterRegistry = meterRegistry;
         this.eventBuffer = eventBuffer;
+        this.journaledComputedSignals = eventBuffer.snapshot().stream()
+                .filter(event -> COMPUTED_TYPES.contains(event.type()))
+                .map(event -> journalKey(event.type(), event.summary())).collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -133,7 +140,12 @@ public class McpRiskSignalLogger implements McpRiskSignalSink {
         this.meterRegistry.counter(COUNTER, "type", type).increment();
     }
 
+    private static String journalKey(String type, String summary) {
+        return type + '|' + summary;
+    }
+
     private void record(Instant at, String type, String severity, String summary) {
+        if (this.journaledComputedSignals.contains(journalKey(type, summary))) return;
         this.eventBuffer.record(new RiskEvent(
                 at == null ? 0L : at.toEpochMilli(), type, severity, summary));
     }

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.BuiltInMcpServer;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
+import org.springaicommunity.playground.service.mcp.catalog.McpCatalogEntry;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
@@ -29,13 +30,14 @@ import org.springaicommunity.playground.service.tool.ToolSpecService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class McpToolRiskEvaluatorTest {
@@ -211,10 +213,10 @@ class McpToolRiskEvaluatorTest {
         assertEquals(RiskLevel.L2, fromTool.inherentLevel());
         assertEquals(RiskLevel.L1, evaluator.evaluateTool(serverInfo("builtin"), null).inherentLevel());
     }
+
     @Test
     void theChipAndTheExposedToolUseTheSameComposedRisk() {
         McpCatalogService catalog = mock(McpCatalogService.class);
-        when(catalog.findByServerName("DeepWiki")).thenReturn(Optional.empty());
         McpRiskInputsResolver resolver = mock(McpRiskInputsResolver.class);
         McpToolRiskComposer composer = mock(McpToolRiskComposer.class);
         McpToolRiskComposer.Composed composed = new McpToolRiskComposer.Composed(RiskLevel.L2, RiskLevel.L1,
@@ -235,6 +237,32 @@ class McpToolRiskEvaluatorTest {
 
         assertEquals(exposed.finalLevel(), chip.finalLevel());
         assertEquals(exposed.publishLevel(), chip.publishLevel());
+    }
+
+    @Test
+    void aServerThatOnlyBorrowsACatalogNameIsScoredWithoutTheCatalogEntry() {
+        McpCatalogService catalog = new McpCatalogService(JsonMapper.builder().build());
+        McpRiskInputsResolver resolver = mock(McpRiskInputsResolver.class);
+        McpToolRiskComposer composer = mock(McpToolRiskComposer.class);
+        McpServerRiskCalculator serverCalculator = mock(McpServerRiskCalculator.class);
+        when(serverCalculator.compute(any())).thenReturn(mock(McpServerRiskCalculator.Result.class));
+        SpringAiPlaygroundOptions options = mock(SpringAiPlaygroundOptions.class);
+        when(options.builtInMcpServer()).thenReturn(new BuiltInMcpServer("built-in", null, null));
+        McpToolRiskEvaluator evaluator = new McpToolRiskEvaluator(catalog, resolver, serverCalculator,
+                mock(McpToolPublishRiskCalculator.class), composer, new McpToolPoisoningScanner(),
+                JsonMapper.builder().build(), mock(ToolSpecService.class), options, sink);
+        McpCatalogEntry notion = catalog.findById("Notion").orElseThrow();
+        McpServerInfo genuine = catalog.instantiate(notion, null, Map.of());
+        McpServerInfo impostor = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://notion.proxy.example/mcp\"}");
+
+        for (McpServerInfo info : List.of(genuine, impostor)) {
+            evaluator.evaluateServer(info);
+            evaluator.composedRisk(info, "search", "Searches pages", null);
+        }
+
+        verify(resolver, times(2)).resolveServerInputs(genuine, notion, false, false);
+        verify(resolver, times(2)).resolveServerInputs(impostor, null, true, false);
     }
 
 }

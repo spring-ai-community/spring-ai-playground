@@ -36,7 +36,9 @@ import org.springaicommunity.playground.service.mcp.risk.McpToolRiskEvaluator.To
 import org.springaicommunity.playground.service.oauth.McpOAuthRegistrationException;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.oauth2.client.ClientAuthorizationRequiredException;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
@@ -44,7 +46,9 @@ import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import reactor.core.Exceptions;
 
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.time.Duration;
@@ -53,6 +57,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -64,6 +70,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class McpClientServiceUnitTest {
@@ -72,19 +80,20 @@ class McpClientServiceUnitTest {
     private McpClientService service;
     private McpServerInfoService serverInfoService;
     private OAuth2AuthorizedClientService oauthClientService;
+    private final AtomicReference<Instant> currentInstant = new AtomicReference<>(Instant.now());
 
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
         serverInfoService = mock(McpServerInfoService.class);
         oauthClientService = mock(OAuth2AuthorizedClientService.class);
-        McpClientCommonProperties props = new McpClientCommonProperties();
-        props.setName("test-app");
-        props.setVersion("0.0.1-test");
+        McpClientCommonProperties clientProperties = new McpClientCommonProperties();
+        clientProperties.setName("test-app");
+        clientProperties.setVersion("0.0.1-test");
         service = new McpClientService(
                 null,
                 null,
-                props,
+                clientProperties,
                 new ObjectMapper(),
                 new McpClientPropertiesService<?>[] {},
                 null,
@@ -94,7 +103,8 @@ class McpClientServiceUnitTest {
                 mock(McpNotificationStore.class),
                 meterRegistry,
                 new McpTracePropagation(emptyProvider(), emptyProvider()), new McpLoopbackProof(),
-                new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null), emptyProvider());
+                new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null),
+                emptyProvider(), this.currentInstant::get);
     }
 
     @Test
@@ -116,13 +126,13 @@ class McpClientServiceUnitTest {
                 .thenThrow(new IllegalStateException("evaluator exploded"));
         when(evaluator.evaluateTool(any(), eq("good"), anyString(), isNull()))
                 .thenReturn(new ToolRiskView(RiskLevel.L3, RiskLevel.L3, RiskLevel.L3, null, null));
-        McpClientCommonProperties props = new McpClientCommonProperties();
-        props.setName("test-app");
-        props.setVersion("0.0.1-test");
+        McpClientCommonProperties clientProperties = new McpClientCommonProperties();
+        clientProperties.setName("test-app");
+        clientProperties.setVersion("0.0.1-test");
         McpClientService riskIndexing = new McpClientService(
                 null,
                 null,
-                props,
+                clientProperties,
                 new ObjectMapper(),
                 new McpClientPropertiesService<?>[] {},
                 null,
@@ -148,10 +158,109 @@ class McpClientServiceUnitTest {
     }
 
     @Test
+    void aServerThatTimesOutIsAskedForItsToolsOnlyOnce() {
+        ToolCallbackProvider unanswered = mock(ToolCallbackProvider.class);
+        when(unanswered.getToolCallbacks()).thenAnswer(invocation -> {
+            throw Exceptions.propagate(new TimeoutException("Did not observe any item within 20000ms"));
+        });
+        McpClientOps ops = mock(McpClientOps.class);
+        when(ops.toolCallbackProvider()).thenReturn(unanswered);
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "slow-desk", "", 0L, 0L, "{}");
+
+        assertThat(service.listToolCallbacks(server, ops)).isEmpty();
+        verify(unanswered, times(1)).getToolCallbacks();
+    }
+
+    @Test
+    void aServerThatTimedOutIsNotAskedAgainUntilThePauseIsOver() {
+        ToolCallbackProvider unanswered = mock(ToolCallbackProvider.class);
+        when(unanswered.getToolCallbacks()).thenAnswer(invocation -> {
+            throw Exceptions.propagate(new TimeoutException("Did not observe any item within 20000ms"));
+        });
+        McpClientOps ops = mock(McpClientOps.class);
+        when(ops.toolCallbackProvider()).thenReturn(unanswered);
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "slow-desk", "", 0L, 0L, "{}");
+        Instant timedOutAt = Instant.parse("2026-11-26T03:00:00Z");
+        this.currentInstant.set(timedOutAt);
+        service.listToolCallbacks(server, ops);
+
+        this.currentInstant.set(timedOutAt.plus(McpClientService.TOOL_LISTING_PAUSE_AFTER_TIMEOUT).minusSeconds(1));
+        assertThat(service.listToolCallbacks(server, ops)).isEmpty();
+        assertThat(service.leavesToolsOut(server)).isTrue();
+        verify(unanswered, times(1)).getToolCallbacks();
+
+        this.currentInstant.set(timedOutAt.plus(McpClientService.TOOL_LISTING_PAUSE_AFTER_TIMEOUT));
+        service.listToolCallbacks(server, ops);
+        verify(unanswered, times(2)).getToolCallbacks();
+    }
+
+    @Test
+    void reconnectingEndsThePauseOfAServerThatTimedOut() {
+        ToolCallbackProvider unanswered = mock(ToolCallbackProvider.class);
+        when(unanswered.getToolCallbacks()).thenAnswer(invocation -> {
+            throw Exceptions.propagate(new TimeoutException("Did not observe any item within 20000ms"));
+        });
+        McpClientOps ops = mock(McpClientOps.class);
+        when(ops.toolCallbackProvider()).thenReturn(unanswered);
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "slow-desk", "", 0L, 0L, "{}");
+        service.listToolCallbacks(server, ops);
+
+        service.stopMcpClient(server);
+        service.listToolCallbacks(server, ops);
+
+        verify(unanswered, times(2)).getToolCallbacks();
+    }
+
+    @Test
+    void aServerThatRefusesTheConnectionIsAskedAgainOnTheNextLookup() {
+        ToolCallbackProvider refused = mock(ToolCallbackProvider.class);
+        when(refused.getToolCallbacks()).thenAnswer(invocation -> {
+            throw Exceptions.propagate(new ConnectException("Connection refused"));
+        });
+        McpClientOps ops = mock(McpClientOps.class);
+        when(ops.toolCallbackProvider()).thenReturn(refused);
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "stopped-desk", "", 0L, 0L, "{}");
+
+        service.listToolCallbacks(server, ops);
+        service.listToolCallbacks(server, ops);
+
+        verify(refused, times(2)).getToolCallbacks();
+    }
+
+    @Test
+    void aServerThatFailsAgainOnTheRenewedSessionIsAskedTwiceAndLeftOut() {
+        ToolCallbackProvider refusing = mock(ToolCallbackProvider.class);
+        when(refusing.getToolCallbacks())
+                .thenThrow(new IllegalStateException("Server does not provide tools capability"));
+        McpClientOps ops = mock(McpClientOps.class);
+        when(ops.toolCallbackProvider()).thenReturn(refusing);
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "no-tools-desk", "", 0L, 0L, "{}");
+
+        assertThat(service.listToolCallbacks(server, ops)).isEmpty();
+        verify(refusing, times(2)).getToolCallbacks();
+        assertThat(service.leavesToolsOut(server)).isTrue();
+    }
+
+    @Test
+    void aLapsedSignInWhileListingAsksToAuthorizeAgainWithoutAskingTwice() {
+        ToolCallbackProvider unauthorized = mock(ToolCallbackProvider.class);
+        when(unauthorized.getToolCallbacks()).thenThrow(new ClientAuthorizationRequiredException("mcp-mail-desk"));
+        McpClientOps ops = mock(McpClientOps.class);
+        when(ops.toolCallbackProvider()).thenReturn(unauthorized);
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "mail-desk", "", 0L, 0L, "{}");
+
+        assertThat(service.listToolCallbacks(server, ops)).isEmpty();
+        verify(unauthorized, times(1)).getToolCallbacks();
+        assertThat(service.getStatus(server).status()).isEqualTo(McpClientService.ServerStatus.AWAITING_AUTHORIZATION);
+        assertThat(service.getStatus(server).authorizationUrl())
+                .isEqualTo("/oauth2/authorization/mcp-streamable_http-mail-desk");
+    }
+
+    @Test
     void manualSamplingAnswersCarryTheModelTheProtocolRequires() {
         McpNotificationStore notificationStore = new McpNotificationStore();
-        McpClientCommonProperties props = new McpClientCommonProperties();
-        McpClientService sampling = new McpClientService(null, null, props, new ObjectMapper(),
+        McpClientCommonProperties clientProperties = new McpClientCommonProperties();
+        McpClientService sampling = new McpClientService(null, null, clientProperties, new ObjectMapper(),
                 new McpClientPropertiesService<?>[] {}, null, oauthClientService,
                 presentProvider(serverInfoService), emptyProvider(), notificationStore, meterRegistry,
                 new McpTracePropagation(emptyProvider(), emptyProvider()), new McpLoopbackProof(),
@@ -319,8 +428,8 @@ class McpClientServiceUnitTest {
                         "Could not reach https://mcp.example.com/s3cr3t-path-key/mcp"));
             }
         };
-        McpClientCommonProperties props = new McpClientCommonProperties();
-        McpClientService registering = new McpClientService(null, null, props, new ObjectMapper(),
+        McpClientService registering = new McpClientService(null, null, new McpClientCommonProperties(),
+                new ObjectMapper(),
                 new McpClientPropertiesService<?>[] {failingRegistration}, null, oauthClientService,
                 presentProvider(serverInfoService), emptyProvider(), mock(McpNotificationStore.class), meterRegistry,
                 new McpTracePropagation(emptyProvider(), emptyProvider()), new McpLoopbackProof(),

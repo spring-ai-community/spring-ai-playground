@@ -23,8 +23,10 @@ import tools.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
+import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
+import org.springaicommunity.playground.service.mcp.risk.McpHostClassifier;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
@@ -130,6 +132,39 @@ public class McpCatalogService {
             if (osMatch.isPresent()) return osMatch;
         }
         return Optional.empty();
+    }
+
+    public Optional<McpCatalogEntry> findByConnection(McpServerInfo serverInfo) {
+        if (serverInfo == null || serverInfo.mcpTransportType() == null) return Optional.empty();
+        McpConnectionSpec connection = McpConnectionSpec.from(serverInfo.mcpTransportType(),
+                serverInfo.connectionAsJson());
+        if (serverInfo.mcpTransportType() == McpTransportType.STDIO) {
+            return findByServerName(serverInfo.serverName()).filter(entry -> runsSamePackage(entry, connection));
+        }
+        String host = McpHostClassifier.extractHost(connection.url());
+        if (host == null) return Optional.empty();
+        List<McpCatalogEntry> sameHost = this.entriesOrdered.stream()
+                .filter(entry -> servedFrom(entry, host)).toList();
+        return sameHost.stream().filter(entry -> stripOsSuffix(entry.id()).equals(serverInfo.serverName()))
+                .findFirst().or(() -> sameHost.stream().findFirst());
+    }
+
+    private static boolean servedFrom(McpCatalogEntry entry, String host) {
+        return entry.transports().stream().filter(transport -> transport.type() != McpTransportType.STDIO)
+                .map(transport -> McpHostClassifier.extractHost(transport.urlTemplate()))
+                .anyMatch(host::equalsIgnoreCase);
+    }
+
+    private static boolean runsSamePackage(McpCatalogEntry entry, McpConnectionSpec connection) {
+        return entry.transports().stream().filter(transport -> transport.type() == McpTransportType.STDIO)
+                .anyMatch(transport -> transport.urlTemplate() != null
+                        && transport.urlTemplate().equals(connection.command())
+                        && packageArgument(transport.args()).filter(connection.args()::contains).isPresent());
+    }
+
+    private static Optional<String> packageArgument(List<String> arguments) {
+        return arguments == null ? Optional.empty()
+                : arguments.stream().filter(argument -> !argument.startsWith("-")).findFirst();
     }
 
     public static String stripOsSuffix(String id) {

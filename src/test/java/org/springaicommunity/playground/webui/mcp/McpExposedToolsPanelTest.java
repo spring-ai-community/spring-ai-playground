@@ -316,4 +316,40 @@ class McpExposedToolsPanelTest extends SpringBrowserlessTest {
         capField.setValue(RiskLevel.L5);
         assertThat(rowSelect.isEnabled()).isTrue();
     }
+
+    @Test
+    void aServerThatDoesNotAnswerShowsANoticeAndListsItsToolsOnceItIsBack() {
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "wiki", "", 0L, 0L, "{}");
+        McpSchema.Tool tool = McpSchema.Tool.builder().name("read").description("Reads")
+                .inputSchema(Map.of("type", "object")).build();
+        McpExposedToolService exposedTools = mock(McpExposedToolService.class);
+        when(exposedTools.composableServers()).thenReturn(List.of(server));
+        McpClientService client = mock(McpClientService.class);
+        when(client.getToolListAsOpt(server)).thenThrow(new IllegalStateException("connection refused"))
+                .thenReturn(Optional.of(List.of(tool)));
+        McpToolRiskEvaluator evaluator = mock(McpToolRiskEvaluator.class);
+        when(evaluator.evaluateServer(server)).thenReturn(new McpToolRiskEvaluator.ServerRiskView(RiskLevel.L1,
+                Map.of(), null));
+        when(evaluator.evaluateTool(any(McpServerInfo.class), any(McpSchema.Tool.class))).thenReturn(
+                new McpToolRiskEvaluator.ToolRiskView(RiskLevel.L2, RiskLevel.L2, RiskLevel.L2, null,
+                        new McpToolPoisoningScanner.ScanResult(true, List.of())));
+        McpCompositionService composition = mock(McpCompositionService.class);
+        when(composition.getExposed()).thenReturn(Optional.empty());
+        ToolSpecService toolSpec = mock(ToolSpecService.class);
+        when(toolSpec.exposureMode()).thenReturn(ExposureMode.BOTH);
+        McpExposedToolsPanel panel = new McpExposedToolsPanel(exposedTools, composition, client, evaluator, toolSpec,
+                this.usageEventTracker);
+        Component root = panel.build();
+        UI.getCurrent().add(root);
+        Details details = $(Details.class, root).single();
+
+        details.setOpened(true);
+        assertThat($(Span.class, details).all()).extracting(Span::getText)
+                .contains(McpExposedToolsPanel.SERVER_NOT_ANSWERING);
+
+        details.setOpened(false);
+        details.setOpened(true);
+        assertThat($(Span.class, details).all()).extracting(Span::getText)
+                .contains("read").doesNotContain(McpExposedToolsPanel.SERVER_NOT_ANSWERING);
+    }
 }
