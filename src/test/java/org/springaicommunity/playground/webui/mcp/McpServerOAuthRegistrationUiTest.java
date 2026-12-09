@@ -129,6 +129,7 @@ class McpServerOAuthRegistrationUiTest extends SpringBrowserlessTest {
         assertThat(registrationStatus(view)).contains("https://mcp.linear.app").contains("first-client");
         assertThat(button(view, "Authorize").isEnabled()).isTrue();
         when(infoService.automaticOAuthClient(SAVED)).thenReturn(Optional.of(registeredClient("second-client")));
+        when(infoService.registerOAuthClientAgain(SAVED)).thenReturn(Optional.of(registeredClient("second-client")));
 
         test(button(view, "Register again")).click();
         List<PropertyChangeEvent> reconnects = awaitReconnectEvent();
@@ -136,7 +137,7 @@ class McpServerOAuthRegistrationUiTest extends SpringBrowserlessTest {
         verify(infoService).registerOAuthClientAgain(SAVED);
         assertThat(registrationStatus(view)).contains("second-client");
         assertThat(reconnects).singleElement().satisfies(event -> assertThat(event.getPropertyName())
-                .isEqualTo(McpServerView.MCP_CONNECTION_RECONNECT_EVENT));
+                .isEqualTo(McpServerView.MCP_CONNECTION_OAUTH_CLIENT_EVENT));
         assertThat($(Notification.class).all()).anyMatch(notification ->
                 String.valueOf(notification.getElement().getProperty("text"))
                         .contains("Registered a new client - click Authorize to grant access."));

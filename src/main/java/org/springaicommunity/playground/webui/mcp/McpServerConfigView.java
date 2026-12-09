@@ -68,7 +68,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.Executors;
 
 import static org.springaicommunity.playground.webui.mcp.McpServerView.MCP_CONNECTION_CHANGE_EVENT;
 
@@ -668,11 +667,10 @@ public class McpServerConfigView extends VerticalLayout {
         Optional<McpServerInfo> saved = this.mcpServerInfoService.findByServerName(this.mcpServerInfo.serverName());
         if (saved.isEmpty()) return;
         UI ui = UI.getCurrent();
-        Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
+        Thread.ofVirtual().name("mcp-oauth-register-again").start(() -> {
             String failure = null;
             try {
-                this.mcpServerInfoService.registerOAuthClientAgain(saved.get());
-                if (this.mcpServerInfoService.automaticOAuthClient(saved.get()).isEmpty()) {
+                if (this.mcpServerInfoService.registerOAuthClientAgain(saved.get()).isEmpty()) {
                     failure = "no client was registered";
                 }
             } catch (RuntimeException e) {
@@ -686,8 +684,9 @@ public class McpServerConfigView extends VerticalLayout {
                 } else {
                     VaadinUtils.showInfoNotification("Registered a new client - click Authorize to grant access.");
                 }
-                this.mcpServerInfoChangeSupport.firePropertyChange(McpServerView.MCP_CONNECTION_RECONNECT_EVENT,
-                        null, this.mcpServerInfo);
+                this.mcpServerInfoChangeSupport.firePropertyChange(reported == null
+                        ? McpServerView.MCP_CONNECTION_OAUTH_CLIENT_EVENT
+                        : McpServerView.MCP_CONNECTION_RECONNECT_EVENT, null, this.mcpServerInfo);
             });
         });
     }
@@ -776,7 +775,7 @@ public class McpServerConfigView extends VerticalLayout {
         UI ui = UI.getCurrent();
         String serverName = this.mcpServerInfo.serverName();
         this.reconnectButton.setEnabled(false);
-        Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
+        Thread.ofVirtual().name("mcp-reconnect").start(() -> {
             ServerOverview overview;
             try {
                 overview = this.mcpRegistrationService.reconnect(serverName);

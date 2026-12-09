@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 public class McpExposedToolsPanel {
@@ -70,6 +71,8 @@ public class McpExposedToolsPanel {
     private final Map<String, Checkbox> hitlChecks = new LinkedHashMap<>();
     private final Map<String, Checkbox> acceptChecks = new LinkedHashMap<>();
     private final List<Runnable> rowRefreshers = new ArrayList<>();
+    private Consumer<String> applyListener = summary -> { };
+    private ExposureState appliedState;
     private Select<ExposureMode> modeField;
     private Select<RiskLevel> capField;
     private Checkbox hitlAllField;
@@ -132,6 +135,7 @@ public class McpExposedToolsPanel {
             applyHitlToAllSelected(Boolean.TRUE.equals(event.getValue()));
         });
         this.hitlAllField = hitlAll;
+        this.appliedState = requestedState();
 
         boolean managed = this.compositionService.exposedManagedByConfiguration();
         VerticalLayout root = new VerticalLayout(intro);
@@ -167,12 +171,22 @@ public class McpExposedToolsPanel {
         return root;
     }
 
+    public McpExposedToolsPanel onApplied(Consumer<String> listener) {
+        this.applyListener = listener;
+        return this;
+    }
+
     public boolean apply() {
         if (this.modeField == null) {
             return true;
         }
         ExposureMode mode = this.modeField.getValue();
         Set<String> acknowledged = acknowledgedChangeKeys();
+        ExposureState requested = requestedState();
+        boolean changed = !requested.equals(this.appliedState) || !acknowledged.isEmpty();
+        if (!changed) {
+            return true;
+        }
         try {
             this.exposedToolService.apply(new McpExposedToolService.ExposureRequest(mode,
                     new ArrayList<>(this.selected.values()), this.capField.getValue(), acknowledged));
@@ -182,6 +196,11 @@ public class McpExposedToolsPanel {
         }
         String composed = mode.includesComposed()
                 ? this.selected.size() + " composed tool(s) exposed" : "composed tools off";
+        this.appliedState = requested;
+        this.applyListener.accept("Built-in server exposure " + mode.name() + ", " + composed + ", max risk "
+                + this.capField.getValue().name()
+                + (acknowledged.isEmpty() ? "" : ", accepted " + acknowledged.size() + " changed definition(s)")
+                + ".");
         Notification.show("Built-in server exposure: " + modeLabel(mode) + " - " + composed, 3000,
                 Notification.Position.BOTTOM_END);
         List<String> withheld = withheldAliases();
@@ -197,6 +216,17 @@ public class McpExposedToolsPanel {
                 "composed_count", this.selected.size(),
                 "max_risk", this.capField.getValue().name()));
         return true;
+    }
+
+    private ExposureState requestedState() {
+        List<McpComposition.Member> members = this.selected.values().stream()
+                .map(member -> new McpComposition.Member(member.serverId(), member.toolName(), member.exposedAlias(),
+                        member.descriptionOverride(), member.hitl(), ""))
+                .toList();
+        return new ExposureState(this.modeField.getValue(), this.capField.getValue(), members);
+    }
+
+    private record ExposureState(ExposureMode mode, RiskLevel cap, List<McpComposition.Member> members) {
     }
 
     private static boolean everyMemberHitl(McpComposition composition) {

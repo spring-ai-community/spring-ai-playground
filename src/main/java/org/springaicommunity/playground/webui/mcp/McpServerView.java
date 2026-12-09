@@ -32,6 +32,8 @@ import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
 import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.service.analytics.UsageAnalyticsService;
+import org.springaicommunity.playground.service.management.ApprovalLevel;
+import org.springaicommunity.playground.service.management.ManagementAuditLog;
 import org.springaicommunity.playground.service.management.ManagementToolRegistrar;
 import org.springaicommunity.playground.service.mcp.McpRegistrationService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
@@ -78,6 +80,7 @@ public class McpServerView extends ContentWorkspaceView {
     public static final String MCP_CONNECTION_CHANGE_EVENT = "MCP_CONNECTION_CHANGE_EVENT";
     public static final String MCP_CONNECTION_DELETE_EVENT = "MCP_CONNECTION_DELETE_EVENT";
     public static final String MCP_CONNECTION_RECONNECT_EVENT = "MCP_CONNECTION_RECONNECT_EVENT";
+    public static final String MCP_CONNECTION_OAUTH_CLIENT_EVENT = "MCP_CONNECTION_OAUTH_CLIENT_EVENT";
     public static final String MCP_CONNECTION_REGISTRY_REMOVE_EVENT = "MCP_CONNECTION_REGISTRY_REMOVE_EVENT";
 
     private final McpServerInfoService mcpServerInfoService;
@@ -109,7 +112,7 @@ public class McpServerView extends ContentWorkspaceView {
             ShipyardService shipyardService, ManagementToolRegistrar managementRegistrar,
             McpRegistrationService mcpRegistrationService, ConsoleIdentity consoleIdentity,
             AddToAiService addToAiService, McpRegistryService mcpRegistryService,
-            McpRegistryPickService mcpRegistryPickService) {
+            McpRegistryPickService mcpRegistryPickService, ManagementAuditLog managementAuditLog) {
         this.shipyardService = shipyardService;
         this.mcpRegistrationService = mcpRegistrationService;
         this.managementRegistrar = managementRegistrar;
@@ -141,6 +144,8 @@ public class McpServerView extends ContentWorkspaceView {
                     if (this.mcpServerConnectionView.isRegistryPick(this.selectedServerInfo)) {
                         mcpRegistryPickService.remove(this.selectedServerInfo.serverName());
                     }
+                    managementAuditLog.recordPersonChange("app:mcp.save", ApprovalLevel.WRITE,
+                            savedSummary(newMcpServerInfo));
                     this.mcpServerConnectionView.updateMcpConnections();
                     this.mcpServerConnectionView.selectMcpConnectionContent(newMcpServerInfo);
                     notifySaved(newMcpServerInfo);
@@ -148,6 +153,8 @@ public class McpServerView extends ContentWorkspaceView {
                             this.usageAnalyticsService.mcpServerAddedParams(newMcpServerInfo));
                 }
                 case MCP_CONNECTION_DELETE_EVENT -> {
+                    managementAuditLog.recordPersonChange("app:mcp.delete", ApprovalLevel.DESTRUCTIVE,
+                            "Deleted MCP server '" + newMcpServerInfo.serverName() + "'.");
                     this.mcpServerConnectionView.updateMcpConnections();
                     addNewMcpServerDetails();
                 }
@@ -156,6 +163,12 @@ public class McpServerView extends ContentWorkspaceView {
                     addNewMcpServerDetails();
                 }
                 case MCP_CONNECTION_RECONNECT_EVENT -> {
+                    this.mcpServerConnectionView.updateMcpConnections();
+                    this.mcpServerConnectionView.selectMcpConnectionContent(newMcpServerInfo);
+                }
+                case MCP_CONNECTION_OAUTH_CLIENT_EVENT -> {
+                    managementAuditLog.recordPersonChange("app:mcp.oauth_client", ApprovalLevel.WRITE,
+                            "Registered a new OAuth client for MCP server '" + newMcpServerInfo.serverName() + "'.");
                     this.mcpServerConnectionView.updateMcpConnections();
                     this.mcpServerConnectionView.selectMcpConnectionContent(newMcpServerInfo);
                 }
@@ -178,10 +191,13 @@ public class McpServerView extends ContentWorkspaceView {
         WorkspaceSettingsDrawer builtInServerDrawer = installSettingsDrawer(VaadinIcon.COG_O,
                 "Built-in MCP Server",
                 "Built-in MCP server settings - who can call it, and which tools it exposes");
-        McpServerAccessPanel accessPanel = new McpServerAccessPanel(mcpServerAuthTokenService);
+        McpServerAccessPanel accessPanel = new McpServerAccessPanel(mcpServerAuthTokenService)
+                .onChanged(summary -> managementAuditLog.recordPersonChange("app:mcp.access",
+                        ApprovalLevel.WRITE, summary));
         McpExposedToolsPanel exposeToolsPanel = new McpExposedToolsPanel(this.mcpExposedToolService,
                 this.mcpCompositionService, this.mcpClientService, this.mcpToolRiskEvaluator, this.toolSpecService,
-                this.usageEventTracker);
+                this.usageEventTracker).onApplied(summary -> managementAuditLog.recordPersonChange("app:expose",
+                        ApprovalLevel.WRITE, summary));
         builtInServerDrawer.setBodyFactory(() -> {
             VerticalLayout drawerBody = new VerticalLayout();
             if (addToAiService.offersBuiltInServer()) {
@@ -292,4 +308,7 @@ public class McpServerView extends ContentWorkspaceView {
         return null;
     }
 
+    private static String savedSummary(McpServerInfo saved) {
+        return "Saved MCP server '" + saved.serverName() + "' (" + saved.mcpTransportType() + ").";
+    }
 }

@@ -104,12 +104,14 @@ public class ManagementApprovalGate {
                     ManagementResult.failure(ManagementSecrets.maskText(e.getMessage())), startNanos);
         }
         if (caller.selfLoopback() && !caller.interactive()) {
+            tool.abandon(arguments);
             return finish(tool, caller, arguments, approval.level(), ManagementOutcome.REFUSED,
                     ManagementResult.failure("Management tools are not available to this app's own chat. "
                             + "Use an external MCP client or the MCP Inspector."), startNanos);
         }
         Optional<Stop> stop = requireApproval(tool, caller, approval, exchange);
         if (stop.isPresent()) {
+            tool.abandon(arguments);
             return finish(tool, caller, arguments, approval.level(), stop.get().outcome(), stop.get().result(),
                     startNanos);
         }

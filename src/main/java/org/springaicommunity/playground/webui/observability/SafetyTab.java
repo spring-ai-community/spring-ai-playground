@@ -79,9 +79,10 @@ public class SafetyTab extends BaseDashboardTab {
         this.managementRegistrar = managementRegistrar;
 
         Div intro = buildIntro(
-                "Safety & security signals across the MCP risk model (L0–L5), the JS tool sandbox guards, " +
+                "Safety & security signals across the MCP risk model (L0-L5), the JS tool sandbox guards, " +
                 "tamper detection (content-hash ledger), tool-poisoning scans, and human-in-the-loop " +
-                "approvals. All counters are lifetime totals.");
+                "approvals. Counters and charts count since the app started; the lists below are kept on disk "
+                + "and come back after a restart.");
 
         Div cardRow = DashboardLayout.kpiGrid(riskSignalsCard, tamperCard, poisoningCard,
                 floorCard, hitlApprovalCard, sandboxBlockCard);
@@ -89,27 +90,27 @@ public class SafetyTab extends BaseDashboardTab {
         Div grid = DashboardLayout.chartGrid();
         grid.add(
                 DashboardLayout.chartCard("Risk signals by type",
-                        "lifetime — counter saip.risk.signal",
+                        "since start - counter saip.risk.signal",
                         "Counter saip.risk.signal grouped by type: server-risk-computed, " +
                                 "tool-publish-risk-computed, floor-override-triggered, hash-ledger-mismatch, " +
                                 "hash-ledger-recanonicalized, composition-lifecycle, poisoning-hit.",
                         riskByTypeBar),
                 DashboardLayout.chartCard("Risk level distribution",
-                        "lifetime — counter saip.tool.risk",
+                        "since start - counter saip.tool.risk",
                         "Final composed risk level of each executed MCP tool call. " +
                                 "L0 verified · L1 safe · L2 low · L3 moderate · L4 high · L5 critical.",
                         riskLevelBar),
                 DashboardLayout.chartCard("HITL decisions",
-                        "lifetime - counter saip.mcp.hitl.decision, split by gate",
+                        "since start - counter saip.mcp.hitl.decision, split by gate",
                         "Human-in-the-loop approval-gate outcomes per gate. chat = decisions this app's own " +
                                 "approval dialog witnessed; server = decisions an external MCP client asserted " +
                                 "via elicitation. Outcomes: approved / declined / timeout, plus ask-failed " +
                                 "(chat) and denied / elicit-failed (server).",
                         hitlByOutcomeBar),
                 DashboardLayout.chartCard("Sandbox guard blocks",
-                        "lifetime — counter saip.sandbox.guard.blocked",
+                        "since start - counter saip.sandbox.guard.blocked",
                         "JS tool sandbox guard rejections by reason (SSRF / filesystem policy): " +
-                                "host-not-in-allowlist, private-ip, too-many-redirects, body-too-large, …",
+                                "host-not-in-allowlist, private-ip, too-many-redirects, body-too-large, ...",
                         sandboxByReasonBar)
         );
 
@@ -166,18 +167,18 @@ public class SafetyTab extends BaseDashboardTab {
         long sandboxBlocks = snap.sandboxGuardBlocked.values().stream().mapToLong(Long::longValue).sum();
 
         riskSignalsCard.setValue(String.valueOf(riskTotal),
-                "Σ saip.risk.signal counter across all types (lifetime)");
+                "Sum of saip.risk.signal counter across all types since start");
         tamperCard.setValue(String.valueOf(tamper),
-                "hash-ledger-mismatch — a default/exposed tool's content hash changed since first seen (TOFU)");
+                "hash-ledger-mismatch - a default/exposed tool's content hash changed since first seen (TOFU)");
         poisoningCard.setValue(String.valueOf(poison),
-                "poisoning-hit — a tool description/schema matched a prompt-injection pattern");
+                "poisoning-hit - a tool description/schema matched a prompt-injection pattern");
         floorCard.setValue(String.valueOf(floor),
-                "floor-override-triggered — a risk floor rule forced a higher level");
+                "floor-override-triggered - a risk floor rule forced a higher level");
         hitlApprovalCard.setValue(approvalRate(approved, hitlTotal),
                 hitlTotal == 0 ? "no human-in-the-loop decisions yet"
-                        : approved + " approved of " + hitlTotal + " HITL decisions (lifetime, both gates)");
+                        : approved + " approved of " + hitlTotal + " HITL decisions since start, both gates");
         sandboxBlockCard.setValue(String.valueOf(sandboxBlocks),
-                "Σ saip.sandbox.guard.blocked counter (SSRF + filesystem policy rejections)");
+                "Sum of saip.sandbox.guard.blocked counter (SSRF + filesystem policy rejections)");
 
         riskByTypeBar.horizontalBarChart(riskByType, DashboardPalette.WARN, 8);
         riskLevelBar.horizontalBarChartInOrder(riskLevelByLevel(snap.mcpToolRiskByLevel), DashboardPalette.PRIMARY);
@@ -201,7 +202,7 @@ public class SafetyTab extends BaseDashboardTab {
         renderedNewestEvent = newest;
         timeline.removeAll();
         if (events.isEmpty()) {
-            Span empty = new Span("No risk events recorded yet — signals appear here as MCP servers and "
+            Span empty = new Span("No risk events recorded yet - signals appear here as MCP servers and "
                     + "tools are registered, exposed, composed, or fail an integrity/poisoning check.");
             empty.getStyle().set("color", "var(--lumo-secondary-text-color)")
                     .set("font-style", "italic").set("padding", "var(--lumo-space-s)");
@@ -229,8 +230,9 @@ public class SafetyTab extends BaseDashboardTab {
         renderedNewestAudit = newest;
         managementLog.removeAll();
         if (entries.isEmpty()) {
-            Span empty = new Span("No management tool calls yet. An external AI client that connects with the "
-                    + "bearer token can call the saip_ tools; every call is recorded here.");
+            Span empty = new Span("No management tool calls or MCP changes yet. Every saip_ tool call an AI "
+                    + "client makes, and every MCP server, exposure or access change a person makes in the app, "
+                    + "is recorded here and kept across restarts.");
             empty.getStyle().set("color", "var(--lumo-secondary-text-color)")
                     .set("font-style", "italic").set("padding", "var(--lumo-space-s)");
             managementLog.add(empty);
@@ -255,10 +257,15 @@ public class SafetyTab extends BaseDashboardTab {
                 .set("color", problem ? "var(--lumo-error-text-color)" : "var(--lumo-primary-text-color)");
         Span tool = new Span(entry.tool() + " (" + entry.level().name().toLowerCase(Locale.ROOT) + ")");
         tool.getStyle().set("font-weight", "500").set("flex", "0 0 auto");
-        Span client = new Span(entry.client() + " · " + entry.durationMs() + " ms");
+        boolean person = ManagementAuditLog.PERSON.equals(entry.client());
+        Span client = new Span(entry.client() + " · "
+                + (person ? entry.summary() : entry.durationMs() + " ms"));
         client.getStyle().set("color", "var(--lumo-secondary-text-color)").set("flex", "1 1 auto")
                 .set("overflow", "hidden").set("text-overflow", "ellipsis").set("white-space", "nowrap");
         row.add(time, badge, tool, client);
+        if (entry.summary() != null && !entry.summary().isBlank()) {
+            row.getElement().setAttribute("title", entry.summary());
+        }
         return row;
     }
 

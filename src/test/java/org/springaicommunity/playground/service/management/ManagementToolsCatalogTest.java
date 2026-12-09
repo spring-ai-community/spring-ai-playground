@@ -46,6 +46,7 @@ import org.springaicommunity.playground.observability.logs.LogQueryService;
 import org.springaicommunity.playground.service.mcp.ManagementToolNames;
 import org.springaicommunity.playground.service.chat.HeadlessChatService;
 import org.springaicommunity.playground.service.mcp.McpRegistrationService;
+import org.springaicommunity.playground.service.mcp.McpServerInspectionService;
 import org.springaicommunity.playground.service.mcp.McpServerOverviewService;
 import org.springaicommunity.playground.service.mcp.risk.McpExposureService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -57,6 +58,7 @@ import org.springaicommunity.playground.service.tool.ToolSpecService;
 import reactor.core.publisher.Mono;
 
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -71,7 +73,7 @@ class ManagementToolsCatalogTest {
 
     private static final int MAX_DESCRIPTION_LENGTH = 700;
     private static final int MAX_LISTED_TOOL_CHARS = 10_000;
-    private static final int MAX_LISTED_CATALOG_CHARS = 128_000;
+    private static final int MAX_LISTED_CATALOG_CHARS = 144_000;
 
     private final ManagementAuditLog auditLog = ManagementTestSupport.auditLog(
             ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE), new McpRiskEventRingBuffer());
@@ -81,6 +83,8 @@ class ManagementToolsCatalogTest {
                 new McpManagementContribution(mock(McpServerOverviewService.class),
                         mock(McpRegistrationService.class)),
                 new McpRegisterManagementContribution(mock(McpRegistrationService.class)),
+                new McpInspectManagementContribution(mock(McpServerInspectionService.class)),
+                new McpCallManagementContribution(mock(McpServerInspectionService.class)),
                 new ExposeManagementContribution(mock(McpExposureService.class)),
                 new MonitorManagementContribution(mock(ObservabilityQueryService.class),
                         new McpRiskEventRingBuffer(), mock(McpToolHashLedger.class),
@@ -112,7 +116,7 @@ class ManagementToolsCatalogTest {
         assertThat(tools).extracting(ManagementTool::name).doesNotHaveDuplicates()
                 .allMatch(name -> name.matches("^saip_[a-z0-9_]+$") && name.length() <= 64
                         && ManagementToolNames.isReserved(name));
-        assertThat(tools).hasSize(59);
+        assertThat(tools).hasSize(64);
     }
 
     @Test
@@ -122,8 +126,54 @@ class ManagementToolsCatalogTest {
             assertThat(tool.description()).as(tool.name()).isNotBlank().hasSizeLessThan(MAX_DESCRIPTION_LENGTH);
             categories.add(tool.category());
         }
-        assertThat(categories).containsExactlyInAnyOrder("mcp", "mcp-register", "expose", "monitor", "shipyard",
+        assertThat(categories).containsExactlyInAnyOrder("mcp", "mcp-register", "mcp-call", "expose", "monitor", "shipyard",
                 "knowledge", "tools", "chat");
+    }
+
+    @Test
+    void everyParameterTellsTheModelWhatItIs() {
+        ManagementApprovalGate gate = new ManagementApprovalGate(
+                ManagementTestSupport.options(ApprovalMode.DESTRUCTIVE), mock(ObjectProvider.class), auditLog,
+                new SimpleMeterRegistry(), ManagementTestSupport.SOURCE);
+
+        List<String> undescribed = new ArrayList<>();
+        for (ManagementTool tool : allTools()) {
+            Map<String, Object> schema = gate.wrap(tool).tool().inputSchema();
+            Map<String, Object> definitions = mapOrEmpty(schema.get("$defs"));
+            mapOrEmpty(schema.get("properties")).forEach((name, property) ->
+                    collectUndescribed(tool.name() + "." + name, property, definitions, undescribed, 0));
+        }
+
+        assertThat(undescribed).isEmpty();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> mapOrEmpty(Object value) {
+        return value instanceof Map<?, ?> found ? (Map<String, Object>) found : Map.of();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void collectUndescribed(String path, Object node, Map<String, Object> definitions,
+            List<String> undescribed, int depth) {
+        if (!(node instanceof Map<?, ?> property) || depth > 8) return;
+        Map<String, Object> schema = (Map<String, Object>) property;
+        if (!schema.containsKey("description")) undescribed.add(path);
+        Map<String, Object> resolved = schema;
+        if (schema.get("$ref") instanceof String reference) {
+            Object definition = definitions.get(reference.substring(reference.lastIndexOf('/') + 1));
+            if (definition instanceof Map<?, ?> found) resolved = (Map<String, Object>) found;
+        }
+        Object items = resolved.get("items");
+        Map<String, Object> element = items instanceof Map<?, ?> itemSchema ? (Map<String, Object>) itemSchema : resolved;
+        if (element.get("$ref") instanceof String reference
+                && definitions.get(reference.substring(reference.lastIndexOf('/') + 1)) instanceof Map<?, ?> found) {
+            element = (Map<String, Object>) found;
+        }
+        if (element.get("properties") instanceof Map<?, ?> nested) {
+            for (Map.Entry<?, ?> entry : nested.entrySet()) {
+                collectUndescribed(path + "." + entry.getKey(), entry.getValue(), definitions, undescribed, depth + 1);
+            }
+        }
     }
 
     @Test

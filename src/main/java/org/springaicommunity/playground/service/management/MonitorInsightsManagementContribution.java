@@ -75,7 +75,8 @@ public class MonitorInsightsManagementContribution implements ManagementToolCont
     }
 
     public record TracesInput(
-            @Nullable @JsonPropertyDescription("Only traces that started at or after this epoch millisecond time.") Long sinceEpochMs,
+            @Nullable @JsonPropertyDescription("Only traces that started at or after this epoch millisecond time.")
+            Long sinceEpochMs,
             @Nullable @JsonPropertyDescription("Only traces with this status: OK, ERROR or CANCELLED.") String status,
             @Nullable @JsonPropertyDescription("Only traces of this conversation id.") String conversationId,
             @Nullable @JsonPropertyDescription("Maximum traces, newest last, default 50, at most 200.") Integer limit) {
@@ -85,9 +86,11 @@ public class MonitorInsightsManagementContribution implements ManagementToolCont
     }
 
     public record LogsInput(
-            @Nullable @JsonPropertyDescription("Only lines of this level: ERROR, WARN, INFO, DEBUG or TRACE.") String level,
+            @Nullable @JsonPropertyDescription("Only lines of this level: ERROR, WARN, INFO, DEBUG or TRACE.")
+            String level,
             @Nullable @JsonPropertyDescription("Only lines that contain this text, ignoring case.") String text,
-            @Nullable @JsonPropertyDescription("Number of lines from the end, default 100, at most 500.") Integer lines) {
+            @Nullable @JsonPropertyDescription("Number of lines from the end, default 100, at most 500.")
+            Integer lines) {
     }
 
     public record CallCounts(long total, long ok, long error) {
@@ -213,8 +216,8 @@ public class MonitorInsightsManagementContribution implements ManagementToolCont
                             .orElseThrow(() -> new IllegalArgumentException("No trace with id '" + input.traceId()
                                     + "' in memory. List them with saip_monitor_traces."));
                     List<SpanRecord> spans = trace.spans() == null ? List.of() : trace.spans();
-                    List<SpanData> page = spans.stream().limit(SPAN_LIMIT).map(MonitorInsightsManagementContribution::spanOf)
-                            .toList();
+                    List<SpanData> page = spans.stream().limit(SPAN_LIMIT)
+                            .map(MonitorInsightsManagementContribution::spanOf).toList();
                     return ManagementResult.ok("Trace " + input.traceId() + " has " + spans.size() + " span(s).",
                             new TraceDetail(summaryOf(trace), page, spans.size(), spans.size() > page.size()));
                 });

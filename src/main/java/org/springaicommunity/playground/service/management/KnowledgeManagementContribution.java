@@ -193,8 +193,8 @@ public class KnowledgeManagementContribution implements ManagementToolContributi
                     + "Read the resource " + GUIDE_URI + " first, then follow its procedure: list the documents, "
                     + "ingest what is missing with saip_knowledge_ingest_document, shape a pipeline with "
                     + "saip_knowledge_apply_pipeline only when plain retrieval is not enough, check answers with "
-                    + "saip_knowledge_search, then ship with the saip_shipyard_* tools (" + ShipyardManagementContribution.GUIDE_URI
-                    + ") and hand over the connection snippet.";
+                    + "saip_knowledge_search, then ship with the saip_shipyard_* tools ("
+                    + ShipyardManagementContribution.GUIDE_URI + ") and hand over the connection snippet.";
             return new GetPromptResult("Build a knowledge MCP server from documents",
                     List.of(new PromptMessage(Role.USER, new TextContent(text))));
         }));
@@ -337,8 +337,8 @@ public class KnowledgeManagementContribution implements ManagementToolContributi
                             .orElseThrow(() -> new IllegalArgumentException("unknown knowledge source '"
                                     + input.source() + "'"));
                     SearchResult result = this.searchService.search(sourceId, input.query(), input.topK(), Map.of());
-                    List<ExcerptData> excerpts = result.excerpts().stream().map(KnowledgeManagementContribution::excerptData)
-                            .toList();
+                    List<ExcerptData> excerpts = result.excerpts().stream()
+                            .map(KnowledgeManagementContribution::excerptData).toList();
                     return ManagementResult.ok(excerpts.isEmpty() ? SearchResult.EMPTY_MESSAGE
                             : excerpts.size() + " excerpt(s)" + (result.truncated() ? ", truncated." : "."),
                             new SearchData(input.source(), pipeline.name(), pipeline.stageLabels(), excerpts,
@@ -449,8 +449,8 @@ public class KnowledgeManagementContribution implements ManagementToolContributi
 
     private DocumentData documentData(VectorStoreDocumentInfo info) {
         return new DocumentData(info.docInfoId(), info.title(), info.description(), chunkCount(info),
-                info.getDocumentFileName(), info.sourceFingerprint(), this.knowledgeLoader.managesDocument(info.title()),
-                info.updateTimestamp());
+                info.getDocumentFileName(), info.sourceFingerprint(),
+                this.knowledgeLoader.managesDocument(info.title()), info.updateTimestamp());
     }
 
     private PipelineData pipelineData(RagPipeline pipeline) {

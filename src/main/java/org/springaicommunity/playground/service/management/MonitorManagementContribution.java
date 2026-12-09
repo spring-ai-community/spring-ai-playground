@@ -237,7 +237,10 @@ public class MonitorManagementContribution implements ManagementToolContribution
     private ManagementTool managementLog() {
         return ManagementTool.named("saip_monitor_management_log", CATEGORY, LogInput.class).data(LogData.class)
                 .description("Audit trail of management tool calls: time, client, tool, approval level, outcome "
-                        + "(OK, ERROR, REFUSED, DECLINED, DENIED) and a masked argument summary.")
+                        + "(OK, ERROR, REFUSED, DECLINED, DENIED, TIMEOUT) and a masked argument summary. MCP "
+                        + "changes a person makes in the app are listed too, with client '"
+                        + ManagementAuditLog.PERSON + "' and a tool name starting with 'app:'. While "
+                        + "observability persistence is on, the trail is kept on disk across restarts.")
                 .idempotent()
                 .handle((input, caller) -> {
                     long since = input.sinceEpochMs() == null ? 0L : input.sinceEpochMs();

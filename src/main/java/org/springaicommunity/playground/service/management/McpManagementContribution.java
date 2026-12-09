@@ -62,7 +62,8 @@ public class McpManagementContribution implements ManagementToolContribution {
     }
 
     public record CatalogSearchInput(
-            @Nullable @JsonPropertyDescription("Words to look for in the catalog entry id, name, description, vendor or tags.") String query,
+            @Nullable @JsonPropertyDescription("Words to look for in the catalog entry id, name, description, vendor "
+                    + "or tags.") String query,
             @Nullable @JsonPropertyDescription("Catalog category, for example DEVELOPER_TOOLS.") String category,
             @Nullable @JsonPropertyDescription("Only entries that offer this transport.") McpTransportType transport,
             @Nullable @JsonPropertyDescription("Maximum entries to return, default 20, at most 100.") Integer limit) {
@@ -84,11 +85,14 @@ public class McpManagementContribution implements ManagementToolContribution {
 
     public record PreviewRiskInput(
             @Nullable @JsonPropertyDescription("Catalog entry id. Use this or url.") String catalogId,
-            @Nullable @JsonPropertyDescription("Transport of the catalog entry or of the custom server.") McpTransportType transport,
+            @Nullable @JsonPropertyDescription("Transport of the catalog entry or of the custom server.")
+            McpTransportType transport,
             @Nullable @JsonPropertyDescription("Server URL for a custom server.") String url,
             @Nullable @JsonPropertyDescription("Server name for a custom server.") String name,
-            @Nullable @JsonPropertyDescription("Request headers; secret values must be ${ENV_NAME} references.") Map<String, String> headers,
-            @Nullable @JsonPropertyDescription("Catalog placeholder values such as a tenant name. Never secrets.") Map<String, String> values) {
+            @Nullable @JsonPropertyDescription("Request headers; secret values must be ${ENV_NAME} references.")
+            Map<String, String> headers,
+            @Nullable @JsonPropertyDescription("Catalog placeholder values such as a tenant name. Never secrets.")
+            Map<String, String> values) {
     }
 
     public record RiskData(String server, RiskLevel level, String floorTrigger, Map<String, String> rationale,
@@ -123,8 +127,8 @@ public class McpManagementContribution implements ManagementToolContribution {
     private ManagementTool listServers() {
         return ManagementTool.named("saip_mcp_list_servers", CATEGORY, NoInput.class).data(ServersData.class)
                 .description("List the MCP servers registered in this app with connection status, error, missing "
-                        + "environment variables, OAuth authorization URL and server risk level. Servers are "
-                        + "registered by people in the app; pick one here, then call saip_mcp_server_tools.")
+                        + "environment variables, OAuth authorization URL and server risk level. Pick one here, then "
+                        + "call saip_mcp_server_tools, saip_mcp_server_resources or saip_mcp_server_prompts.")
                 .idempotent()
                 .handle((input, caller) -> {
                     List<ServerOverview> servers = this.overviewService.servers();

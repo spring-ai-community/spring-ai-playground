@@ -58,7 +58,7 @@ class ShipyardConsoleLinkTest {
     private final ConsoleHandoffClient handoffClient = mock(ConsoleHandoffClient.class);
     private final ShipyardService service = mock(ShipyardService.class, withSettings()
             .useConstructor(null, null, null, null, null, null, null, null, null, null, null, null, null,
-                    this.handoffClient)
+                    this.handoffClient, null)
             .defaultAnswer(CALLS_REAL_METHODS));
 
     private static ContainerStatus running(String uiAccess) {

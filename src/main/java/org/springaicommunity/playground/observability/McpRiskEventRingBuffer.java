@@ -15,6 +15,7 @@
  */
 package org.springaicommunity.playground.observability;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -22,11 +23,21 @@ public class McpRiskEventRingBuffer extends BoundedRingBuffer<McpRiskEventRingBu
 
     public record RiskEvent(long epochMs, String type, String severity, String summary) {}
 
+    private final AuditJournal journal;
+
     public McpRiskEventRingBuffer() {
+        this(AuditJournal.off());
+    }
+
+    @Autowired
+    public McpRiskEventRingBuffer(AuditJournal journal) {
         super(300, 10);
+        this.journal = journal;
+        journal.latest(AuditJournal.RISK, RiskEvent.class, this.capacity).forEach(this::addWithEviction);
     }
 
     public void record(RiskEvent event) {
         addWithEviction(event);
+        this.journal.append(AuditJournal.RISK, event);
     }
 }

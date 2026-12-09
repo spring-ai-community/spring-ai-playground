@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -61,13 +62,13 @@ class ExposeManagementContributionTest {
     }
 
     private static PlannedMember member(String alias, boolean hitl, RiskLevel risk, Change change) {
-        return new PlannedMember("wiki", alias, alias, null, hitl, risk, change);
+        return new PlannedMember("wiki", alias, alias, null, hitl, risk, change, List.of());
     }
 
     @Test
     void mixedToolFormsAndHitlRulesAreConvertedForSeveralServers() {
-        when(exposureService.commit(any())).thenReturn(new ExposureOutcome(plan(Operation.ADD, List.of(), List.of()),
-                false, List.of()));
+        when(exposureService.commit(any(), any())).thenReturn(new ExposureOutcome(
+                plan(Operation.ADD, List.of(), List.of()), false, List.of()));
         Map<String, Object> arguments = Map.of(
                 "selections", List.of(
                         Map.of("server", "wiki",
@@ -82,7 +83,7 @@ class ExposeManagementContributionTest {
         tool("saip_expose_add_tools").handle(arguments, ManagementCaller.ANONYMOUS);
 
         ArgumentCaptor<ExposureChange> captor = ArgumentCaptor.forClass(ExposureChange.class);
-        verify(exposureService).commit(captor.capture());
+        verify(exposureService).commit(captor.capture(), any());
         ExposureChange change = captor.getValue();
         assertThat(change.operation()).isEqualTo(Operation.ADD);
         assertThat(change.aliasPrefix()).isEqualTo("x_");
@@ -97,6 +98,21 @@ class ExposeManagementContributionTest {
         ServerSelection files = change.selections().get(1);
         assertThat(files.all()).isTrue();
         assertThat(files.hitl()).isEqualTo(new HitlPolicy(HitlPolicy.Mode.RISK, RiskLevel.L4, Set.of()));
+    }
+
+    @Test
+    void theApprovalNamesToolsWhoseDescriptionMatchedThePoisoningScan() {
+        PlannedMember poisoned = new PlannedMember("wiki", "notes", "wiki_notes", null, true, RiskLevel.L1,
+                Change.ADDED, List.of("HIDDEN_INSTRUCTION"));
+        when(exposureService.plan(any())).thenReturn(plan(Operation.ADD, List.of(poisoned), List.of()));
+        Map<String, Object> arguments = Map.of("selections",
+                List.of(Map.of("server", "wiki", "tools", List.of("notes"))));
+
+        ManagementApproval approval = tool("saip_expose_add_tools").approvalFor(arguments);
+
+        assertThat(approval.summary()).contains("POSSIBLE HIDDEN INSTRUCTIONS",
+                "wiki_notes (HIDDEN_INSTRUCTION)");
+        assertThat(approval.highRisk()).isTrue();
     }
 
     @Test
@@ -126,7 +142,7 @@ class ExposeManagementContributionTest {
     void refusedChangesReturnAFailureWithTheReasonsAndTheData() {
         ExposurePlan refused = plan(Operation.ADD, List.of(), List.of(
                 new ExposurePlan.Rejection("wiki", "a", "Inherent risk L4 is above the cap L3.")));
-        when(exposureService.commit(any())).thenReturn(new ExposureOutcome(refused, false, List.of()));
+        when(exposureService.commit(any(), any())).thenReturn(new ExposureOutcome(refused, false, List.of()));
 
         ManagementResult result = tool("saip_expose_add_tools").handle(Map.of("selections",
                 List.of(Map.of("server", "wiki", "tools", "all"))), ManagementCaller.ANONYMOUS);
@@ -140,7 +156,8 @@ class ExposeManagementContributionTest {
     void appliedChangesArePersistedAndWithheldToolsBecomeWarnings() {
         ExposurePlan accepted = plan(Operation.ADD, List.of(member("wiki_a", true, RiskLevel.L1, Change.ADDED)),
                 List.of());
-        when(exposureService.commit(any())).thenReturn(new ExposureOutcome(accepted, true, List.of("wiki_a")));
+        when(exposureService.commit(any(), any()))
+                .thenReturn(new ExposureOutcome(accepted, true, List.of("wiki_a")));
 
         ManagementResult result = tool("saip_expose_add_tools").handle(Map.of("selections",
                 List.of(Map.of("server", "wiki", "tools", "all"))), ManagementCaller.ANONYMOUS);
@@ -193,6 +210,20 @@ class ExposeManagementContributionTest {
     }
 
     @Test
+    void theApprovedPlanIsTheOneThatIsCommitted() {
+        ExposurePlan approved = plan(Operation.ADD, List.of(member("wiki_a", true, RiskLevel.L1, Change.ADDED)),
+                List.of());
+        when(exposureService.plan(any())).thenReturn(approved);
+        when(exposureService.commit(any(), any())).thenReturn(new ExposureOutcome(approved, true, List.of()));
+        Map<String, Object> arguments = Map.of("selections", List.of(Map.of("server", "wiki", "tools", "all")));
+
+        tool("saip_expose_add_tools").approvalFor(arguments);
+        tool("saip_expose_add_tools").handle(arguments, ManagementCaller.ANONYMOUS);
+
+        verify(exposureService).commit(any(), same(approved));
+    }
+
+    @Test
     void previewNeverCommits() {
         when(exposureService.plan(any())).thenReturn(plan(Operation.REMOVE,
                 List.of(member("wiki_a", true, RiskLevel.L1, Change.REMOVED)), List.of()));
@@ -202,9 +233,8 @@ class ExposeManagementContributionTest {
 
         assertThat(result.ok()).isTrue();
         assertThat(result.message()).startsWith("Preview:");
-        verify(exposureService, never()).commit(any());
+        verify(exposureService, never()).commit(any(), any());
     }
-
 
     @Test
     void theExposureStatusResourceReadsTheViewAsJson() {

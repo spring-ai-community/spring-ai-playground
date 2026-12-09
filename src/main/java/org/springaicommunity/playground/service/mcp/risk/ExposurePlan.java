@@ -29,7 +29,12 @@ public record ExposurePlan(ExposureChange.Operation operation, boolean managedBy
     }
 
     public record PlannedMember(String server, String tool, String alias, String description, boolean hitl,
-                                RiskLevel inherentRisk, Change change) {
+                                RiskLevel inherentRisk, Change change, List<String> poisoning) {
+
+        public PlannedMember {
+            poisoning = poisoning == null ? List.of() : List.copyOf(poisoning);
+        }
+
     }
 
     public record Rejection(String server, String tool, String reason) {
