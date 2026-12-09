@@ -15,19 +15,18 @@
  */
 package org.springaicommunity.playground.service.util;
 
-import org.apache.tika.config.TikaConfig;
+import org.apache.tika.config.ServiceLoader;
+import org.apache.tika.mime.MediaTypeRegistry;
 import org.apache.tika.parser.AutoDetectParser;
+import org.apache.tika.parser.DefaultParser;
+import org.apache.tika.parser.Parser;
 
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 public final class TikaParsers {
 
-    public static final String EXTERNAL_PROGRAM_PARSER = "org.apache.tika.parser.external.CompositeExternalParser";
     public static final String OCR_PARSER = "org.apache.tika.parser.ocr.TesseractOCRParser";
 
     private TikaParsers() {}
@@ -37,13 +36,13 @@ public final class TikaParsers {
     }
 
     static AutoDetectParser build(List<String> excludedParserClassNames) {
-        String exclusions = excludedParserClassNames.stream()
-                .map(className -> "<parser-exclude class=\"" + className + "\"/>")
-                .collect(Collectors.joining());
-        String config = "<properties><parsers><parser class=\"org.apache.tika.parser.DefaultParser\">"
-                + exclusions + "</parser></parsers></properties>";
-        try (InputStream stream = new ByteArrayInputStream(config.getBytes(StandardCharsets.UTF_8))) {
-            return new AutoDetectParser(new TikaConfig(stream));
+        try {
+            List<Class<? extends Parser>> excludedParsers = new ArrayList<>();
+            for (String className : excludedParserClassNames) {
+                excludedParsers.add(Class.forName(className).asSubclass(Parser.class));
+            }
+            return new AutoDetectParser(new DefaultParser(MediaTypeRegistry.getDefaultRegistry(),
+                    new ServiceLoader(), excludedParsers));
         } catch (Exception e) {
             throw new IllegalStateException("cannot configure the document parser", e);
         }

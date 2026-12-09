@@ -33,7 +33,6 @@ import org.springframework.ai.reader.markdown.config.MarkdownDocumentReaderConfi
 import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.ai.reader.pdf.ParagraphPdfDocumentReader;
 import org.springframework.ai.reader.pdf.config.PdfDocumentReaderConfig;
-import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.transformer.splitter.TextSplitter;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.beans.factory.ObjectProvider;
@@ -324,7 +323,7 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
 
     DocumentReader newDocumentReader(Resource resource, ExtractOptions options) {
         if (options == null || options.readerType() == null || options.readerType() == ReaderType.TIKA)
-            return new TikaDocumentReader(resource);
+            return new TikaTextDocumentReader(resource);
         return switch (options.readerType()) {
             case TEXT -> {
                 TextReader textReader = new TextReader(resource);
@@ -354,7 +353,7 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
             case PDF_PAGE -> new PagePdfDocumentReader(resource, PdfDocumentReaderConfig.builder()
                     .withPagesPerDocument(Math.max(1, options.pdfPagesPerDocument())).build());
             case PDF_PARAGRAPH -> new ParagraphPdfDocumentReader(resource, PdfDocumentReaderConfig.builder().build());
-            case TIKA -> new TikaDocumentReader(resource);
+            case TIKA -> new TikaTextDocumentReader(resource);
         };
     }
 
@@ -426,7 +425,7 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
     }
 
     private List<Document> split(Resource resource, TextSplitter textSplitter) {
-        return split(textSplitter, new TikaDocumentReader(resource));
+        return split(textSplitter, new TikaTextDocumentReader(resource));
     }
 
     private List<Document> split(TextSplitter textSplitter, DocumentReader documentReader) {
@@ -438,7 +437,7 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
 
     public List<Document> split(Resource resource, TokenTextSplitInfo tokenTextSplitInfo) {
         return split(this.splitters.computeIfAbsent(tokenTextSplitInfo.toString(),
-                key -> newTokenTextSplitter(tokenTextSplitInfo)), new TikaDocumentReader(resource));
+                key -> newTokenTextSplitter(tokenTextSplitInfo)), new TikaTextDocumentReader(resource));
     }
 
     public TokenTextSplitter newTokenTextSplitter(TokenTextSplitInfo tokenTextSplitInfo) {

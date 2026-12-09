@@ -78,6 +78,7 @@ spring:
       embedding: ollama
       image: none
       moderation: none
+      decision: none
       audio:
         speech: none
         transcription: none
@@ -104,7 +105,7 @@ spring:
         max-spans-per-trace: 200
         # Who this process is in an external observability stack (OTel resource attributes and Prometheus
         # common tags) comes from spring.ai.playground.observability.source.*: kind (local), name
-        # (spring.application.name), instance-id (the installation's device id) and environment (local) by
+        # (spring.application.name), instance-id (the installation's device id) and no environment by
         # default, with OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES honoured where a key is not set here.
       tool-studio:
         timeout-seconds: 30
@@ -250,9 +251,11 @@ spring:
           - qwen3.6:27b
           - qwen3.6:35b
           - qwen3.8:27b
+          - qwen4:35b-a3b
           - gemma4:e2b
           - gemma4:e4b
           - gemma4:12b
+          - gemma4:26b
           - gemma4:31b
           - gpt-oss:20b
           - deepseek-r1:8b
@@ -279,6 +282,7 @@ spring:
           - gemma4:e2b-mlx
           - gemma4:e4b-mlx
           - gemma4:12b-mlx
+          - gemma4:26b-mlx
           - gemma4:31b-mlx
           # non-MLX builds kept for vision: MLX builds skip image tensors, so image chat needs these
           - qwen3.5:2b
@@ -287,9 +291,11 @@ spring:
           - qwen3.6:27b
           - qwen3.6:35b
           - qwen3.8:27b
+          - qwen4:35b-a3b
           - gemma4:e2b
           - gemma4:e4b
           - gemma4:12b
+          - gemma4:26b
           - gemma4:31b
           - gpt-oss:20b
           - deepseek-r1:8b

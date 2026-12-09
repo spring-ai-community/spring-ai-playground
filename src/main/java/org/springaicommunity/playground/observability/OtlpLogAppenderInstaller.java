@@ -22,11 +22,12 @@ import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppen
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty("management.opentelemetry.logging.export.otlp.endpoint")
+@ConditionalOnProperty(OtlpCollector.LOGS_PROPERTY)
 public class OtlpLogAppenderInstaller {
 
     static final String APPENDER_NAME = "OTLP";
@@ -43,7 +44,7 @@ public class OtlpLogAppenderInstaller {
         OpenTelemetryAppender appender = new OpenTelemetryAppender();
         appender.setName(APPENDER_NAME);
         appender.setContext(loggerContext);
-        appender.setCaptureMdcAttributes("*");
+        appender.setMdcAttributesIncluded("*");
         appender.setOpenTelemetry(this.openTelemetry);
         appender.start();
         rootLogger(loggerContext).addAppender(appender);

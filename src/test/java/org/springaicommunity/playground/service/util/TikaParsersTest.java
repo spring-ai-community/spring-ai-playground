@@ -32,7 +32,15 @@ class TikaParsersTest {
     @Test
     void excludedParsersAreLeftOutAndTheRestStay() {
         List<String> parserNames = new ArrayList<>();
-        collectParserNames(TikaParsers.excluding(TikaParsers.EXTERNAL_PROGRAM_PARSER).get(), parserNames);
+        collectParserNames(TikaParsers.excluding(TikaParsers.OCR_PARSER).get(), parserNames);
+
+        assertThat(parserNames).doesNotContain("TesseractOCRParser").contains("PDFParser", "OOXMLParser");
+    }
+
+    @Test
+    void noParserThatRunsExternalProgramsIsRegisteredByDefault() {
+        List<String> parserNames = new ArrayList<>();
+        collectParserNames(TikaParsers.excluding().get(), parserNames);
 
         assertThat(parserNames).doesNotContain("CompositeExternalParser", "ExternalParser")
                 .contains("PDFParser", "TesseractOCRParser");
@@ -57,7 +65,7 @@ class TikaParsersTest {
 
     @Test
     void aBuildInterruptedOnOneThreadDoesNotBreakLaterCalls() throws InterruptedException {
-        Supplier<AutoDetectParser> supplier = TikaParsers.excluding(TikaParsers.EXTERNAL_PROGRAM_PARSER);
+        Supplier<AutoDetectParser> supplier = TikaParsers.excluding(TikaParsers.OCR_PARSER);
         Thread interruptedCaller = new Thread(() -> {
             Thread.currentThread().interrupt();
             try {

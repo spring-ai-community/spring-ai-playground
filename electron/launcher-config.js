@@ -41,9 +41,11 @@ const CONFIG_TEMPLATES = {
           - qwen3.6:27b
           - qwen3.6:35b
           - qwen3.8:27b
+          - qwen4:35b-a3b
           - gemma4:e2b
           - gemma4:e4b
           - gemma4:12b
+          - gemma4:26b
           - gemma4:31b
           - gpt-oss:20b
           - deepseek-r1:8b
@@ -266,6 +268,7 @@ const OLLAMA_APPLE_SILICON_YAML = `spring:
           - gemma4:e2b-mlx
           - gemma4:e4b-mlx
           - gemma4:12b-mlx
+          - gemma4:26b-mlx
           - gemma4:31b-mlx
           - qwen3.5:2b
           - qwen3.5:4b
@@ -273,9 +276,11 @@ const OLLAMA_APPLE_SILICON_YAML = `spring:
           - qwen3.6:27b
           - qwen3.6:35b
           - qwen3.8:27b
+          - qwen4:35b-a3b
           - gemma4:e2b
           - gemma4:e4b
           - gemma4:12b
+          - gemma4:26b
           - gemma4:31b
           - gpt-oss:20b
           - deepseek-r1:8b
