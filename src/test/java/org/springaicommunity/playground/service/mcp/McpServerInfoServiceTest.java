@@ -29,8 +29,10 @@ import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.ServerStatus;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.oauth.McpClientRegistrationRepository;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticRegistrationService;
 import org.springaicommunity.playground.service.oauth.OAuthTokenEncryptor;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,6 +40,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import org.springframework.core.annotation.Order;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springaicommunity.playground.service.mcp.risk.McpExposedToolService;
 import java.io.IOException;
@@ -45,6 +49,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,13 +59,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doNothing;
 
 @SpringBootTest
 class McpServerInfoServiceTest {
@@ -246,8 +256,12 @@ class McpServerInfoServiceTest {
                 McpTransportType.STREAMABLE_HTTP, "bad-oauth", "d", null, null,
                 "{\"url\":\"https://u\",\"oauth\":{\"issuer-uri\":\"http://plain\"}}")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Client ID is required for OAuth.")
-                .hasMessageContaining("Issuer URI must use HTTPS.");
+                .hasMessage("Issuer URI must use HTTPS.");
+        assertThatThrownBy(() -> service.saveAndConnect(new McpServerRegistration(null, null,
+                McpTransportType.STREAMABLE_HTTP, "manual-oauth", "d", null, null,
+                "{\"url\":\"https://u\",\"oauth\":{\"client-id\":\"cid\"}}")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Leave Client ID blank to register automatically.");
         assertThatThrownBy(() -> service.saveAndConnect(new McpServerRegistration(null, null,
                 McpTransportType.STDIO, "bad name", "d", null, null, "{}")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Server name cannot contain spaces");
@@ -342,8 +356,141 @@ class McpServerInfoServiceTest {
         assertThat(startOrder.value()).isLessThan(syncOrder.value());
     }
 
+    @Test
+    void automaticOAuthServersRegisterOnDemandReuseAStoredClientAndForgetItOnDelete() throws IOException {
+        McpClientRegistrationRepository repository = mock(McpClientRegistrationRepository.class);
+        McpOAuthAutomaticRegistrationService automaticRegistration = mock(McpOAuthAutomaticRegistrationService.class);
+        ClientRegistration stored = ClientRegistration.withRegistrationId("mcp-streamable_http-Stored")
+                .clientId("client-1")
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                .authorizationUri("https://auth.example.com/authorize")
+                .tokenUri("https://auth.example.com/token")
+                .build();
+        when(automaticRegistration.storedRegistration(eq("mcp-streamable_http-Zapier"), any(), any()))
+                .thenReturn(Optional.empty());
+        when(automaticRegistration.storedRegistration(eq("mcp-streamable_http-Stored"), any(), any()))
+                .thenReturn(Optional.of(stored));
+        McpServerInfoService service = newServiceForSave(mock(McpClientService.class),
+                mock(McpServerInfoPersistenceService.class), repository, automaticRegistration);
+
+        service.saveAndConnect(new McpServerRegistration(null, null, McpTransportType.STREAMABLE_HTTP, "Zapier",
+                "d", null, null, "{\"url\":\"https://mcp.zapier.com/api/mcp/mcp\",\"oauth\":{}}"));
+        service.saveAndConnect(new McpServerRegistration(null, null, McpTransportType.STREAMABLE_HTTP, "Stored",
+                "d", null, null, "{\"url\":\"https://mcp.example.com\",\"endpoint\":\"/\",\"oauth\":{}}"));
+
+        verify(automaticRegistration, atLeastOnce()).storedRegistration(eq("mcp-streamable_http-Zapier"),
+                eq("https://mcp.zapier.com/api/mcp/mcp"), any());
+        verify(repository, atLeastOnce()).registerOnDemand(eq("mcp-streamable_http-Zapier"), any());
+        verify(automaticRegistration, atLeastOnce()).storedRegistration(eq("mcp-streamable_http-Stored"),
+                eq("https://mcp.example.com/"), any());
+        verify(repository, atLeastOnce()).register(stored);
+        verify(automaticRegistration, never()).forget("mcp-streamable_http-Zapier");
+
+        service.delete("Zapier");
+
+        verify(automaticRegistration).forget("mcp-streamable_http-Zapier");
+    }
+
+    @Test
+    void saveAndConnectPreparesTheOAuthRegistrationBeforeConnectingAndUndoesItOnFailure() throws IOException {
+        McpClientService clientService = mock(McpClientService.class);
+        McpClientRegistrationRepository repository = mock(McpClientRegistrationRepository.class);
+        McpOAuthAutomaticRegistrationService automaticRegistration = mock(McpOAuthAutomaticRegistrationService.class);
+        when(automaticRegistration.storedRegistration(any(), any(), any())).thenReturn(Optional.empty());
+        McpServerInfoService service = newServiceForSave(clientService, mock(McpServerInfoPersistenceService.class),
+                repository, automaticRegistration);
+
+        service.saveAndConnect(new McpServerRegistration(null, null, McpTransportType.STREAMABLE_HTTP, "Linear",
+                "d", null, null, "{\"url\":\"https://mcp.linear.app/mcp\",\"oauth\":{}}"));
+
+        InOrder order = inOrder(repository, clientService);
+        order.verify(repository).registerOnDemand(eq("mcp-streamable_http-Linear"), any());
+        order.verify(clientService).startMcpClient(any());
+
+        doThrow(new IllegalStateException("offline")).when(clientService).startMcpClient(any());
+        assertThatThrownBy(() -> service.saveAndConnect(new McpServerRegistration(null, null,
+                McpTransportType.STREAMABLE_HTTP, "Fresh", "d", null, null,
+                "{\"url\":\"https://mcp.example.com/mcp\",\"oauth\":{}}")))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(repository).unregister("mcp-streamable_http-Fresh");
+        verify(automaticRegistration).forget("mcp-streamable_http-Fresh");
+        assertThat(service.findByServerName("Fresh")).isEmpty();
+    }
+
+    @Test
+    void registeringTheOAuthClientAgainForgetsItThenRegistersOnDemandAndRestartsTheClient() throws IOException {
+        McpClientService clientService = mock(McpClientService.class);
+        McpClientRegistrationRepository repository = mock(McpClientRegistrationRepository.class);
+        McpOAuthAutomaticRegistrationService automaticRegistration = mock(McpOAuthAutomaticRegistrationService.class);
+        when(automaticRegistration.storedRegistration(any(), any(), any())).thenReturn(Optional.empty());
+        McpServerInfoService service = newServiceForSave(clientService, mock(McpServerInfoPersistenceService.class),
+                repository, automaticRegistration);
+        service.saveAndConnect(new McpServerRegistration(null, null, McpTransportType.STREAMABLE_HTTP, "Linear",
+                "d", null, null, "{\"url\":\"https://mcp.linear.app/mcp\",\"oauth\":{}}"));
+        McpServerInfo linear = service.findByServerName("Linear").orElseThrow();
+        clearInvocations(clientService, repository, automaticRegistration);
+
+        service.registerOAuthClientAgain(linear);
+
+        InOrder order = inOrder(automaticRegistration, repository, clientService);
+        order.verify(automaticRegistration).forget("mcp-streamable_http-Linear");
+        order.verify(automaticRegistration).storedRegistration(eq("mcp-streamable_http-Linear"),
+                eq("https://mcp.linear.app/mcp"), any());
+        order.verify(repository).registerOnDemand(eq("mcp-streamable_http-Linear"), any());
+        order.verify(clientService).startMcpClient(linear);
+        verify(automaticRegistration).forget("mcp-streamable_http-Linear");
+    }
+
     private static McpServerInfoService newServiceForSave(McpClientService clientService,
             McpServerInfoPersistenceService persistence) throws IOException {
+        return newServiceForSave(clientService, persistence, mock(McpClientRegistrationRepository.class),
+                mock(McpOAuthAutomaticRegistrationService.class));
+    }
+
+    @Test
+    void aFailedSwitchToAnOwnOAuthAppKeepsTheAutomaticClient() throws IOException {
+        McpClientService clientService = mock(McpClientService.class);
+        McpOAuthAutomaticRegistrationService automaticRegistration = mock(McpOAuthAutomaticRegistrationService.class);
+        when(automaticRegistration.storedRegistration(any(), any(), any())).thenReturn(Optional.empty());
+        McpServerInfoService service = newServiceForSave(clientService, mock(McpServerInfoPersistenceService.class),
+                mock(McpClientRegistrationRepository.class), automaticRegistration);
+        service.saveAndConnect(new McpServerRegistration(null, null, McpTransportType.STREAMABLE_HTTP, "Linear",
+                "d", null, null, "{\"url\":\"https://mcp.linear.app/mcp\",\"oauth\":{}}"));
+        McpServerRegistration ownApp = new McpServerRegistration(McpTransportType.STREAMABLE_HTTP, "Linear",
+                McpTransportType.STREAMABLE_HTTP, "Linear", "d", null, null,
+                "{\"url\":\"https://mcp.linear.app/mcp\",\"oauth\":{\"issuer-uri\":\"https://mcp.linear.app\","
+                        + "\"client-id\":\"own-client\"}}");
+
+        doThrow(new IllegalStateException("offline")).when(clientService).startMcpClient(any());
+        assertThatThrownBy(() -> service.saveAndConnect(ownApp)).isInstanceOf(IllegalStateException.class);
+
+        verify(automaticRegistration, never()).forget("mcp-streamable_http-Linear");
+
+        doNothing().when(clientService).startMcpClient(any());
+        service.saveAndConnect(ownApp);
+
+        verify(automaticRegistration).forget("mcp-streamable_http-Linear");
+    }
+
+    @Test
+    void aServerWithoutOAuthIsNotResolvedAsAnOAuthTarget() throws IOException {
+        McpClientRegistrationRepository repository = mock(McpClientRegistrationRepository.class);
+        McpOAuthAutomaticRegistrationService automaticRegistration = mock(McpOAuthAutomaticRegistrationService.class);
+        McpServerInfoService service = newServiceForSave(mock(McpClientService.class),
+                mock(McpServerInfoPersistenceService.class), repository, automaticRegistration);
+
+        service.saveAndConnect(new McpServerRegistration(null, null, McpTransportType.STREAMABLE_HTTP, "SerpAPI",
+                "d", null, null, "{\"url\":\"https://mcp.serpapi.com/${SERPAPI_UNSET_KEY}/mcp\"}"));
+
+        verify(automaticRegistration, never()).storedRegistration(any(), any(), any());
+        verify(repository, atLeastOnce()).unregister("mcp-streamable_http-SerpAPI");
+    }
+
+    private static McpServerInfoService newServiceForSave(McpClientService clientService,
+            McpServerInfoPersistenceService persistence, McpClientRegistrationRepository repository,
+            McpOAuthAutomaticRegistrationService automaticRegistration) throws IOException {
         McpClientPropertiesService<?> stdio = mock(McpClientPropertiesService.class);
         when(stdio.getTransportType()).thenReturn(McpTransportType.STDIO);
         doReturn(Map.of()).when(stdio).getDefaultConnections();
@@ -357,7 +504,7 @@ class McpServerInfoServiceTest {
         when(provider.getObject()).thenReturn(persistence);
         return new McpServerInfoService(new ObjectMapper(),
                 new McpClientPropertiesService<?>[] {stdio, streamable}, clientService,
-                mock(McpCatalogService.class), provider, mock(McpClientRegistrationRepository.class), 8282,
+                mock(McpCatalogService.class), provider, repository, automaticRegistration, 8282,
                 new McpServerProperties(), playgroundOptions, new McpServerAuthTokenService(playgroundOptions,
                         homeDir, new OAuthTokenEncryptor(homeDir), event -> { }));
     }
@@ -446,7 +593,8 @@ class McpServerInfoServiceTest {
         ObjectProvider<McpServerInfoPersistenceService> persistence = mock();
         return new McpServerInfoService(new ObjectMapper(), propertiesServices,
                 clientService, mock(McpCatalogService.class), persistence,
-                mock(McpClientRegistrationRepository.class), 8282, serverProperties,
+                mock(McpClientRegistrationRepository.class), mock(McpOAuthAutomaticRegistrationService.class),
+                8282, serverProperties,
                 playgroundOptions, new McpServerAuthTokenService(playgroundOptions, homeDir,
                         new OAuthTokenEncryptor(homeDir), event -> { }));
     }

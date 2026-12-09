@@ -31,7 +31,9 @@ import org.springaicommunity.playground.service.mcp.McpServerHitlToolGate;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.risk.McpToolRiskEvaluator;
+import org.springaicommunity.playground.service.oauth.McpOAuth2AuthorizationCodeRequestCustomizer;
 import org.springaicommunity.playground.service.oauth.McpOAuthAuthorizedEvent;
+import org.springaicommunity.playground.service.oauth.McpOAuthRegistrationException;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springaicommunity.playground.service.oauth.OAuthClientRegistrations;
@@ -79,6 +81,9 @@ import io.modelcontextprotocol.spec.McpClientTransport;
 public class McpClientService {
 
     private static final Logger logger = LoggerFactory.getLogger(McpClientService.class);
+
+    private static final String OAUTH_SIGN_IN_REQUIRED =
+            "OAuth sign-in is required before this server can be tested: Save & Connect, then Authorize.";
 
     public enum ServerStatus { OK, OFFLINE, ERROR, AWAITING_AUTHORIZATION, MISSING_CONFIG }
 
@@ -413,13 +418,46 @@ public class McpClientService {
                 logger.info("MCP client awaiting OAuth authorization: serverName={}, authorizationUrl={}",
                         mcpServerInfo.serverName(), authorizationUrl);
                 statusCache.put(key, StatusEntry.awaitingAuthorization(authorizationUrl));
+                closePreviousClientUntilAuthorized(mcpServerInfo, key);
                 recordLifecycle("awaiting_auth", mcpServerInfo);
                 return;
             }
-            statusCache.put(key, StatusEntry.error(safeErrorMessage(mcpServerInfo, e)));
+            Optional<McpOAuthRegistrationException> registrationFailure = oauthRegistrationFailure(e)
+                    .map(failure -> new McpOAuthRegistrationException(safeErrorMessage(mcpServerInfo, failure),
+                            failure));
+            statusCache.put(key, StatusEntry.error(registrationFailure.map(Throwable::getMessage)
+                    .orElseGet(() -> safeErrorMessage(mcpServerInfo, e))));
             recordLifecycle("error", mcpServerInfo);
+            if (registrationFailure.isPresent()) throw registrationFailure.get();
             throw e;
         }
+    }
+
+    private void closePreviousClientUntilAuthorized(McpServerInfo mcpServerInfo, String key) {
+        McpClientOps previous = connectingMcpClientOpsMap.remove(key);
+        if (previous == null) return;
+        logger.info("Closing the previous MCP client until authorization: serverName={}",
+                mcpServerInfo.serverName());
+        evictToolIndex(mcpServerInfo);
+        closeApprovalAwareClient(key);
+        try {
+            previous.close();
+        } catch (RuntimeException e) {
+            logger.error("Failed to close previous MCP client: serverName={}", mcpServerInfo.serverName(), e);
+        }
+    }
+
+    private static Optional<McpOAuthRegistrationException> oauthRegistrationFailure(Throwable error) {
+        Throwable current = error;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if (current instanceof McpOAuthRegistrationException registrationFailure) {
+                return Optional.of(registrationFailure);
+            }
+            Throwable next = current.getCause();
+            if (next == current) break;
+            current = next;
+        }
+        return Optional.empty();
     }
 
     private static String safeErrorMessage(McpServerInfo info, Throwable t) {
@@ -481,6 +519,7 @@ public class McpClientService {
     public TestConnectionResult testConnection(McpServerInfo mcpServerInfo) {
         logger.info("Testing MCP client connection: serverName={}, transportType={}",
                 mcpServerInfo.serverName(), mcpServerInfo.mcpTransportType());
+        if (awaitsOAuthSignIn(mcpServerInfo)) return TestConnectionResult.failure(OAUTH_SIGN_IN_REQUIRED);
         McpSyncClient transientClient = null;
         try {
             McpClientTransport transport = buildMcpClientTransport(mcpServerInfo).transport();
@@ -504,6 +543,17 @@ public class McpClientService {
                 }
             }
         }
+    }
+
+    private boolean awaitsOAuthSignIn(McpServerInfo mcpServerInfo) {
+        if (this.oauth2AuthorizedClientService == null
+                || mcpServerInfo.mcpTransportType() == McpTransportType.STDIO) return false;
+        McpConnectionSpec spec = McpConnectionSpec.from(mcpServerInfo.mcpTransportType(),
+                mcpServerInfo.connectionAsJson());
+        if (spec.oauth() == null) return false;
+        return this.oauth2AuthorizedClientService.loadAuthorizedClient(
+                OAuthClientRegistrations.registrationId(mcpServerInfo),
+                McpOAuth2AuthorizationCodeRequestCustomizer.PRINCIPAL_NAME) == null;
     }
 
     public McpSchema.CallToolResult callToolOnce(McpServerInfo mcpServerInfo, String toolName,
@@ -936,7 +986,8 @@ public class McpClientService {
         this.notificationStore.removeServer(mcpServerInfo.serverName());
         if (this.oauth2AuthorizedClientService != null) {
             this.oauth2AuthorizedClientService.removeAuthorizedClient(
-                    OAuthClientRegistrations.registrationId(mcpServerInfo), "spring-ai-playground-mcp-client");
+                    OAuthClientRegistrations.registrationId(mcpServerInfo),
+                    McpOAuth2AuthorizationCodeRequestCustomizer.PRINCIPAL_NAME);
         }
     }
 
@@ -1009,7 +1060,7 @@ public class McpClientService {
             if (oauth2AuthorizedClientService != null) {
                 OAuth2AuthorizedClient client =
                         oauth2AuthorizedClientService.loadAuthorizedClient(
-                                regId, "spring-ai-playground-mcp-client");
+                                regId, McpOAuth2AuthorizationCodeRequestCustomizer.PRINCIPAL_NAME);
                 if (client != null) {
                     if (client.getAccessToken() != null && client.getAccessToken().getExpiresAt() != null) {
                         expiresAtMs = client.getAccessToken().getExpiresAt().toEpochMilli();

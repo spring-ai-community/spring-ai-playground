@@ -73,14 +73,20 @@ public final class HttpConnectionParametersWithExtras {
         public static final String AUTHORIZATION_URI_FIELD = "authorizationUri";
         public static final String ISSUER_URI_FIELD = "issuerUri";
 
+        public boolean registersClientAutomatically() {
+            return !hasText(this.clientId);
+        }
+
         public Map<String, String> validationErrors() {
             Map<String, String> errors = new LinkedHashMap<>();
-            if (!hasText(this.clientId)) errors.put(CLIENT_ID_FIELD, "Client ID is required for OAuth.");
             boolean hasIssuer = hasText(this.issuerUri);
             boolean hasManualPair = hasText(this.authorizationUri) && hasText(this.tokenUri);
-            if (!hasIssuer && !hasManualPair) {
-                errors.put(AUTHORIZATION_URI_FIELD,
-                        "Provide either Issuer URI, or both Authorization and Token URIs.");
+            boolean hasHalfPair = hasText(this.authorizationUri) != hasText(this.tokenUri);
+            if (hasHalfPair) {
+                errors.put(AUTHORIZATION_URI_FIELD, "Provide both Authorization and Token URIs, or neither.");
+            } else if (!registersClientAutomatically() && !hasIssuer && !hasManualPair) {
+                errors.put(AUTHORIZATION_URI_FIELD, "With a Client ID, provide either Issuer URI, or both "
+                        + "Authorization and Token URIs. Leave Client ID blank to register automatically.");
             }
             if (hasIssuer && !this.issuerUri.trim().toLowerCase(Locale.ROOT).startsWith("https://")) {
                 errors.put(ISSUER_URI_FIELD, "Issuer URI must use HTTPS.");

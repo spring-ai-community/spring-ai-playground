@@ -18,27 +18,39 @@ package org.springaicommunity.playground.config;
 import com.vaadin.flow.spring.security.VaadinSecurityConfigurer;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleReadiness;
+import org.springaicommunity.playground.service.oauth.McpClientRegistrationRepository;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticRegistrationService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.endpoint.AbstractOAuth2AuthorizationGrantRequest;
+import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizationCodeTokenResponseClient;
+import org.springframework.security.oauth2.client.endpoint.RestClientRefreshTokenTokenResponseClient;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
+    static final String RESOURCE_PARAMETER = "resource";
+
     @Bean
     SecurityFilterChain mcpClientSecurityFilterChain(HttpSecurity http,
-            McpServerAuthTokenService authTokenService, BundleReadiness bundleReadiness, UiProperties uiProperties)
-            throws Exception {
+            McpServerAuthTokenService authTokenService, BundleReadiness bundleReadiness, UiProperties uiProperties,
+            McpClientRegistrationRepository clientRegistrationRepository,
+            McpOAuthAutomaticRegistrationService automaticRegistration) throws Exception {
         // Single-user desktop app with no authentication.
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/mcp", "/mcp/**", "/sse", "/sse/**", "/actuator/**",
@@ -53,7 +65,10 @@ public class SecurityConfig {
         http.addFilterBefore(new BundleReadinessFilter(bundleReadiness), AuthorizationFilter.class);
         http.addFilterBefore(new McpServerAuthTokenFilter(authTokenService), AuthorizationFilter.class);
 
-        http.oauth2Client(Customizer.withDefaults());
+        http.oauth2Client(client -> client.authorizationCodeGrant(grant -> grant
+                .authorizationRequestResolver(authorizationRequestResolver(clientRegistrationRepository,
+                        automaticRegistration))
+                .accessTokenResponseClient(authorizationCodeTokenClient(automaticRegistration))));
 
         http.with(VaadinSecurityConfigurer.vaadin(), configurer -> {
             configurer.enableCsrfConfiguration(false);
@@ -65,14 +80,53 @@ public class SecurityConfig {
 
     @Bean
     OAuth2AuthorizedClientManager mcpAuthorizedClientManager(ClientRegistrationRepository clientRegistrationRepository,
-            OAuth2AuthorizedClientService authorizedClientService) {
+            OAuth2AuthorizedClientService authorizedClientService,
+            McpOAuthAutomaticRegistrationService automaticRegistration) {
         AuthorizedClientServiceOAuth2AuthorizedClientManager manager =
                 new AuthorizedClientServiceOAuth2AuthorizedClientManager(clientRegistrationRepository,
                         authorizedClientService);
         manager.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
                 .authorizationCode()
-                .refreshToken()
+                .refreshToken(refresh -> refresh.accessTokenResponseClient(refreshTokenClient(automaticRegistration)))
                 .build());
         return manager;
+    }
+
+    static DefaultOAuth2AuthorizationRequestResolver authorizationRequestResolver(
+            ClientRegistrationRepository clientRegistrationRepository,
+            McpOAuthAutomaticRegistrationService automaticRegistration) {
+        DefaultOAuth2AuthorizationRequestResolver resolver = new DefaultOAuth2AuthorizationRequestResolver(
+                clientRegistrationRepository,
+                OAuth2AuthorizationRequestRedirectFilter.DEFAULT_AUTHORIZATION_REQUEST_BASE_URI);
+        resolver.setAuthorizationRequestCustomizer(builder -> builder.attributes(attributes -> {
+            if (attributes.get(OAuth2ParameterNames.REGISTRATION_ID) instanceof String registrationId) {
+                automaticRegistration.resourceIndicator(registrationId).ifPresent(resource ->
+                        builder.additionalParameters(parameters -> parameters.put(RESOURCE_PARAMETER, resource)));
+            }
+        }));
+        return resolver;
+    }
+
+    static RestClientAuthorizationCodeTokenResponseClient authorizationCodeTokenClient(
+            McpOAuthAutomaticRegistrationService automaticRegistration) {
+        RestClientAuthorizationCodeTokenResponseClient client = new RestClientAuthorizationCodeTokenResponseClient();
+        client.addParametersConverter(grantRequest -> resourceParameters(grantRequest, automaticRegistration));
+        return client;
+    }
+
+    static RestClientRefreshTokenTokenResponseClient refreshTokenClient(
+            McpOAuthAutomaticRegistrationService automaticRegistration) {
+        RestClientRefreshTokenTokenResponseClient client = new RestClientRefreshTokenTokenResponseClient();
+        client.addParametersConverter(grantRequest -> resourceParameters(grantRequest, automaticRegistration));
+        return client;
+    }
+
+    private static MultiValueMap<String, String> resourceParameters(
+            AbstractOAuth2AuthorizationGrantRequest grantRequest,
+            McpOAuthAutomaticRegistrationService automaticRegistration) {
+        MultiValueMap<String, String> parameters = new LinkedMultiValueMap<>();
+        automaticRegistration.resourceIndicator(grantRequest.getClientRegistration().getRegistrationId())
+                .ifPresent(resource -> parameters.add(RESOURCE_PARAMETER, resource));
+        return parameters;
     }
 }

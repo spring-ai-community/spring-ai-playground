@@ -44,6 +44,7 @@ import org.springaicommunity.playground.service.mcp.catalog.CategoryDef;
 import org.springaicommunity.playground.service.mcp.catalog.McpCategoryService;
 import org.springaicommunity.playground.service.mcp.catalog.McpTagSuggestionService;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticClient;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.TestConnectionResult;
@@ -121,8 +122,8 @@ public class McpServerConfigView extends VerticalLayout {
     private final VerticalLayout headersContainer = new VerticalLayout();
     private final List<StaticVariableForm> headerRows = new ArrayList<>();
     private final Select<HeaderPreset> presetInsertSelect = new Select<>();
-    private final OAuth21SubForm oauthSubForm =
-            new OAuth21SubForm(this::onOAuthChanged, this::currentRegistrationId);
+    private final OAuth21SubForm oauthSubForm = new OAuth21SubForm(this::onOAuthChanged,
+            this::currentRegistrationId, this::automaticOAuthClient, this::registerOAuthClientAgain);
     private final Checkbox oauthEnabledCheckbox = new Checkbox("Use OAuth 2.1 authorization");
 
     private final VerticalLayout stdioGroup = new VerticalLayout();
@@ -650,6 +651,40 @@ public class McpServerConfigView extends VerticalLayout {
     private void onOAuthChanged() {
         extrasChanged = true;
         updateSaveButtonState();
+    }
+
+    private Optional<McpOAuthAutomaticClient> automaticOAuthClient() {
+        if (this.mcpServerInfoService == null || this.mcpServerInfo == null) return Optional.empty();
+        return this.mcpServerInfoService.findByServerName(this.mcpServerInfo.serverName())
+                .flatMap(this.mcpServerInfoService::automaticOAuthClient);
+    }
+
+    private void registerOAuthClientAgain() {
+        Optional<McpServerInfo> saved = this.mcpServerInfoService.findByServerName(this.mcpServerInfo.serverName());
+        if (saved.isEmpty()) return;
+        UI ui = UI.getCurrent();
+        Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
+            String failure = null;
+            try {
+                this.mcpServerInfoService.registerOAuthClientAgain(saved.get());
+                if (this.mcpServerInfoService.automaticOAuthClient(saved.get()).isEmpty()) {
+                    failure = "no client was registered";
+                }
+            } catch (RuntimeException e) {
+                failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            }
+            String reported = failure;
+            ui.access(() -> {
+                this.oauthSubForm.refreshRedirectInfo();
+                if (reported != null) {
+                    VaadinUtils.showErrorNotification("Registering again failed: " + reported);
+                } else {
+                    VaadinUtils.showInfoNotification("Registered a new client - click Authorize to grant access.");
+                }
+                this.mcpServerInfoChangeSupport.firePropertyChange(McpServerView.MCP_CONNECTION_RECONNECT_EVENT,
+                        null, this.mcpServerInfo);
+            });
+        });
     }
 
     private String currentRegistrationId() {

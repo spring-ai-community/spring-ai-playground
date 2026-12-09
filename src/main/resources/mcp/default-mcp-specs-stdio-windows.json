@@ -19,63 +19,6 @@
     "docsAdequate": true
   },
   {
-    "id": "Memory-Windows",
-    "displayName": "Memory (Knowledge Graph)",
-    "category": "UTIL",
-    "tags": ["global", "community"],
-    "tier": 2,
-    "vendor": "modelcontextprotocol/servers",
-    "vendorOfficial": false,
-    "description": "[Windows] Persistent knowledge graph for cross-session memory — entities, relations, and observations in a local JSON file.\n\nPrereq: Node.js 18+ on Windows (winget, nvm-windows, or installer). Java's ProcessBuilder needs npx.cmd on PATH.\n\nThe activated form is pre-filled to run:\n  npx.cmd -y @modelcontextprotocol/server-memory\n\nOptional: set MEMORY_FILE_PATH in the env section to override the default storage path (e.g. C:\\\\Users\\\\<you>\\\\memory.json).\n\nDocs: https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
-    "stability": "GA",
-    "transports": [{
-      "type": "STDIO",
-      "urlTemplate": "npx.cmd",
-      "args": ["-y", "@modelcontextprotocol/server-memory"]
-    }],
-    "docsUrl": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
-    "trustSignals": ["community"],
-    "docsAdequate": true
-  },
-  {
-    "id": "Sequential-Thinking-Windows",
-    "displayName": "Sequential Thinking",
-    "category": "UTIL",
-    "tags": ["global", "community"],
-    "tier": 2,
-    "vendor": "modelcontextprotocol/servers",
-    "vendorOfficial": false,
-    "description": "[Windows] Structured step-by-step reasoning helper — logs intermediate thoughts to the server for review, revision, or branching.\n\nPrereq: Node.js 18+ on Windows. Java's ProcessBuilder needs npx.cmd on PATH.\n\nThe activated form is pre-filled to run:\n  npx.cmd -y @modelcontextprotocol/server-sequential-thinking\n\nDocs: https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
-    "stability": "GA",
-    "transports": [{
-      "type": "STDIO",
-      "urlTemplate": "npx.cmd",
-      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"]
-    }],
-    "docsUrl": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
-    "trustSignals": ["community"],
-    "docsAdequate": true
-  },
-  {
-    "id": "Puppeteer-Windows",
-    "displayName": "Puppeteer",
-    "category": "DEV",
-    "tags": ["global", "community"],
-    "tier": 2,
-    "vendor": "modelcontextprotocol/servers",
-    "vendorOfficial": false,
-    "description": "[Windows] Headless Chrome automation — navigate, click, fill forms, screenshot, evaluate JavaScript in-page.\n\nPrereq: Node.js 18+ on Windows. First run downloads ~170 MB Chromium under %USERPROFILE%\\\\AppData\\\\Local\\\\puppeteer.\n\nThe activated form is pre-filled to run:\n  npx.cmd -y @modelcontextprotocol/server-puppeteer\n\nOptional — set in the env section:\n  PUPPETEER_LAUNCH_OPTIONS — JSON launch options, e.g. {\"executablePath\":\"C:\\\\\\\\Program Files\\\\\\\\Google\\\\\\\\Chrome\\\\\\\\Application\\\\\\\\chrome.exe\"}\n  ALLOW_DANGEROUS — set to true to enable --no-sandbox\n\nSecurity: visits arbitrary URLs as instructed by the agent — review prompts before granting net access.\n\nDocs: https://github.com/modelcontextprotocol/servers-archived/tree/main/src/puppeteer",
-    "stability": "GA",
-    "transports": [{
-      "type": "STDIO",
-      "urlTemplate": "npx.cmd",
-      "args": ["-y", "@modelcontextprotocol/server-puppeteer"]
-    }],
-    "docsUrl": "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/puppeteer",
-    "trustSignals": ["community"],
-    "docsAdequate": true
-  },
-  {
     "id": "MCP-Everything-Windows",
     "displayName": "MCP Everything (Reference Test Server)",
     "category": "EXAMPLE",
@@ -111,25 +54,6 @@
     }],
     "docsUrl": "https://github.com/microsoft/playwright-mcp",
     "trustSignals": ["vendor-official"],
-    "docsAdequate": true
-  },
-  {
-    "id": "SQLite-Windows",
-    "displayName": "SQLite",
-    "category": "DATABASE",
-    "tags": ["global", "community"],
-    "tier": 2,
-    "vendor": "modelcontextprotocol/servers-archived",
-    "vendorOfficial": false,
-    "description": "[Windows] Query a local SQLite database — SELECT, schema introspection, plus INSERT/UPDATE/DELETE when permitted.\n\nPrereq: install uv on Windows.\n  winget install --id=astral-sh.uv -e\n  # or: powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\"\n\nThe activated form is pre-filled to run:\n  uvx mcp-server-sqlite --db-path C:\\\\path\\\\to\\\\your.db\n\nRequired arg:\n  --db-path <path>                  # absolute path to the .db file (e.g. C:\\\\data\\\\sample.db)\n\nSecurity: writes are allowed by default — point at a copy of the DB or a read-only mount if you don't want the agent modifying production data. Reference server is archived; community forks active.\n\nDocs: https://github.com/modelcontextprotocol/servers-archived/tree/main/src/sqlite",
-    "stability": "GA",
-    "transports": [{
-      "type": "STDIO",
-      "urlTemplate": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "C:\\\\path\\\\to\\\\your.db"]
-    }],
-    "docsUrl": "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/sqlite",
-    "trustSignals": ["community"],
     "docsAdequate": true
   },
   {

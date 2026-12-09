@@ -61,7 +61,7 @@ class McpConnectionSpecTest {
     }
 
     @Test
-    void sseUsesTheSseEndpointKeyAndDropsOAuthWithoutIssuer() {
+    void sseUsesTheSseEndpointKeyAndKeepsOAuthWithExplicitEndpoints() {
         McpConnectionSpec spec = McpConnectionSpec.from(McpTransportType.SSE,
                 "{\"url\":\" https://sse.example.com \",\"sse-endpoint\":\"/sse\",\"endpoint\":\"/ignored\","
                         + "\"oauth\":{\"authorization-uri\":\"https://a\",\"token-uri\":\"https://t\",\"client-id\":\"c\"}}");
@@ -73,7 +73,18 @@ class McpConnectionSpecTest {
         assertThat(out.get("sse-endpoint").asText()).isEqualTo("/sse");
         assertThat(out.has("endpoint")).isFalse();
         assertThat(out.has("headers")).isFalse();
-        assertThat(out.has("oauth")).isFalse();
+        assertThat(out.get("oauth").get("authorization-uri").asText()).isEqualTo("https://a");
+        assertThat(out.get("oauth").get("token-uri").asText()).isEqualTo("https://t");
+    }
+
+    @Test
+    void oauthWithoutClientIdOrEndpointsIsKeptForAutomaticRegistration() {
+        McpConnectionSpec spec = McpConnectionSpec.from(McpTransportType.STREAMABLE_HTTP,
+                "{\"url\":\"https://mcp.example.com\",\"oauth\":{}}");
+
+        assertThat(spec.oauth()).isNotNull();
+        assertThat(spec.oauth().registersClientAutomatically()).isTrue();
+        assertThat(tree(spec.toJson()).has("oauth")).isTrue();
     }
 
     @Test

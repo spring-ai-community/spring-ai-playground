@@ -92,9 +92,21 @@ public record McpCatalogEntry(
     public record HeaderSpec(String key, String value) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record OAuthDefaults(String issuerUri, List<String> scopes) {
+    public record OAuthDefaults(String issuerUri, String authorizationUri, String tokenUri, List<String> scopes) {
         public OAuthDefaults {
             scopes = scopes == null ? List.of() : List.copyOf(scopes);
+        }
+
+        public OAuthDefaults(String issuerUri, List<String> scopes) {
+            this(issuerUri, null, null, scopes);
+        }
+
+        public boolean isConfigured() {
+            return hasText(this.issuerUri) || (hasText(this.authorizationUri) && hasText(this.tokenUri));
+        }
+
+        private static boolean hasText(String value) {
+            return value != null && !value.isBlank();
         }
     }
 }

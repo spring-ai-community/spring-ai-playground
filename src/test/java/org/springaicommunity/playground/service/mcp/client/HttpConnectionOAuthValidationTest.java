@@ -41,20 +41,28 @@ class HttpConnectionOAuthValidationTest {
     }
 
     @Test
-    void missingClientIdMissingEndpointsAndPlainHttpIssuerAreReported() {
-        Map<String, String> blank = new OAuth(null, null, null, " ", null, List.of(), null).validationErrors();
-        assertThat(blank).containsEntry(OAuth.CLIENT_ID_FIELD, "Client ID is required for OAuth.")
-                .containsEntry(OAuth.AUTHORIZATION_URI_FIELD,
-                        "Provide either Issuer URI, or both Authorization and Token URIs.")
-                .doesNotContainKey(OAuth.ISSUER_URI_FIELD);
+    void blankClientIdMeansAutomaticRegistrationAndNeedsNoEndpoints() {
+        OAuth blank = new OAuth(null, null, null, " ", null, List.of(), null);
+
+        assertThat(blank.registersClientAutomatically()).isTrue();
+        assertThat(blank.validationErrors()).isEmpty();
+    }
+
+    @Test
+    void clientIdWithoutEndpointsHalfPairAndPlainHttpIssuerAreReported() {
+        Map<String, String> noEndpoints = new OAuth(null, null, null, "cid", null, List.of(), null)
+                .validationErrors();
+        assertThat(noEndpoints).containsOnlyKeys(OAuth.AUTHORIZATION_URI_FIELD);
+        assertThat(noEndpoints.get(OAuth.AUTHORIZATION_URI_FIELD)).contains("Leave Client ID blank");
 
         Map<String, String> plainHttp = new OAuth("HTTP://issuer.example.com", null, null, "cid", null, List.of(),
                 null).validationErrors();
         assertThat(plainHttp).containsOnlyKeys(OAuth.ISSUER_URI_FIELD)
                 .containsEntry(OAuth.ISSUER_URI_FIELD, "Issuer URI must use HTTPS.");
 
-        Map<String, String> halfPair = new OAuth(null, "https://a", null, "cid", null, List.of(), null)
+        Map<String, String> halfPair = new OAuth(null, "https://a", null, null, null, List.of(), null)
                 .validationErrors();
-        assertThat(halfPair).containsOnlyKeys(OAuth.AUTHORIZATION_URI_FIELD);
+        assertThat(halfPair).containsOnlyKeys(OAuth.AUTHORIZATION_URI_FIELD)
+                .containsEntry(OAuth.AUTHORIZATION_URI_FIELD, "Provide both Authorization and Token URIs, or neither.");
     }
 }

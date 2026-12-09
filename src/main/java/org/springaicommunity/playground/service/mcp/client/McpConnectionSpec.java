@@ -86,6 +86,10 @@ public record McpConnectionSpec(
                 readOAuth(obj.get(OAUTH_KEY)));
     }
 
+    public List<String> oauthScopes() {
+        return this.oauth == null ? List.of() : this.oauth.scopes();
+    }
+
     public String toJson() {
         try {
             ObjectNode obj = MAPPER.createObjectNode();
@@ -110,7 +114,7 @@ public record McpConnectionSpec(
                 if (hasText(key)) headersNode.put(key, value == null ? "" : value);
             });
             if (!headersNode.isEmpty()) obj.set(HEADERS_KEY, headersNode);
-            if (this.oauth != null && hasText(this.oauth.issuerUri())) obj.set(OAUTH_KEY, MAPPER.valueToTree(this.oauth));
+            if (this.oauth != null) obj.set(OAUTH_KEY, MAPPER.valueToTree(this.oauth));
             return MAPPER.writeValueAsString(obj);
         } catch (JacksonException e) {
             return "{}";

@@ -22,35 +22,59 @@ import org.springframework.stereotype.Component;
 import java.util.Iterator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 @Component
 public class McpClientRegistrationRepository implements ClientRegistrationRepository, Iterable<ClientRegistration> {
 
-    private final ConcurrentMap<String, ClientRegistration> registrations = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Supplier<ClientRegistration>> sources = new ConcurrentHashMap<>();
+
+    private record Registered(ClientRegistration registration) implements Supplier<ClientRegistration> {
+
+        @Override
+        public ClientRegistration get() {
+            return this.registration;
+        }
+    }
 
     @Override
     public ClientRegistration findByRegistrationId(String registrationId) {
-        return registrations.get(registrationId);
+        Supplier<ClientRegistration> source = this.sources.get(registrationId);
+        if (source == null) return null;
+        ClientRegistration registration = source.get();
+        if (!(source instanceof Registered)) {
+            this.sources.replace(registrationId, source, new Registered(registration));
+        }
+        return registration;
     }
 
     public void register(ClientRegistration registration) {
-        registrations.put(registration.getRegistrationId(), registration);
+        this.sources.put(registration.getRegistrationId(), new Registered(registration));
+    }
+
+    public void registerOnDemand(String registrationId, Supplier<ClientRegistration> onDemand) {
+        this.sources.put(registrationId, onDemand);
     }
 
     public void unregister(String registrationId) {
-        registrations.remove(registrationId);
+        this.sources.remove(registrationId);
     }
 
     public boolean contains(String registrationId) {
-        return registrations.containsKey(registrationId);
+        return this.sources.containsKey(registrationId);
     }
 
     public int size() {
-        return registrations.size();
+        return (int) registered().count();
     }
 
     @Override
     public Iterator<ClientRegistration> iterator() {
-        return registrations.values().iterator();
+        return registered().iterator();
+    }
+
+    private Stream<ClientRegistration> registered() {
+        return this.sources.values().stream().filter(Registered.class::isInstance).map(Supplier::get);
     }
 }

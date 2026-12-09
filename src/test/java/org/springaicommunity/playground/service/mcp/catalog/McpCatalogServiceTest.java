@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.mcp.catalog;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
+import org.springaicommunity.playground.service.mcp.client.McpStreamableEndpoint;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 
 import java.util.List;
@@ -52,8 +53,29 @@ class McpCatalogServiceTest {
 
     @Test
     void tierSplitMatchesCatalogSeed() {
-        assertThat(service.getByTier(1)).hasSize(18);
-        assertThat(service.getByTier(2)).hasSize(40);
+        assertThat(service.getByTier(1)).hasSize(19);
+        assertThat(service.getByTier(2)).hasSize(42);
+    }
+
+    @Test
+    void remoteEntriesUseStreamableHttpOnly() {
+        assertThat(service.getCatalog())
+                .flatExtracting(McpCatalogEntry::transports)
+                .extracting(McpCatalogEntry.TransportSpec::type)
+                .doesNotContain(McpTransportType.SSE);
+    }
+
+    @Test
+    void everyStreamableEntryIsReachedAtItsOwnUrl() {
+        service.getCatalog().forEach(entry -> entry.transports().stream()
+                .filter(transport -> transport.type() == McpTransportType.STREAMABLE_HTTP)
+                .forEach(transport -> {
+                    String url = transport.urlTemplate().replaceAll("\\$\\{[A-Z0-9_]+}", "sample");
+                    String expected = transport.endpoint() == null ? url : url + transport.endpoint();
+                    assertThat(McpStreamableEndpoint.of(url, transport.endpoint()).resolved())
+                            .as(entry.id())
+                            .hasToString(expected);
+                }));
     }
 
     @Test
@@ -90,13 +112,12 @@ class McpCatalogServiceTest {
                 .filter(entry -> entry.transports().stream()
                         .anyMatch(transport -> transport.type() == McpTransportType.STDIO))
                 .toList();
-        assertThat(stdio).as("stdio entries on " + name).hasSize(8);
+        assertThat(stdio).as("stdio entries on " + name).hasSize(4);
         assertThat(stdio).extracting(McpCatalogEntry::id)
                 .allSatisfy(id -> assertThat(id).endsWith(expectedSuffix));
         assertThat(stdio).extracting(McpCatalogEntry::displayName)
-                .containsExactlyInAnyOrder("Git", "Memory (Knowledge Graph)", "Sequential Thinking",
-                        "Puppeteer", "MCP Everything (Reference Test Server)",
-                        "Playwright", "SQLite", "Brave Search");
+                .containsExactlyInAnyOrder("Git", "MCP Everything (Reference Test Server)", "Playwright",
+                        "Brave Search");
 
         for (McpCatalogEntry entry : stdio) {
             assertThat(entry.description()).as(entry.id() + " description prefix")

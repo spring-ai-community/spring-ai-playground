@@ -29,9 +29,13 @@ import org.springaicommunity.playground.service.mcp.client.HttpConnectionParamet
 import org.springaicommunity.playground.service.mcp.client.McpClientPropertiesService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
+import org.springaicommunity.playground.service.mcp.client.McpStreamableEndpoint;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.oauth.McpClientRegistrationRepository;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticClient;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticRegistrationService;
 import org.springaicommunity.playground.service.oauth.OAuthClientRegistrations;
+import org.springaicommunity.playground.service.util.EnvVarResolver;
 import org.springaicommunity.playground.service.util.SecretMasking;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpStreamableHttpClientProperties;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties;
@@ -72,6 +76,7 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
     private final McpCatalogService mcpCatalogService;
     private final ObjectProvider<McpServerInfoPersistenceService> mcpServerInfoPersistenceServiceProvider;
     private final McpClientRegistrationRepository mcpClientRegistrationRepository;
+    private final McpOAuthAutomaticRegistrationService automaticOAuthRegistration;
     private final String defaultMcpServerName;
     private final String builtInServerDescription;
     private final McpServerAuthTokenService authTokenService;
@@ -85,6 +90,7 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
             McpClientService mcpClientService, McpCatalogService mcpCatalogService,
             ObjectProvider<McpServerInfoPersistenceService> mcpServerInfoPersistenceServiceProvider,
             McpClientRegistrationRepository mcpClientRegistrationRepository,
+            McpOAuthAutomaticRegistrationService automaticOAuthRegistration,
             @Value("${server.port:8282}") int serverPort, McpServerProperties mcpServerProperties,
             SpringAiPlaygroundOptions playgroundOptions, McpServerAuthTokenService authTokenService) {
         this.objectMapper = objectMapper;
@@ -92,6 +98,7 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         this.mcpCatalogService = mcpCatalogService;
         this.mcpServerInfoPersistenceServiceProvider = mcpServerInfoPersistenceServiceProvider;
         this.mcpClientRegistrationRepository = mcpClientRegistrationRepository;
+        this.automaticOAuthRegistration = automaticOAuthRegistration;
         this.defaultMcpServerName = playgroundOptions.builtInMcpServer().name();
         this.builtInServerDescription = playgroundOptions.builtInMcpServer().description();
         this.authTokenService = authTokenService;
@@ -274,9 +281,11 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
                 registration.description(), existing == null ? now : existing.createTimestamp(), now,
                 registration.connectionJson(), registration.category(), registration.tags(),
                 existing == null ? null : existing.lastUsedAtEpochMs());
+        prepareOAuthRegistration(info);
         try {
             this.mcpClientService.startMcpClient(info);
         } catch (RuntimeException e) {
+            restoreOAuthRegistration(info);
             String raw = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             throw new IllegalStateException("Failed to connect : "
                     + SecretMasking.mask(raw, SecretMasking.collectFromTemplate(info.connectionAsJson())), e);
@@ -370,7 +379,19 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         McpServerInfo target = findByServerName(serverName).orElseThrow();
         this.mcpClientService.deleteConnectingMcpServer(target);
         deleteMcpServerInfo(target.mcpTransportType(), target.serverName());
+        this.automaticOAuthRegistration.forget(OAuthClientRegistrations.registrationId(target));
         return target;
+    }
+
+    public Optional<McpOAuthAutomaticClient> automaticOAuthClient(McpServerInfo server) {
+        return this.automaticOAuthRegistration.registeredClient(OAuthClientRegistrations.registrationId(server));
+    }
+
+    public Optional<McpOAuthAutomaticClient> registerOAuthClientAgain(McpServerInfo server) {
+        this.automaticOAuthRegistration.forget(OAuthClientRegistrations.registrationId(server));
+        syncOAuthRegistration(server);
+        this.mcpClientService.startMcpClient(server);
+        return automaticOAuthClient(server);
     }
 
     public void deleteMcpServerInfo(McpTransportType transportType, String serverName) {
@@ -432,11 +453,37 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         return updateMcpServerInfo;
     }
 
-    private void syncOAuthRegistration(McpServerInfo server) {
+    private void restoreOAuthRegistration(McpServerInfo attempted) {
+        McpServerInfo saved = this.typeMcpServerInfosMap.getOrDefault(attempted.mcpTransportType(), Map.of())
+                .get(attempted.serverName());
+        if (saved != null) {
+            syncOAuthRegistration(saved);
+            return;
+        }
+        String registrationId = OAuthClientRegistrations.registrationId(attempted);
+        this.mcpClientRegistrationRepository.unregister(registrationId);
+        this.automaticOAuthRegistration.forget(registrationId);
+    }
+
+    private void prepareOAuthRegistration(McpServerInfo attempted) {
+        applyOAuthRegistration(attempted, false);
+    }
+
+    private void syncOAuthRegistration(McpServerInfo saved) {
+        applyOAuthRegistration(saved, true);
+    }
+
+    private void applyOAuthRegistration(McpServerInfo server, boolean forgetUnusedAutomaticClient) {
         if (server.equals(this.defaultMcpServerInfo)) return;
         String regId = OAuthClientRegistrations.registrationId(server);
         try {
-            HttpConnectionParametersWithExtras.OAuth oauth = parseOAuthConfig(server);
+            OAuthTarget target = parseOAuthTarget(server);
+            HttpConnectionParametersWithExtras.OAuth oauth = target == null ? null : target.oauth();
+            if (oauth != null && oauth.registersClientAutomatically()) {
+                syncAutomaticOAuthRegistration(regId, target);
+                return;
+            }
+            if (forgetUnusedAutomaticClient) this.automaticOAuthRegistration.forget(regId);
             ClientRegistration registration = OAuthClientRegistrations.toClientRegistration(server, oauth);
             if (registration != null) {
                 this.mcpClientRegistrationRepository.register(registration);
@@ -449,14 +496,36 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         }
     }
 
-    private HttpConnectionParametersWithExtras.OAuth parseOAuthConfig(McpServerInfo server)
-            throws JacksonException {
+    private void syncAutomaticOAuthRegistration(String registrationId, OAuthTarget target) {
+        Optional<ClientRegistration> stored = this.automaticOAuthRegistration.storedRegistration(registrationId,
+                target.resourceUrl(), target.oauth());
+        if (stored.isPresent()) {
+            this.mcpClientRegistrationRepository.register(stored.get());
+        } else {
+            this.mcpClientRegistrationRepository.registerOnDemand(registrationId, () ->
+                    this.automaticOAuthRegistration.ensureRegistered(registrationId, target.resourceUrl(),
+                            target.oauth()));
+        }
+    }
+
+    private record OAuthTarget(HttpConnectionParametersWithExtras.OAuth oauth, String resourceUrl) {}
+
+    private OAuthTarget parseOAuthTarget(McpServerInfo server) throws JacksonException {
         if (server.connectionAsJson() == null || server.connectionAsJson().isBlank()) return null;
         return switch (server.mcpTransportType()) {
-            case STREAMABLE_HTTP -> objectMapper.readValue(server.connectionAsJson(),
-                    HttpConnectionParametersWithExtras.StreamableHttp.class).oauth();
-            case SSE -> objectMapper.readValue(server.connectionAsJson(),
-                    HttpConnectionParametersWithExtras.Sse.class).oauth();
+            case STREAMABLE_HTTP -> {
+                HttpConnectionParametersWithExtras.StreamableHttp params = objectMapper.readValue(
+                        server.connectionAsJson(), HttpConnectionParametersWithExtras.StreamableHttp.class);
+                yield params.oauth() == null ? null : new OAuthTarget(params.oauth(), McpStreamableEndpoint.of(
+                        EnvVarResolver.substitute(params.url()), EnvVarResolver.substitute(params.endpoint()))
+                        .resolved().toString());
+            }
+            case SSE -> {
+                HttpConnectionParametersWithExtras.Sse params = objectMapper.readValue(
+                        server.connectionAsJson(), HttpConnectionParametersWithExtras.Sse.class);
+                yield params.oauth() == null ? null
+                        : new OAuthTarget(params.oauth(), EnvVarResolver.substitute(params.url()));
+            }
             case STDIO -> null;
         };
     }

@@ -181,16 +181,16 @@ public class McpCatalogService {
             }
         }
         HttpConnectionParametersWithExtras.OAuth oauth = null;
-        if (transport.oauthDefaults() != null
-                && transport.oauthDefaults().issuerUri() != null
-                && !transport.oauthDefaults().issuerUri().isBlank()) {
-            String issuer = substitutePlaceholders(transport.oauthDefaults().issuerUri(), values);
+        McpCatalogEntry.OAuthDefaults oauthDefaults = transport.oauthDefaults();
+        if (oauthDefaults != null && oauthDefaults.isConfigured()) {
             String clientIdTemplate = pickEnvTemplate(transport.requiredEnv(), "_OAUTH_CLIENT_ID");
             String clientSecretTemplate = pickEnvTemplate(transport.requiredEnv(), "_OAUTH_CLIENT_SECRET");
             oauth = new HttpConnectionParametersWithExtras.OAuth(
-                    issuer, null, null,
+                    substitutePlaceholders(oauthDefaults.issuerUri(), values),
+                    substitutePlaceholders(oauthDefaults.authorizationUri(), values),
+                    substitutePlaceholders(oauthDefaults.tokenUri(), values),
                     clientIdTemplate, clientSecretTemplate,
-                    transport.oauthDefaults().scopes(), null);
+                    oauthDefaults.scopes(), null);
         }
         Object record = switch (transport.type()) {
             case STREAMABLE_HTTP -> new HttpConnectionParametersWithExtras.StreamableHttp(

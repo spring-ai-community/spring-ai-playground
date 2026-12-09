@@ -30,9 +30,11 @@ import java.net.http.HttpRequest;
 
 public class McpOAuth2AuthorizationCodeRequestCustomizer implements McpSyncHttpClientRequestCustomizer {
 
+    public static final String PRINCIPAL_NAME = "spring-ai-playground-mcp-client";
+
     private static final Authentication SYSTEM_PRINCIPAL = new AnonymousAuthenticationToken(
-            "spring-ai-playground-mcp-client",
-            "spring-ai-playground-mcp-client",
+            PRINCIPAL_NAME,
+            PRINCIPAL_NAME,
             AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
 
     private final OAuth2AuthorizedClientManager authorizedClientManager;

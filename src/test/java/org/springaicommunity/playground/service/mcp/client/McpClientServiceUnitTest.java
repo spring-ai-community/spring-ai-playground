@@ -17,7 +17,9 @@ package org.springaicommunity.playground.service.mcp.client;
 
 import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.modelcontextprotocol.client.transport.customizer.McpSyncHttpClientRequestCustomizer;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpClientTransport;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,10 +31,12 @@ import org.springaicommunity.playground.service.mcp.client.McpClientService.OAut
 import org.springaicommunity.playground.service.mcp.client.McpClientService.StatusEntry;
 import org.springaicommunity.playground.service.mcp.risk.McpToolRiskEvaluator;
 import org.springaicommunity.playground.service.mcp.risk.McpToolRiskEvaluator.ToolRiskView;
+import org.springaicommunity.playground.service.oauth.McpOAuthRegistrationException;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
@@ -42,11 +46,13 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -249,6 +255,59 @@ class McpClientServiceUnitTest {
         assertThat(service.inspectorCallAwaitsApproval(builtIn, "saip_tools_publish")).isTrue();
         assertThat(service.inspectorCallAwaitsApproval(builtIn, "saip_tools_list")).isTrue();
         assertThat(service.inspectorCallAwaitsApproval(builtIn, "extractPageContent")).isFalse();
+    }
+
+    @Test
+    void testingAnOAuthServerBeforeSignInAsksForTheSignInWithoutConnecting() {
+        McpServerInfo oauthServer = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Linear", "", 0L, 0L,
+                "{\"url\":\"https://mcp.linear.app/mcp\",\"oauth\":{}}");
+        McpServerInfo plainServer = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "plain", "", 0L, 0L,
+                "{\"url\":\"http://127.0.0.1:9\"}");
+
+        assertThat(service.testConnection(oauthServer).error()).startsWith("OAuth sign-in is required");
+        assertThat(service.testConnection(plainServer).error()).doesNotContain("OAuth sign-in");
+    }
+
+    @Test
+    void aRegistrationFailureIsReportedWithTheUrlSecretMasked() {
+        String secretVariable = "MCP_CLIENT_SERVICE_UNIT_TEST_KEY";
+        System.setProperty(secretVariable, "s3cr3t-path-key");
+        McpClientPropertiesService<Object> failingRegistration = new McpClientPropertiesService<>() {
+            @Override
+            public McpTransportType getTransportType() {
+                return McpTransportType.STREAMABLE_HTTP;
+            }
+
+            @Override
+            public Map<String, Object> getDefaultConnections() {
+                return Map.of();
+            }
+
+            @Override
+            public McpClientTransport buildClientTransport(ObjectMapper objectMapper, String parametersAsJson,
+                    String oauthRegistrationId, OAuth2AuthorizedClientManager oauth2ClientManager,
+                    McpSyncHttpClientRequestCustomizer extraCustomizer) {
+                throw new IllegalStateException("transport failed", new McpOAuthRegistrationException(
+                        "Could not reach https://mcp.example.com/s3cr3t-path-key/mcp"));
+            }
+        };
+        McpClientCommonProperties props = new McpClientCommonProperties();
+        McpClientService registering = new McpClientService(null, null, props, new ObjectMapper(),
+                new McpClientPropertiesService<?>[] {failingRegistration}, null, oauthClientService,
+                presentProvider(serverInfoService), emptyProvider(), mock(McpNotificationStore.class), meterRegistry,
+                new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null),
+                emptyProvider());
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "keyed", "", 0L, 0L,
+                "{\"url\":\"https://mcp.example.com/${" + secretVariable + "}/mcp\",\"oauth\":{}}");
+        try {
+            assertThatThrownBy(() -> registering.startMcpClient(server))
+                    .isInstanceOf(McpOAuthRegistrationException.class)
+                    .hasMessageContaining("Could not reach https://mcp.example.com/")
+                    .hasMessageNotContaining("s3cr3t-path-key");
+            assertThat(registering.getStatus(server).error()).doesNotContain("s3cr3t-path-key");
+        } finally {
+            System.clearProperty(secretVariable);
+        }
     }
 
     private static <T> ObjectProvider<T> presentProvider(T value) {
