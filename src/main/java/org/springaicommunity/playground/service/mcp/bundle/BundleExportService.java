@@ -43,7 +43,9 @@ import java.util.regex.Pattern;
 public class BundleExportService {
 
     private static final Logger logger = LoggerFactory.getLogger(BundleExportService.class);
-    static final Pattern SERVER_NAME_PATTERN = Pattern.compile("[A-Za-z0-9._-]+");
+    static final Pattern SERVER_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
+    private static final Pattern MODEL_PROVIDER_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*");
+    private static final Pattern MODEL_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/@+-]*");
     private static final Pattern IMAGE_TAG_PATTERN = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}");
     private static final Pattern RELEASE_VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+(-M\\d+)?");
     private static final Pattern GA_VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
@@ -139,13 +141,18 @@ public class BundleExportService {
         if (request.serverName() == null || request.serverName().isBlank()) {
             draft.block("Server name is required");
         } else if (!SERVER_NAME_PATTERN.matcher(request.serverName()).matches()) {
-            draft.block("Server name may only contain letters, digits, '.', '_' and '-'");
+            draft.block("Server name may only contain letters, digits, '.', '_' and '-', and must start with a "
+                    + "letter or digit");
         } else if (this.registryService.find(request.serverName()).isPresent()) {
             draft.warn("Server '" + request.serverName() + "' already exists; shipping replaces its bundle");
         }
         if (request.version() == null || !IMAGE_TAG_PATTERN.matcher(request.version()).matches()) {
             draft.block("Version must be a valid image tag: letters, digits, '_', '.' and '-', "
                     + "not starting with '.' or '-'");
+        }
+        if (request.models() != null) {
+            blockUnsafeModel(request.models().chat(), "Chat model", draft);
+            blockUnsafeModel(request.models().embedding(), "Embedding model", draft);
         }
         if (request.toolCount() == 0) {
             draft.block("Select at least one tool");
@@ -161,6 +168,16 @@ public class BundleExportService {
                     + UNRELEASED_IMAGE_TAG + "'");
         }
         return draft;
+    }
+
+    private static void blockUnsafeModel(BundleManifest.ModelRef model, String label, ShipDraft draft) {
+        if (model == null) return;
+        if (model.provider() == null || !MODEL_PROVIDER_PATTERN.matcher(model.provider()).matches()) {
+            draft.block(label + " provider may only contain letters, digits, '_' and '-'");
+        }
+        if (model.model() != null && !MODEL_NAME_PATTERN.matcher(model.model()).matches()) {
+            draft.block(label + " name may only contain letters, digits, '.', '_', ':', '/', '@', '+' and '-'");
+        }
     }
 
     private static void blockNameClashes(ShipDraft draft) {

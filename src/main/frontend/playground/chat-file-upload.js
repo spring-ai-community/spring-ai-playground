@@ -20,11 +20,12 @@ class ChatFileUpload extends HTMLElement {
     const accept = this.getAttribute('accept-types') || '';
     this.innerHTML = `
       <div class="cfu-drop">
-        <input type="file" ${accept ? `accept="${accept}"` : ''} />
+        <input type="file" />
         <div class="cfu-hint">Drop a file here, or click to choose</div>
       </div>
       <div class="cfu-status" aria-live="polite"></div>`;
     this._input = this.querySelector('input');
+    if (accept) this._input.accept = accept;
     this._drop = this.querySelector('.cfu-drop');
     this._statusEl = this.querySelector('.cfu-status');
     this._input.addEventListener('change', (e) => this._handle(e.target.files && e.target.files[0]));

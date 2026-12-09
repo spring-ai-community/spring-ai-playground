@@ -590,6 +590,32 @@ function polishChartOption(option) {
     return option;
 }
 
+const TOOLTIP_MARKUP_KEYS = ['extraCssText', 'className'];
+
+function withoutTooltipMarkup(value) {
+    if (Array.isArray(value)) return value.map(withoutTooltipMarkup);
+    if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    const copy = {};
+    Object.keys(value).forEach((key) => {
+        copy[key] = key === 'tooltip' ? plainTooltip(value[key]) : withoutTooltipMarkup(value[key]);
+    });
+    return copy;
+}
+
+function plainTooltip(tooltip) {
+    if (!tooltip || typeof tooltip !== 'object' || Array.isArray(tooltip)) return tooltip;
+    const copy = withoutTooltipMarkup(tooltip);
+    TOOLTIP_MARKUP_KEYS.forEach((key) => delete copy[key]);
+    if (typeof copy.formatter === 'string' && /[<>&]/.test(copy.formatter)) delete copy.formatter;
+    return copy;
+}
+
+function textElement(text) {
+    const element = document.createElement('span');
+    element.textContent = text;
+    return element;
+}
+
 function echartsCard(icon, title, option) {
     const card = actionCardShell(icon, title || 'Chart');
     const box = document.createElement('div');
@@ -597,7 +623,7 @@ function echartsCard(icon, title, option) {
     card.appendChild(box);
     try {
         const chart = echarts.init(box, null, { renderer: 'canvas' });
-        chart.setOption(polishChartOption(option));
+        chart.setOption(polishChartOption(withoutTooltipMarkup(option)));
         if (window.ResizeObserver) new ResizeObserver(() => chart.resize()).observe(box);
         setTimeout(() => chart.resize(), 80);
         addImageExport(card, () => chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' }),
@@ -899,7 +925,8 @@ function buildChoroplethOption(data, mapName) {
     return {
         tooltip: {
             trigger: 'item',
-            formatter: (p) => p.name + ': ' + (p.value == null || isNaN(p.value) ? 'n/a' : p.value),
+            formatter: (params) => echarts.format.encodeHTML(String(params.name)) + ': '
+                + (params.value == null || isNaN(params.value) ? 'n/a' : echarts.format.encodeHTML(String(params.value))),
         },
         textStyle: { fontFamily: 'inherit' },
         visualMap: {
@@ -989,13 +1016,15 @@ registerActionCard('pointmap', (data) => {
         basemapLayer().addTo(map);
         applyBasemapStyle(map, box);
         const latlngs = [];
-        points.forEach((p) => {
-            const w = typeof p.weight === 'number' ? p.weight : (typeof p.mag === 'number' ? p.mag : null);
-            const r = w == null ? 6 : 4 + Math.max(0, w - 4) * 3.5;
-            L.circleMarker([p.lat, p.lng], { radius: r, color: '#fff', weight: 1.2, fillColor: weightColor(w), fillOpacity: 0.9 })
-                .bindTooltip(String(p.label || '') + (w != null ? ' · ' + w : ''))
+        points.forEach((point) => {
+            const magnitude = typeof point.weight === 'number' ? point.weight
+                : (typeof point.mag === 'number' ? point.mag : null);
+            const radius = magnitude == null ? 6 : 4 + Math.max(0, magnitude - 4) * 3.5;
+            L.circleMarker([point.lat, point.lng],
+                { radius, color: '#fff', weight: 1.2, fillColor: weightColor(magnitude), fillOpacity: 0.9 })
+                .bindTooltip(textElement(String(point.label || '') + (magnitude != null ? ' · ' + magnitude : '')))
                 .addTo(map);
-            latlngs.push([p.lat, p.lng]);
+            latlngs.push([point.lat, point.lng]);
         });
         const fitView = () => {
             if (latlngs.length > 1) map.fitBounds(latlngs, { padding: [28, 28], maxZoom: 6 });

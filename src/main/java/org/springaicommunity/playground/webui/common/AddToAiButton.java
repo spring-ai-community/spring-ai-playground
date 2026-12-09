@@ -24,7 +24,7 @@ import org.springaicommunity.playground.service.mcp.connect.AddToAiTarget;
 import java.util.function.Supplier;
 
 @JsModule("./playground/add-to-ai.js")
-@NpmPackage(value = "mcp-inspector-web", version = "0.1.1")
+@NpmPackage(value = "mcp-inspector-web", version = "0.1.4")
 public class AddToAiButton extends Button {
 
     public static final String LABEL = "Add to AI";

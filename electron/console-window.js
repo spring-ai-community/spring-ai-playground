@@ -3,6 +3,9 @@
 const CONSOLE_LAUNCH_PREFIX = '/ui/console/';
 const CONSOLE_PARTITION_PREFIX = 'saip-console:';
 const ALLOWED_CONSOLE_PERMISSIONS = new Set(['clipboard-sanitized-write']);
+const MAIN_WINDOW_CHANNELS = new Set(['calendar:open-ics', 'config:open-section', 'stt:transcribe']);
+const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
+const AI_APP_LINK_PROTOCOLS = new Set(['vscode:', 'vscode-insiders:', 'cursor:', 'goose:', 'lmstudio:', 'trae:']);
 
 function parseHttpUrl(value) {
   if (typeof value !== 'string') return null;
@@ -25,7 +28,7 @@ function consoleLaunchTarget(url, rootUrl) {
   } catch {
     return null;
   }
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(serverName)) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(serverName)) return null;
   return { serverName, url: target.toString(), partition: CONSOLE_PARTITION_PREFIX + serverName };
 }
 
@@ -61,21 +64,45 @@ function ipcAllowedFor(senderId, consoleWebContentsIds) {
 }
 
 function mainWindowOpenTarget(url, rootUrl) {
+  if (url === '' || url === 'about:blank') return { action: 'blank' };
   const launch = consoleLaunchTarget(url, rootUrl);
   return launch ? { action: 'console', launch } : { action: 'external' };
 }
 
-const AI_APP_LINK_PROTOCOLS = new Set(['vscode:', 'vscode-insiders:', 'cursor:', 'goose:', 'lmstudio:', 'trae:']);
+function mainWindowMayInvoke(channel) {
+  return MAIN_WINDOW_CHANNELS.has(channel);
+}
+
+function mainWindowNavigationAction(url, rootUrl) {
+  const target = parseHttpUrl(url);
+  const root = parseHttpUrl(rootUrl);
+  if (target && root && target.origin === root.origin) return 'allow';
+  if (isAiAppLink(url) || externalOpenAllowed(url)) return 'external';
+  return 'deny';
+}
+
+function externalOpenAllowed(url) {
+  try {
+    const protocol = new URL(String(url)).protocol;
+    return EXTERNAL_PROTOCOLS.has(protocol) || AI_APP_LINK_PROTOCOLS.has(protocol);
+  } catch {
+    return false;
+  }
+}
 
 function isAiAppLink(url) {
   try {
     return AI_APP_LINK_PROTOCOLS.has(new URL(String(url)).protocol);
-  } catch (error) {
+  } catch {
     return false;
   }
 }
 
 function consoleChildOpenGoesToBrowser(url) {
+  return parseHttpUrl(url) !== null;
+}
+
+function blankPopupLinkAllowed(url) {
   return parseHttpUrl(url) !== null;
 }
 
@@ -97,8 +124,12 @@ module.exports = {
   consolePermissionAllowed,
   loggableUrl,
   ipcAllowedFor,
+  mainWindowMayInvoke,
+  mainWindowNavigationAction,
+  externalOpenAllowed,
   mainWindowOpenTarget,
   isAiAppLink,
   consoleChildOpenGoesToBrowser,
+  blankPopupLinkAllowed,
   reuseConsoleWindow,
 };

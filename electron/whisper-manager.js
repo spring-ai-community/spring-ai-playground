@@ -15,6 +15,35 @@ let activeDownload = null;
 let lastError = null;
 let lastLog = '';
 
+const MODEL_FILENAME_PATTERN = /^ggml-[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.bin$/;
+const MODEL_DOWNLOAD_HOST = 'huggingface.co';
+const MODEL_DOWNLOAD_PATH_PREFIX = '/ggerganov/whisper.cpp/resolve/';
+
+function isModelFilename(filename) {
+  return typeof filename === 'string' && MODEL_FILENAME_PATTERN.test(filename);
+}
+
+function isModelDownloadUrl(url) {
+  try {
+    const parsed = new URL(String(url));
+    return parsed.protocol === 'https:' && parsed.hostname === MODEL_DOWNLOAD_HOST && !parsed.port
+      && parsed.pathname.startsWith(MODEL_DOWNLOAD_PATH_PREFIX);
+  } catch {
+    return false;
+  }
+}
+
+function isModelRedirectUrl(url) {
+  try {
+    const parsed = new URL(String(url));
+    const host = parsed.hostname;
+    return parsed.protocol === 'https:' && !parsed.port && (host === MODEL_DOWNLOAD_HOST
+      || host.endsWith('.huggingface.co') || host === 'hf.co' || host.endsWith('.hf.co'));
+  } catch {
+    return false;
+  }
+}
+
 function whisperHomeDir() {
   return path.join(os.homedir(), '.spring-ai-playground', 'whisper');
 }
@@ -117,10 +146,16 @@ function cancelModelDownload() {
 
 function downloadModel({ url, dest, onProgress = () => {}, onLog = () => {} } = {}) {
   if (activeDownload) return Promise.reject(new Error('A download is already in progress.'));
-  fs.mkdirSync(whisperHomeDir(), { recursive: true });
   const downloadUrl = url || DEFAULT_MODEL_URL;
   const filename = (dest && path.basename(dest)) || filenameFromUrl(downloadUrl) || DEFAULT_MODEL_FILENAME;
-  const finalPath = dest || path.join(whisperHomeDir(), filename);
+  if (!isModelDownloadUrl(downloadUrl)) {
+    return Promise.reject(new Error('Whisper models are downloaded only from the whisper.cpp page on huggingface.co.'));
+  }
+  if (!isModelFilename(filename) || (dest && path.dirname(path.resolve(dest)) !== path.resolve(whisperHomeDir()))) {
+    return Promise.reject(new Error(`Not a whisper model file name: ${filename}`));
+  }
+  fs.mkdirSync(whisperHomeDir(), { recursive: true });
+  const finalPath = path.join(whisperHomeDir(), filename);
   const partialPath = `${finalPath}.partial`;
   const startBytes = fileExists(partialPath) ? fs.statSync(partialPath).size : 0;
 
@@ -156,8 +191,18 @@ function downloadModel({ url, dest, onProgress = () => {}, onLog = () => {} } = 
         headers,
       }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
-          const next = new URL(res.headers.location, currentUrl).toString();
           res.resume();
+          let next = null;
+          try {
+            next = new URL(res.headers.location, currentUrl).toString();
+          } catch {
+            next = null;
+          }
+          if (!next || !isModelRedirectUrl(next)) {
+            cleanup();
+            reject(new Error('The model download was redirected away from huggingface.co.'));
+            return;
+          }
           followRedirect(next, redirectsLeft - 1);
           return;
         }
@@ -259,6 +304,9 @@ module.exports = {
   setPreferredModelFilename,
   isSttEnabled,
   setSttEnabled,
+  isModelFilename,
+  isModelDownloadUrl,
+  isModelRedirectUrl,
   DEFAULT_MODEL_FILENAME,
   DEFAULT_MODEL_URL,
 };
