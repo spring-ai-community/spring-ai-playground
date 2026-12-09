@@ -58,7 +58,7 @@ documented at
 ## Privacy
 
 Spring AI Playground sends anonymous usage telemetry (feature and event counts) to Google
-Analytics by default, so the community can see which features are used. It transfers no
+Analytics by default, so the most-used features can be prioritized. It transfers no
 personal data and no user content. Telemetry can be turned off at any time by setting
 `SPRING_AI_PLAYGROUND_TELEMETRY_ENABLED=false` before launching. See
 [Anonymous Usage Telemetry](https://spring-ai-community.github.io/spring-ai-playground/getting-started/#anonymous-usage-telemetry)

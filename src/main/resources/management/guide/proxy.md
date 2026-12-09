@@ -30,7 +30,7 @@ This app can re-publish tools of external MCP servers on its own MCP server. Eve
 - A tool whose definition changed since it was last approved is refused until you list it in `acknowledgeChanged`. Do that only after reading its current description with `saip_mcp_server_tools`; a changed description can carry hidden instructions.
 - Duplicate or reserved names, servers that are not connected, and tools the server does not offer are refused. Nothing is applied when any part is refused.
 - If the exposed set is managed by configuration (`spring.ai.playground.mcp-server.composed-tools`), it cannot be changed here.
-- The exposure mode must include composed tools for proxied tools to be visible. `saip_expose_get` shows the mode; it is set in configuration.
+- The exposure mode must include composed tools for proxied tools to be visible. `saip_expose_get` shows the mode; a person sets it in the built-in server's drawer or in configuration.
 
 ## Secrets
 

@@ -17,7 +17,7 @@ description: Tutorial 3 - upload a document, run the ETL pipeline (extract with 
 
 2. Click the document-add icon in the header to open the **New Document & ETL Pipeline** dialog. Drop in a PDF, DOC/DOCX, PPT/PPTX, MD, HTML, JSON, or TXT file - up to 20 MB.
 
-3. Check the **Extract** section. The document reader is picked from the file extension, and reader-specific options appear with it: a `.md` file selects `MARKDOWN` and offers code-block, blockquote, and horizontal-rule handling. Override the reader when the default does not suit the file, for example choosing `TIKA` for a PDF of scanned slides.
+3. Check the **Extract** section. The document reader is picked from the file extension, and reader-specific options appear with it: a `.md` file selects `MARKDOWN` and offers code-block, blockquote, and horizontal-rule handling. Override the reader when the default does not suit the file, for example choosing `TIKA` for a PDF of scanned slides (it needs Tesseract installed to read scanned text).
 
 ![New document dialog showing the reader selection and splitter settings](../assets/images/tutorials/tutorial-3-new-document-pipeline.png)
 *① upload the file (drag-drop also works), ② the auto-recommended reader plus its per-type options, ③ token-splitter settings - `Chunk Size` and `Min Chunk Size Chars` move retrieval quality the most.*

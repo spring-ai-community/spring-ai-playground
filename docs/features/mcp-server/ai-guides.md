@@ -5,7 +5,7 @@ videos: ep9 ep10 ep11
 
 # AI Guides, Templates and Samples
 
-**Where:** the built-in MCP server (`/mcp`), next to the [management tools](management-tools.md). Read them yourself in **MCP Server -> spring-ai-playground-built-in-mcp -> MCP Inspector -> Resources / Prompts**.
+**Where:** the built-in MCP server (`/mcp`), next to the [management tools](management-tools.md). Read them yourself in **MCP Server → spring-ai-playground-built-in-mcp → MCP Inspector → Resources / Prompts**.
 
 An AI that connects to this app does not read this site. It learns the app from what the built-in server hands it over MCP, and this page shows exactly that material:
 
@@ -99,7 +99,7 @@ What an AI reads from an app with default settings:
 - Network: blocked, files: none.
 - Time limit: 30 seconds per run, statement budget: 500000.
 - Java classes allowed: `java.lang.*`, `java.math.*`, `java.text.*`, `java.time.*`, `java.util.*`.
-- Java classes always denied: `java.lang.Class`, `java.lang.ClassLoader`, `java.lang.Process`, `java.lang.ProcessBuilder`, `java.lang.Runtime`, `java.lang.System`, `java.lang.Thread`, `java.lang.ThreadGroup`, `java.lang.invoke.*`, `java.lang.reflect.*`, `java.util.ServiceLoader`, `java.util.spi.*`.
+- Java classes always denied: `java.lang.Boolean`, `java.lang.Class`, `java.lang.ClassLoader`, `java.lang.IO`, `java.lang.Integer`, `java.lang.Long`, `java.lang.Module`, `java.lang.ModuleLayer`, `java.lang.Package`, `java.lang.Process`, `java.lang.ProcessBuilder`, `java.lang.ProcessHandle`, `java.lang.Runtime`, `java.lang.SecurityManager`, `java.lang.StackWalker`, `java.lang.System`, `java.lang.Thread`, `java.lang.ThreadGroup`, `java.lang.Throwable`, `java.lang.annotation.*`, `java.lang.classfile.*`, `java.lang.constant.*`, `java.lang.foreign.*`, `java.lang.instrument.*`, `java.lang.invoke.*`, `java.lang.management.*`, `java.lang.module.*`, `java.lang.ref.*`, `java.lang.reflect.*`, `java.lang.runtime.*`, `java.text.spi.*`, `java.time.zone.ZoneRulesProvider`, `java.util.Formatter`, `java.util.ListResourceBundle`, `java.util.Locale`, `java.util.PropertyResourceBundle`, `java.util.ResourceBundle`, `java.util.Scanner`, `java.util.ServiceLoader`, `java.util.SimpleTimeZone`, `java.util.TimeZone`, `java.util.Timer`, `java.util.concurrent.CompletableFuture`, `java.util.concurrent.CountedCompleter`, `java.util.concurrent.Executor`, `java.util.concurrent.Executors`, `java.util.concurrent.ForkJoinPool`, `java.util.concurrent.ForkJoinTask`, `java.util.concurrent.ForkJoinWorkerThread`, `java.util.concurrent.RecursiveAction`, `java.util.concurrent.RecursiveTask`, `java.util.concurrent.ScheduledThreadPoolExecutor`, `java.util.concurrent.StructuredTaskScope`, `java.util.concurrent.SubmissionPublisher`, `java.util.concurrent.ThreadPoolExecutor`, `java.util.concurrent.atomic.AtomicIntegerFieldUpdater`, `java.util.concurrent.atomic.AtomicLongFieldUpdater`, `java.util.concurrent.atomic.AtomicReferenceFieldUpdater`, `java.util.jar.*`, `java.util.logging.*`, `java.util.prefs.*`, `java.util.spi.*`, `java.util.zip.ZipFile`. A class nested in a denied class is denied too.
 
 ## What sets the level
 
@@ -263,7 +263,7 @@ A client that supports MCP prompts lists the four by name, and Claude Code offer
     ## Code
     ```
 
-    The code that follows is the `convertCurrency` card on [Global tools](../default-tools/global.md).
+    The code that follows is the `convertCurrency` card on [Web & Research](../default-tools/web-research.md#convertCurrency).
 
 ## Read them yourself { #read-yourself }
 
@@ -271,7 +271,7 @@ Everything above is what your own app serves, and it is quickest to check there,
 
 ### In the MCP Inspector { #inspector }
 
-1. Turn on the bearer token ([MCP Server -> gear -> Authentication](../../getting-started/external-connections.md#bearer-token)) so the management tools and their guides are registered.
+1. Turn on the bearer token ([MCP Server → gear → Authentication](../../getting-started/external-connections.md#bearer-token)) so the management tools and their guides are registered.
 2. Open **MCP Server**, select **spring-ai-playground-built-in-mcp** and scroll to the **MCP Inspector**.
 3. **Resources**: press the play button on a card to read it. For **Bundled example tool**, type a name such as `convertCurrency` under **VARIABLES** first.
 4. **Prompts**: type a `goal` and press the play button to see the messages the AI would receive.

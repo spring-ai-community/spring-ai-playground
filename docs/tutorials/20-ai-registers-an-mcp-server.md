@@ -75,10 +75,10 @@ Add `mcp-register` to the management categories in the app's configuration and r
     export SPRING_AI_PLAYGROUND_MANAGEMENT_TOOLS=tools,mcp,mcp-register,expose,monitor,shipyard,knowledge,chat
     ```
 
-Open **MCP Server**, click the gear icon of the built-in server and read the **AI management** line: `mcp-register` is now among the categories, and the tool count has grown by five. The five new tools are `saip_mcp_test_connection`, `saip_mcp_add_from_catalog`, `saip_mcp_add_custom`, `saip_mcp_remove_server` and `saip_mcp_reconnect`. Nothing an AI can call changes this list; it is read-only in the drawer and comes from configuration alone, see [Configuration](../features/mcp-server/management-tools.md#configuration).
+Open **MCP Server**, click the gear icon of the built-in server and read the **AI management** line: `mcp-register` is now among the categories, and the tool count has grown by six. The six new tools are `saip_mcp_test_connection`, `saip_mcp_add_from_catalog`, `saip_mcp_add_from_registry`, `saip_mcp_add_custom`, `saip_mcp_remove_server` and `saip_mcp_reconnect`. Nothing an AI can call changes this list; it is read-only in the drawer and comes from configuration alone, see [Configuration](../features/mcp-server/management-tools.md#configuration).
 
 ![The built-in MCP server drawer: Authentication on Bearer token, the AI management line reading on, 54 tools, categories expose, knowledge, mcp, mcp-register, monitor, shipyard, tools, human approval destructive, and Composed Tools none](../assets/images/tutorials/tutorial-20-drawer.png)
-*Before anything is registered: mcp-register among the categories, no composed tools yet. This screenshot was taken with the `chat` category off.*
+*Before anything is registered: mcp-register among the categories, no composed tools yet. This screenshot was taken with the `chat` category off and before `saip_shipyard_console`, `saip_mcp_registry_search` and `saip_mcp_add_from_registry` were added, so it reads 54 tools where a current app with `chat` off reads 61.*
 
 ## 2. Ask for the server { #ask }
 
@@ -168,7 +168,7 @@ You clicked Accept three times (register, expose, the first call) and Deny once.
 ![Codex's report: Approval requests 3 accepted and 1 declined, a table of the ten management calls from saip_mcp_catalog_search to saip_monitor_hitl with level, outcome OK and client codex-mcp-client, and the proxied-call panel line](../assets/images/tutorials/tutorial-20-report.png)
 *The AI's audit of its own registration, read from the monitor tools.*
 
-Open **Observability** and the **Safety** tab. **HITL decisions** reads 4 and the **HITL approval rate** 75%. **Recent risk events** shows the trail the registration left before any approval was asked: `server-risk-computed DeepWiki → L1`, three `tool-publish-risk-computed DeepWiki/... → L2` rows, `composition-lifecycle Exposed Tools UPDATED`, and a `MANAGEMENT` row for each call that changed something. **Management tool calls** lists the same calls the AI reported, with the same levels and outcomes. The **MCP Servers** dashboard counts the proxied call.
+Open **Observability** and the **Safety** tab. The footer status line reads `4 HITL decisions` and the **HITL approval rate** card 75%. **Recent risk events** shows the trail the registration left before any approval was asked: `server-risk-computed DeepWiki → L1`, three `tool-publish-risk-computed DeepWiki/... → L2` rows, `composition-lifecycle Exposed Tools UPDATED`, and a `MANAGEMENT` row for each call that changed something. **Management tool calls** lists the same calls the AI reported, with the same levels and outcomes. The **MCP Servers** dashboard counts the proxied call.
 
 ![The Safety tab: Risk signals 5, HITL approval rate 75%, the Risk signals by type chart with tool-publish-risk-computed 3, composition-lifecycle 1 and server-risk-computed 1, and the footer 4 HITL decisions](../assets/images/tutorials/tutorial-20-safety.png)
 *Four decisions, 75 percent approved, and the five risk signals the registration raised.*

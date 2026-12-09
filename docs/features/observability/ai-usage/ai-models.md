@@ -1,17 +1,17 @@
 title: AI Models
-description: Model and provider behaviour - latency distribution, throughput, streaming TTFT and per-chunk timings, embedding and image generation durations.
+description: Model and provider behavior - latency distribution, throughput, streaming TTFT and per-chunk timings, embedding and image generation durations.
 
 # AI Models
 
 ![AI Models dashboard - ten KPI cards (Total calls, Distinct models, Providers, Tokens/min, p50 latency, p99 latency, TTFT, Per-chunk, Embedding, Image) and charts for Calls per model, Tokens per model, Provider mix, Tokens over time, Provider HTTP requests by host](../../../assets/images/observability/ai-models-full.png)
 
-*AI Models - call and token volumes broken out per model and per provider. The streaming-aware KPIs (TTFT and Per-chunk) are populated by Spring AI's streaming observation timers when the chat client streams chunks.*
+*AI Models - call and token volumes broken out per model and per provider. The streaming-aware KPIs (TTFT and Per-chunk) are populated by the app's own streaming timers when the chat client streams chunks.*
 
-**Purpose** - break down model and provider behaviour: latency distribution, throughput, and the streaming-specific timings that token-only views miss (Time to First Token, per-chunk latency). Also covers embedding and image generation timings, which use different Spring AI observations.
+**Purpose** - break down model and provider behavior: latency distribution, throughput, and the streaming-specific timings that token-only views miss (Time to First Token, per-chunk latency). Also covers embedding and image generation timings, which use different Spring AI observations.
 
 ## When to look here
 
-- *"Why does this model feel sluggish?"* - TTFT + Per-chunk surface streaming latency that p50 / p99 averages can hide.
+- *"Why does this model feel sluggish?"* - TTFT + Per-chunk surface streaming latency that whole-turn p50 / p99 can hide.
 - *"Did the provider quietly route us to a different model?"* - Calls per model and Tokens per model catch model drift.
 - *"Is the agent calling outside our intended provider?"* - Provider mix donut.
 - *"How many distinct providers and models are in active use?"* - Distinct models and Providers KPI counts.
@@ -30,20 +30,20 @@ All dashboards share the [Observability global settings](../index.md#global-sett
 | Tokens / min | Throughput | Total tokens ÷ window minutes |
 | p50 latency | 50th-percentile turn duration | `ObservabilityTimeSeries.compute().overallP50LatencyMs` |
 | p99 latency | 99th-percentile turn duration | `overallP99LatencyMs` |
-| TTFT | Time To First Token - mean and max | Spring AI streaming observation timer (`gen_ai.client.operation.time_to_first_chunk`) read directly from `MeterRegistry` |
-| Per-chunk | Mean and max per-chunk latency for streaming responses | Spring AI streaming chunk observation timer |
-| Embedding | Mean and max embedding model call duration | `EmbeddingModelObservationContext`-derived timer |
-| Image | Mean and max image generation call duration | `ImageModelObservationContext`-derived timer |
+| TTFT | Time To First Token - mean and max, streaming calls only | `gen_ai.client.inference.time_to_first_chunk` read directly from `MeterRegistry` |
+| Per-chunk | Mean and max per-chunk latency for streaming responses | `gen_ai.client.inference.time_per_output_chunk` |
+| Embedding | Mean and max embedding model call duration | `gen_ai.client.embeddings.duration` |
+| Image | Mean and max image generation call duration | `gen_ai.client.operation.duration` for image and other operations |
 
 ## Charts (five)
 
 | Chart | Type | Reading |
 |---|---|---|
-| Calls per model | Stacked bar over time | Sudden new model line appearing → model drift; sustained flat line on one model → stable workload |
-| Tokens over time | Line, total tokens per minute | Useful complement to call rate when calls are few but token-heavy |
+| Calls per model | Stacked bar over time (top 6 models) | A new model color appearing → model drift; one steady color → stable workload |
+| Tokens over time | Stacked bar, input + output tokens per minute | Useful complement to call rate when calls are few but token-heavy |
 | Tokens per model | Horizontal bar, top 8 by total tokens | Identifies the model carrying most of the token volume |
 | Provider mix | Donut, by call count | Should match deployment intent (one provider = single-backend; multiple = mixed routing) |
-| Provider HTTP requests by host | Horizontal bar, from `http.client.requests` metric | Sees outbound provider traffic at the HTTP layer - distinct from `gen_ai.*` span counts because HTTP includes embedding, image, etc. |
+| Provider HTTP requests by host | Horizontal bar, from the `http.client.request.duration` metric grouped by `server.address` | Sees outbound provider traffic at the HTTP layer - distinct from `gen_ai.*` span counts because HTTP includes embedding, image, etc. |
 
 ## Drilldowns
 
@@ -52,5 +52,5 @@ This tab does not surface a per-trace grid - for raw traces drill into [Traces](
 ## Cross-references
 
 - [Overview → LLM section](../overview.md#llm-section-ai-models) - the request rate, latency, provider mix, and top models charts on Overview drill into this tab.
-- [Observability Architecture → What gets captured](../../../observability-architecture.md#what-gets-captured) - the `gen_ai.client.operation` span and its attributes (`gen_ai.system`, `gen_ai.response.model`, `gen_ai.usage.{input,output,total}_tokens`, `gen_ai.response.finish_reasons`).
+- [Observability Architecture → What gets captured](../../../observability-architecture.md#what-gets-captured) - the `gen_ai.client.operation` span and its attributes (`gen_ai.provider.name`, `gen_ai.system`, `gen_ai.response.model`, `gen_ai.usage.{input,output,total}_tokens`, `gen_ai.response.finish_reasons`).
 - [Tokens & Cost](tokens-cost.md) - sibling tab that converts the same per-model rollups into money.

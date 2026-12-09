@@ -21,7 +21,7 @@ Before sending the prompt, make sure you have:
 1. Set both selectors on the row above the prompt box: choose tools in the **tool selector**, and a **RAG source** in the RAG selector. They are independent - the model can use either, both, or neither on a given turn.
 
 ![Combined setup with both tools and a RAG source enabled](../assets/images/tutorials/tutorial-6-combined-setup.png)
-*① the tool selector, here left in the shipped **Dynamic** mode so the model searches the whole catalogue on demand (pick tools manually instead if you prefer a fixed set), ② the RAG source is active, so retrieval runs before the model answers.*
+*① the tool selector, here left in the shipped **Dynamic** mode so the model searches the whole catalog on demand (pick tools manually instead if you prefer a fixed set), ② the RAG source is active, so retrieval runs before the model answers.*
 
 2. Send a prompt that requires both. The example below asks for a document summary *and* a current ISO time - the model should retrieve from the doc and call `getCurrentTime` in the same turn.
 

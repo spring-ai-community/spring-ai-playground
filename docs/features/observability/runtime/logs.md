@@ -3,7 +3,7 @@ description: Live log search with structured MDC extraction - user, session, con
 
 # Logs
 
-![Logs dashboard - log viewer with filters in header (Level dropdown, Contains / Regex text field, Aa-insensitive checkbox, Regex checkbox, Follow tail checkbox, Export visible button), and a virtualised log tail showing monospace lines with timestamps, levels, logger names, MDC keys and message text](../../../assets/images/observability/logs-full.png)
+![Logs dashboard - log viewer with filters in header (Level dropdown, Contains / Regex text field, Aa-insensitive checkbox, Regex checkbox, Follow tail checkbox, Export visible button), and a virtualized log tail showing monospace lines with timestamps, levels, logger names, MDC keys and message text](../../../assets/images/observability/logs-full.png)
 
 *Logs tab - each line carries the MDC keys injected by the Logback pattern (`user`, `sid`, `conv`, `msg`, `traceId`, `spanId`), forming the bridge between log search and trace drill-down.*
 
@@ -39,7 +39,7 @@ The Logback pattern emits each line with this shape:
 2026-05-22 00:21:01.618 [reactor-http-...] INFO  o.s.p.s.chat.ChatService [user= sid= conv=Chat-6af5b06e msg=4f37... traceId=0e9b1a980c1d spanId=d23f...] - generated user message id 4f37...
 ```
 
-The Logs tab parses each line into: `time · level · logger · user · session · conv · msg · traceId · spanId · message`. Row colour:
+The Logs tab parses each line into: `time · level · logger · user · session · conv · msg · traceId · spanId · message`. Row color:
 
 - **ERROR rows** - red tint
 - **WARN rows** - orange tint

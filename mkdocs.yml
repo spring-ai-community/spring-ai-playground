@@ -1,5 +1,5 @@
 site_name: Spring AI Playground
-site_description: Cross-platform desktop app and safe local execution layer for AI agent tools with Tool Studio, MCP, Agentic Chat, RAG, and No pass, no run validation.
+site_description: Cross-platform desktop app and safe local execution layer for AI agent tools. Connect your AI over MCP to build, proxy and ship MCP tools under No pass, no run validation, human approval and one audit trail, with Tool Studio, Agentic Chat, RAG and observability dashboards.
 site_url: https://spring-ai-community.github.io/spring-ai-playground/
 site_author: Spring AI Community
 repo_url: https://github.com/spring-ai-community/spring-ai-playground
@@ -34,6 +34,7 @@ plugins:
 hooks:
   - docs-overrides/hooks/count_guard.py
   - docs-overrides/hooks/related_videos.py
+  - docs-overrides/hooks/default_tools_redirects.py
 theme:
   name: material
   custom_dir: docs-overrides
@@ -83,11 +84,14 @@ nav:
           - "Safe Tool Specification": safe-tool-specification.md
           - "MCP Server Safety": mcp-server-safety.md
           - "Human-in-the-Loop Approval": hitl-architecture.md
+          - "Governance Controls": governance-controls.md
           - "OWASP MCP Top 10": mcp-owasp-top-10.md
       - "Agent Runtime":
           - "Agent Loop": agent-loop-architecture.md
           - "Context Engineering": context-engineering-architecture.md
+      - "Observability":
           - "AI Agent Observability": observability-architecture.md
+          - "GenAI Monitoring": genai-monitoring-architecture.md
       - "Shipyard Architecture": shipyard-architecture.md
       - "AI Operations Architecture": ai-operations-architecture.md
   - "Features":
@@ -96,12 +100,14 @@ nav:
           - features/tool-studio/index.md
           - "Default Tools":
               - features/default-tools/index.md
-              - "Examples": features/default-tools/examples.md
-              - "Utilities": features/default-tools/utilities.md
-              - "Filesystem": features/default-tools/filesystem.md
-              - "Global": features/default-tools/global.md
+              - "Files & Documents": features/default-tools/files.md
+              - "Web & Research": features/default-tools/web-research.md
+              - "Developer": features/default-tools/developer.md
+              - "Data, Math & Time": features/default-tools/data-math-time.md
+              - "Security & Crypto": features/default-tools/security.md
+              - "Visualization & Cards": features/default-tools/visualization.md
+              - "Agent": features/default-tools/agent.md
               - "Korea": features/default-tools/korea.md
-              - "Visualization & cards": features/default-tools/visualization.md
       - "MCP Server":
           - features/mcp-server/index.md
           - "Default MCP Servers":
@@ -112,6 +118,7 @@ nav:
               - "Business": features/default-mcp-catalog/business.md
               - "Search": features/default-mcp-catalog/search.md
               - "Examples": features/default-mcp-catalog/examples.md
+          - "MCP Registry Search": features/mcp-server/registry.md
           - "MCP Inspector": features/mcp-server/inspector.md
           - "MCP Server Proxy": features/mcp-server/proxy.md
           - "Management Tools": features/mcp-server/management-tools.md
@@ -151,6 +158,10 @@ nav:
               - "Web Application": features/observability/runtime/web-application.md
               - "Logs": features/observability/runtime/logs.md
               - "Traces": features/observability/runtime/traces.md
+          - "GenAI Monitoring":
+              - "External Export": features/observability/external-export.md
+              - "Grafana Reference": features/observability/grafana-reference.md
+              - "Telemetry Conventions": features/observability/telemetry-conventions.md
   - "Tutorials":
       - tutorials/index.md
       - "1. Author a Tool": tutorials/1-author-tool.md
@@ -175,10 +186,18 @@ nav:
       - "20. MCP Servers Through a Safety Net": tutorials/20-ai-registers-an-mcp-server.md
       - "21. AI Builds a Knowledge Server": tutorials/21-ai-builds-a-knowledge-server.md
       - "22. Let an AI Use the Chat": tutorials/22-ai-chat-as-a-subagent.md
-  # Changelog is published in the repo as CHANGELOG.md (and rendered at
-  # /changelog/ when reached by URL via the docs/changelog.md include).
-  # Intentionally omitted from main nav to avoid duplicating GitHub-hosted
-  # release notes in the site menu.
+      - "23. Edit Files with Approval": tutorials/23-edit-files-with-approval.md
+      - "24. Documents to a Spreadsheet": tutorials/24-documents-to-spreadsheet.md
+      - "25. Manage a Shipped Server": tutorials/25-manage-a-shipped-server.md
+      - "26. Watch the Fleet in Grafana": tutorials/26-watch-the-fleet-in-grafana.md
+      - "27. Audit What the AI Did": tutorials/27-audit-what-the-ai-did.md
+      - "28. Find a Server in the MCP Registry": tutorials/28-find-a-server-in-the-registry.md
+      - "29. Connect an AI App with Add to AI": tutorials/29-connect-an-ai-app-with-add-to-ai.md
+      - "30. Answer a Server's Questions": tutorials/30-answer-a-servers-questions.md
+      - "31. Let the Model Ask You": tutorials/31-let-the-model-ask-you.md
+      - "32. Build a Document Tool": tutorials/32-build-a-document-tool.md
+  # The changelog is published in the repo as CHANGELOG.md and on the GitHub
+  # release pages. It is not a page of this site.
   # Mentions (mentions.md) is likewise kept out of the nav on purpose: it is
   # reached from the Home page's Mentions and Coverage section and the README.
 

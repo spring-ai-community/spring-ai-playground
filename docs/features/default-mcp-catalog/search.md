@@ -13,9 +13,9 @@ Click any card to expand the full spec inline - transport (Streamable HTTP / STD
 <div class="tcg-card tcg-card--clickable" id="Tavily" data-tool-id="Tavily" data-tool-title="Tavily" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Tavily</span> <span class="cost">🔑</span></div>
 <div class="tcg-art" markdown>:material-magnify-scan:</div>
-<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l3">L3</span></div>
+<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
 <div class="tcg-body" markdown>
-AI-optimised web search and answer engine for grounding LLMs with up-to-date facts and sources. Requires TAVILY_API_KEY.
+AI-optimized web search and answer engine for grounding LLMs with up-to-date facts and sources. Requires TAVILY_API_KEY.
 </div>
 <div class="tcg-stats" markdown>
 <div class="tcg-stats__line" markdown>**Vendor** &nbsp; Tavily · T1 vendor</div>
@@ -48,7 +48,7 @@ AI-optimised web search and answer engine for grounding LLMs with up-to-date fac
 
 **Description**
 
-AI-optimised web search and answer engine for grounding LLMs with up-to-date facts and sources. Requires TAVILY_API_KEY.
+AI-optimized web search and answer engine for grounding LLMs with up-to-date facts and sources. Requires TAVILY_API_KEY.
 
 
 **Docs** - [https://docs.tavily.com/documentation/mcp](https://docs.tavily.com/documentation/mcp)
@@ -59,7 +59,7 @@ AI-optimised web search and answer engine for grounding LLMs with up-to-date fac
 <div class="tcg-card tcg-card--clickable" id="Exa" data-tool-id="Exa" data-tool-title="Exa" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Exa</span> <span class="cost">🔑</span></div>
 <div class="tcg-art" markdown>:material-magnify-expand:</div>
-<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l3">L3</span></div>
+<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
 <div class="tcg-body" markdown>
 Neural web search by Exa - semantic ranking, source-aware retrieval, and high-quality result snippets. Requires EXA_API_KEY (x-api-key header).
 </div>
@@ -104,7 +104,7 @@ Neural web search by Exa - semantic ranking, source-aware retrieval, and high-qu
 <div class="tcg-card tcg-card--clickable" id="Firecrawl" data-tool-id="Firecrawl" data-tool-title="Firecrawl" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Firecrawl</span> <span class="cost">🔑</span></div>
 <div class="tcg-art" markdown>:material-spider-web:</div>
-<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l3">L3</span></div>
+<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
 <div class="tcg-body" markdown>
 Web scraping, crawling, and structured data extraction with anti-bot handling. Bearer-authenticated with FIRECRAWL_API_KEY.
 </div>
@@ -129,7 +129,7 @@ Web scraping, crawling, and structured data extraction with anti-bot handling. B
 
 **Tags** - global
 
-**Tools** - 14 tools published by the vendor (per its [MCP docs](https://docs.firecrawl.dev/mcp-server)); no static per-tool levels - the live set varies by plan / scopes / release, so confirm it and the recomputed levels on the [Inspector](../mcp-server/inspector.md#tools). core set; optional tools vary by version.
+**Tools** - 14 tools published by the vendor (per its [MCP docs](https://docs.firecrawl.dev/mcp-server)); no static per-tool levels - the live set varies by plan / scopes / release, so confirm it and the recomputed levels on the [Inspector](../mcp-server/inspector.md#tools). Core set; optional tools vary by version.
 
 ??? note "Tools (6 of 14) - firecrawl_scrape · firecrawl_search · firecrawl_map · firecrawl_crawl · firecrawl_check_crawl_status · firecrawl_extract"
     - `firecrawl_scrape`
@@ -152,7 +152,7 @@ Web scraping, crawling, and structured data extraction with anti-bot handling. B
 <div class="tcg-card tcg-card--clickable" id="Jina-AI" data-tool-id="Jina-AI" data-tool-title="Jina AI" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Jina AI</span> <span class="cost">🔑</span></div>
 <div class="tcg-art" markdown>:material-vector-link:</div>
-<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l3">L3</span></div>
+<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
 <div class="tcg-body" markdown>
 Jina AI Reader (URL-to-clean-markdown) and search APIs for LLM-grounded retrieval. Bearer-authenticated with JINA_API_KEY.
 </div>
@@ -204,7 +204,7 @@ Jina AI Reader (URL-to-clean-markdown) and search APIs for LLM-grounded retrieva
 <div class="tcg-card tcg-card--clickable" id="SerpAPI" data-tool-id="SerpAPI" data-tool-title="SerpAPI" markdown>
 <div class="tcg-name"><span class="tcg-name__text">SerpAPI</span> <span class="cost">🔑</span></div>
 <div class="tcg-art" markdown>:material-google:</div>
-<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l3">L3</span></div>
+<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Real-time Google, Bing, Baidu, DuckDuckGo, Naver and other SERP scraping with structured JSON. API key embedded in URL path (SERPAPI_API_KEY).
 </div>
@@ -247,12 +247,12 @@ Real-time Google, Bing, Baidu, DuckDuckGo, Naver and other SERP scraping with st
 <div class="tcg-card tcg-card--clickable" id="Brave-Search" data-tool-id="Brave-Search" data-tool-title="Brave Search" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Brave Search</span> <span class="cost">🛠</span></div>
 <div class="tcg-art" markdown>![Brave Search](https://cdn.simpleicons.org/brave){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">search · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 [macOS] Brave Search API - web, local, news, image, and video search. Outbound calls only to api.search.brave.com (no SSRF surface). The activated form is pre-filled to run: npx -y...
 </div>
 <div class="tcg-stats" markdown>
-<div class="tcg-stats__line" markdown>**Vendor** &nbsp; Brave · T1 vendor</div>
+<div class="tcg-stats__line" markdown>**Vendor** &nbsp; Brave · T2 vendor</div>
 <div class="tcg-stats__line" markdown>**Auth** &nbsp; &nbsp; &nbsp; &nbsp;STDIO</div>
 </div>
 <div class="tcg-cta">Click for transport · auth · required env · description · docs</div>
@@ -266,13 +266,13 @@ Real-time Google, Bing, Baidu, DuckDuckGo, Naver and other SERP scraping with st
 
 **Args** - `-y @brave/brave-search-mcp-server`
 
-**OS variants** - mac · linux · win (catalog picks the entry matching the host OS automatically; macOS / Linux use `npx` or `uvx`; Windows uses `npx.cmd`).
+**OS variants** - mac · linux · win (catalog picks the entry matching the host OS automatically; macOS / Linux use `npx`; Windows uses `npx.cmd`).
 
 **Auth** - STDIO
 
 **Stability** - GA · **Tier** - Tier 2
 
-**Required env** - -
+**Required env** - `BRAVE_API_KEY` (set in the `env` section)
 
 **Tags** - global
 
@@ -314,8 +314,8 @@ Five remote search services and one stdio entry. They're substitutable but each 
 - **Primary + fallback** - `Tavily` (LLM-tuned answers) primary, `Exa` (semantic search) fallback. Tavily fails fast on quota; Exa picks up.
 - **Crawl + index** - `Firecrawl` (crawls + structured extract) feeding a downstream Vector Database run. Good when the agent needs the *content* of pages, not just the URLs.
 - **Search-engine results** - `SerpAPI` when you specifically want Google / Bing SERP JSON without scraping.
-- **Long-form context retrieval** - `Jina AI` for embedding + reader API; the model gets cleaned-up article bodies, not raw HTML.
-- **Privacy-first local-stdio** - `Brave Search` (stdio) when you don't want a remote OAuth dance and you have a Brave API key.
+- **Long-form context retrieval** - `Jina AI` for its reader API; the model gets cleaned-up article bodies, not raw HTML.
+- **Privacy-first local-stdio** - `Brave Search` (stdio) when you want the search to run from a local process and you have a Brave API key.
 
 ## Auth & secrets { #auth-secrets }
 

@@ -123,7 +123,7 @@ The pattern is the same separation MCP itself draws: protocol vs. execution. MCP
 
 ## 2. Document structure at a glance
 
-A Safe Tool Spec is a JSON object that groups its fields into three conceptual blocks plus bookkeeping. The diagram below shows how the top-level fields cluster; Section 3 catalogues them in a single table.
+A Safe Tool Spec is a JSON object that groups its fields into three conceptual blocks plus bookkeeping. The diagram below shows how the top-level fields cluster; Section 3 catalogs them in a single table.
 
 ```mermaid
 flowchart TB
@@ -316,6 +316,7 @@ A value MAY embed environment variable references using the placeholder grammar 
 - Placeholder names match `[A-Z_]+[A-Z0-9_]*` - one-or-more uppercase letters or underscores, then any combination of uppercase / digits / underscore. The reference resolver MUST NOT resolve lowercase placeholders.
 - A value MAY mix literal text and placeholders: `"https://${API_HOST}/v2"` is legal. The reference grammar distinguishes *anchored* references (the whole value is a single placeholder, e.g. `"${API_KEY}"`) from *embedded* references (placeholder appears inside literal text).
 - A spec MAY declare more than one placeholder per value; resolution applies to every match.
+- Resolution applies to `staticVariables` values only. A runtime MUST pass a call argument, and a `testValue`, to `code` exactly as given, even when the whole value is shaped like a placeholder. Otherwise whoever supplies the arguments (the model, or text injected into its context) could read any environment variable by naming it, and pass it through an encoding tool to get around output masking.
 
 Resolution order (`EnvVarResolver`):
 
@@ -335,7 +336,7 @@ The Safe Tool Spec defines a *resolution contract* (Section 7.2), not a storage 
 
 Static-variable secrets are deliberately *not* persisted by the playground. The resolution model places trust at the host boundary: if the OS env (or JVM properties) holds the value, the playground reads it for the lifetime of one tool invocation, masks it on output (Section 7.4), and forgets it when the process exits. A spec's `staticVariables` block records only the placeholder, never the resolved value.
 
-Implementations of this specification SHOULD adopt the same posture: do not persist static-variable secrets at all, and if persisting other credentials (OAuth tokens, MCP-connection bearer tokens, ...) on a separate surface, encrypt them with a host-bound or user-bound key so that disk-copy alone is not sufficient to recover plaintext. The reference runtime's OAuth-token storage is documented at [safety-architecture → Encrypted OAuth token storage](safety-architecture.md#encrypted-oauth-token-storage) - it is a separate surface and outside this specification.
+Implementations of this specification SHOULD adopt the same posture: do not persist static-variable secrets at all, and if persisting other credentials (OAuth tokens, MCP-connection bearer tokens, ...) on a separate surface, encrypt them with a host-bound or user-bound key so that disk-copy alone is not sufficient to recover plaintext. The reference runtime's encrypted storage for those credentials is documented at [safety-architecture → Encrypted secret storage](safety-architecture.md#encrypted-secret-storage) - it is a separate surface and outside this specification.
 
 ### 7.4 Secret masking pipeline
 
@@ -387,7 +388,7 @@ A spec may declare a `staticVariables` entry with a literal value (`"clientId": 
 ### 8.2 Runtime contract
 
 - The runtime MUST execute `code` in a sandboxed context that enforces the resolved `toolSafety` posture from Section 10.3.
-- Within `code`, params are bound to their declared `name`s as top-level identifiers.
+- Within `code`, params are bound to their declared `name`s as top-level identifiers, with their values unchanged (no placeholder resolution, Section 7.2). When a param and a static variable share a name, the static variable wins.
 - `staticVariables` entries are bound to their declared keys as top-level identifiers (with `${ENV_VAR}` placeholders pre-resolved).
 - The host injects (subject to `toolSafety.runtime.helpers`): `console`, `fetch`, `URL`, `URLSearchParams`, `atob`, `btoa`, `crypto`, and `safety.*` helpers.
 - The runtime MUST enforce a wall-clock timeout and a statement-count limit. Defaults: 30 s timeout, 500 000 statements. Implementations MAY tune these.
@@ -399,12 +400,27 @@ When the resolved posture grants the corresponding capability, the runtime expos
 
 | Helper | Required posture | Purpose |
 |---|---|---|
-| `safety.fs/v1` (read group) | `capabilities.fileRead = true` | `readText`, `list`, `exists`, `stat`, `grep`, `searchInFiles`, `lineCount`, `slice`, `cut`, `sort`, `find` - all rooted at `fsBasePath` with path-escape protection |
+| `safety.fs/v1` (read group) | `capabilities.fileRead = true` | `readText`, `list`, `exists`, `stat`, `grep`, `searchInFiles`, `lineCount`, `slice`, `cut`, `sort`, `find` - allowed under the readable roots (the home directory by default), or only under `fsBasePath` when the tool sets one, with path-escape protection |
 | `safety.fs/v1` (write group) | `capabilities.fileWrite = true` | `writeText`, `appendText`, `editText`, `copy`, `move`, `delete`, `deleteDir`; `move`, `delete` and `deleteDir` are irreversible, so a tool that uses them SHOULD declare `destructive: true` (scored L5) |
-| `safety.parser/v1` (or `tool-safety-helpers/v1#parser`) | always available | Jsoup HTML, SnakeYAML `load`, RFC 4180 CSV, DTD/XXE-hardened XML - see Section 8.4 for the per-helper contract and known security caveats |
+| `safety.parser/v1` (or `tool-safety-helpers/v1#parser`) | always available | Jsoup HTML, SnakeYAML `load`, RFC 4180 CSV, DTD/XXE-hardened XML, RSS/Atom feeds - see Section 8.4 for the per-helper contract and known security caveats |
 | `safety.http/v1` | `capabilities.network.mode != "blocked"` | Outbound HTTP via `fetch` with the SSRF four-layer guard active in `strict` mode (in `allowlist` mode only the explicit host allow-list is enforced - no IP/DNS-rebind guard) |
 | `tool-safety-helpers/v1#crypto` | always available | The `crypto.subtle` API and related primitives |
 | `tool-safety-helpers/v1#encoding` | always available | `atob` / `btoa` plus `TextEncoder` / `TextDecoder` |
+| `tool-safety-helpers/v1#crypto` (digest additions) | always available | `crypto.subtle.digest` also accepts `SHA-1`, `MD5`, `SHA3-256`, `SHA3-512` (SHA-1 and MD5 for compatibility only, not for security); HMAC `importKey` / `sign` also accepts `SHA-1` (TOTP) |
+| `safety.text/v1` | always available | `countTokens(text, encoding)` with jtokkit `cl100k_base` (default) or `o200k_base`, returning `{encoding, tokens, characters}` (special tokens count as plain text); `markdownToHtml(markdown, {allowHtml})` with CommonMark, raw HTML escaped unless `allowHtml: true`, unsafe link schemes always stripped. Text is capped (2 000 000 / 1 000 000 characters) |
+| `safety.json/v1` | always available | `validate(schema, data, {draft})` with networknt json-schema-validator; `schema` is an object or JSON text, `draft` is `2020-12` (default), `2019-09`, `7`, `6` or `4`; returns `{valid, errorCount, errors: [{path, keyword, message}]}` where `path` is a JSON Pointer (`""` is the root), at most 100 errors. Only `$ref`s inside the schema or to the standard meta-schemas resolve; remote and classpath references are refused |
+| `safety.jwt/v1` | always available | `sign({header, claims}, key, algorithm)` returning `{token, algorithm, header, claims}` and `verify(token, key, {now})` returning `{valid, signatureValid, algorithm, keyId, header, payload, reasons}`, via nimbus-jose-jwt (EdDSA via BouncyCastle). Algorithms `HS256/384/512`, `RS256/384/512`, `ES256/384/512`, `EdDSA` (Ed25519). `key` is a JWK, a JWKS (`kid` selects the key) or PEM (public key, certificate, PKCS#1/SEC1/PKCS#8 private key; encrypted PEM refused); a plain string is accepted only as an HMAC secret, which must be at least as long as the hash output. The key type must match the token `alg`, so a public key is never used as an HMAC secret. `verify` also checks `exp` / `nbf` against `now` (epoch seconds, default the current time) |
+| `safety.math/v1` | always available | commons-math3: `linearRegression(xs, ys)`, `correlation(xs, ys, method)` (`pearson` or `spearman`, two-sided p-value from the t distribution), `percentiles(values, ps)` (R-7 linear interpolation, `ps` in 0..100), `tTest(sampleA, sampleBOrMu, {paired})` (one-sample when the second argument is a number, Welch or paired otherwise, two-sided p-value). Inputs are arrays of finite numbers, at most 100 000 each |
+| `safety.crypto/v1` | always available | `passwordHash(password, {algorithm, cost, memoryKiB})` returning a bcrypt (`$2b$`, cost 4..15, default 10, password at most 72 UTF-8 bytes) or argon2id PHC string (`cost` = iterations 1..10, default 2; `memoryKiB` 8192..65536, default 19456; parallelism 1), and `passwordVerify(password, hash)` returning a boolean; verification applies the same bounds to the parameters stored in the hash |
+| `safety.fs/v1` (binary read additions) | `capabilities.fileRead = true` | `readBytes(path)` returns a read-only byte array (indexable, `length`) that the byte-taking helpers accept; `hash(path, algorithm?)` hex digest (SHA-256 default, SHA-384, SHA-512; SHA-1 and MD5 for compatibility only); `readText(path, encoding?)` (default strict UTF-8, `auto` detects, Korean `EUC-KR` / `CP949` / `MS949` decode as Windows-949); `detectEncoding(path)` |
+| `safety.fs/v1` (binary write additions) | `capabilities.fileWrite = true` | `writeBytes(path, bytes)` (bytes from `readBytes`, `response.arrayBuffer()`, a typed array or a number array), `mkdirs(path)` |
+| `safety.doc/v1` | `extractTextFromBytes` always; path helpers need `fileRead`, write helpers `fileWrite` | Apache Tika text (PDF, Office, HWP v5, ODF, EPUB, RTF, HTML, EML/MSG; OCR and other external programs never run): `extractText(path, {startChar, maxChars})`, `extractTextFromBytes(bytes, nameOrMimeHint, {startChar, maxChars})`, `metadata(path)`, `email(path, {startChar, maxChars})`; PDFBox `pdfInfo(path)`, `pdfText(path, startPage, endPage)`; POI `spreadsheet(path, sheet, maxRows)`, `writeSpreadsheet(dest, [{name, rows, header}])` (.xlsx), `writeDocx(dest, blocks)` (heading / paragraph / bullet / numbered / table) |
+| `safety.image/v1` | `metadata` needs `fileRead`; `resize` needs `fileRead` and `fileWrite` | `metadata(path)` returns format, size, EXIF basics and GPS when present (personal data); `resize(path, dest, maxSide, format?)` keeps the aspect ratio, never upscales, writes png / jpeg / gif / bmp |
+| `safety.archive/v1` | `list` needs `fileRead`; `extract` and `zip` need `fileRead` and `fileWrite` | `list(path)`, `extract(path, destDir, {overwrite})` and `zip(paths, dest)` for zip, tar, tar.gz, tar.bz2, tar.xz, 7z and RAR4 (list / extract); extraction refuses absolute or `..` entry names (zip-slip), skips symbolic links, and stops at 10 000 entries, 512 MiB written or a 100:1 compression ratio, removing what it created |
+
+Regular expressions that run on the host (`safety.fs.grep`, `safety.fs.searchInFiles`, `safety.fs.cut` with a regex delimiter, and the `pattern` keyword in `safety.json.validate`) are bounded: one match may take at most 5 s on one input, and matching stops as soon as the tool's own timeout interrupts the call, so a catastrophic pattern cannot keep a host thread busy.
+
+The binary fs, document, image and archive helpers run on a bounded host pool with a 20 s wall-clock limit per call (Java host time is not covered by the statement limit), read at most 32 MiB per input file (512 MiB for archives) and return at most 200 000 characters of text per call; failures surface as `JsHelperException` like the other helpers.
 
 Two helper-string conventions are in active use. Both are normative and may be mixed within a single spec:
 
@@ -415,22 +431,23 @@ Tools authored against v1 MUST list every helper group they use in `toolSafety.r
 
 ### 8.4 Parser helpers
 
-The four parser entry points live under `safety.parser.*` and are exposed whenever the runtime declares `safety.parser/v1` (or `tool-safety-helpers/v1#parser`) in its helper set:
+The five parser entry points live under `safety.parser.*` and are exposed whenever the runtime declares `safety.parser/v1` (or `tool-safety-helpers/v1#parser`) in its helper set:
 
 | Call | Behavior |
 |---|---|
-| `safety.parser.html(input)` | Jsoup parse with default settings. ⚠ Returns the host `org.jsoup.nodes.Document` directly (not wrapped in a plain proxy tree like XML / CSV / YAML); JS code can call jsoup methods on the returned object. Implementations MAY wrap the return to match the proxy-tree convention. See [safety-architecture → `safety.parser.html` returns host `Document`](safety-architecture.md#safetyparserhtml-returns-host-document). |
-| `safety.parser.yaml(input)` | SnakeYAML `load`. ⚠ Reference runtime uses default `Constructor` (not `SafeConstructor`) - `!!class.name` tags trigger class instantiation; implementations SHOULD use `SafeConstructor`, and consumers MUST treat untrusted YAML input as security-relevant. See [safety-architecture → `safety.parser.yaml` constructor choice](safety-architecture.md#safetyparseryaml-constructor-choice). |
+| `safety.parser.html(input)` | Jsoup parse with default settings. ⚠ Returns the host `org.jsoup.nodes.Document` directly (not wrapped in a plain proxy tree like XML / CSV / YAML); JS code can call jsoup methods on the returned object. A runtime that does this MUST deny member access to `org.jsoup.Connection` (reachable through `Document.connection()`, an HTTP client outside the `fetch` guard) and to the reflection classes reachable through `getClass()`; the reference runtime does. Implementations MAY wrap the return to match the proxy-tree convention. See [safety-architecture → `safety.parser.html` returns host `Document`](safety-architecture.md#safetyparserhtml-returns-host-document). |
+| `safety.parser.yaml(input)` | SnakeYAML `load`. Global tags (`!!class.name`) MUST be refused so parsing never instantiates a class; the reference runtime relies on the SnakeYAML 2.x default, which rejects them with `Global tag is not allowed`. |
 | `safety.parser.csv(input, opts?)` | RFC 4180 CSV with optional `{header, delimiter}` |
 | `safety.parser.xml(input)` | DTD/XXE-hardened DocumentBuilder |
+| `safety.parser.feed(xmlText)` | RSS 0.9x/1.0/2.0 and Atom via Rome with DOCTYPE declarations refused (no DTD, no external entities). Returns a plain tree `{type, title, link, description, updated, items: [{title, link, published, summary, author}], truncated}` with ISO-8601 dates and at most 500 items; input is capped at 5 000 000 characters |
 
 ## 9. Categorization
 
 ### 9.1 `category`
 
-`category` is a single-string label used for UI grouping in the catalog browser. It is *not* enforced as an enum at the document level - consumers MUST accept arbitrary string values - but the bundled catalog defines and uses the following 13 values:
+`category` is a single-string label used for UI grouping in the catalog browser. It is *not* enforced as an enum at the document level - consumers MUST accept arbitrary string values - but the bundled catalog defines and uses the following 15 values:
 
-`TEXT` · `DATA` · `DATETIME` · `MATH` · `ENCODING` · `CRYPTO` · `SECURITY` · `FILE` · `WEB` · `PRODUCTIVITY` · `MESSAGING` · `AI` · `CUSTOM`
+`TEXT` · `DATA` · `DATETIME` · `MATH` · `ENCODING` · `CRYPTO` · `SECURITY` · `FILE` · `WEB` · `VISUALIZATION` · `PRODUCTIVITY` · `MESSAGING` · `AI` · `AGENT` · `CUSTOM`
 
 Catalog-conformant authors SHOULD pick from the list above. Authors publishing private specs MAY introduce new categories; consumers presenting an unknown category MUST render it as a string verbatim.
 
@@ -439,7 +456,7 @@ Catalog-conformant authors SHOULD pick from the list above. Authors publishing p
 `tags` are cohort labels distinct from `category`. Where `category` answers "*what does the tool do?*" `tags` answers "*what cohort does it belong to?*"
 
 - `tags` MUST contain at most **2** values per spec. Catalog tooling rejects specs that exceed this on import.
-- `tags` are drawn from a controlled vocabulary in the bundled catalog: `korea` · `example` · `util` · `pipeline` · `visualization` · `github` · `search` · `finance` · `weather` · `geo`. Future minor versions of this spec MAY enlarge the vocabulary; vocabulary additions are non-breaking.
+- `tags` are drawn from a controlled vocabulary in the bundled catalog: `korea` · `example` · `util` · `pipeline` · `visualization` · `github` · `search` · `finance` · `weather` · `geo` · `dev` · `research` · `network` · `document`. Future minor versions of this spec MAY enlarge the vocabulary; vocabulary additions are non-breaking.
 - `tags` MUST NOT carry capability or auth signals. Capability lives in `sandboxOverrides`; secret-backing lives in `staticVariables`. Encoding the same fact in two places is a maintenance hazard.
 
 ### 9.3 Locale rule
@@ -453,7 +470,7 @@ Specs published in a multilingual catalog MUST follow these locale rules. The ru
 
 ## 10. Safety
 
-The two sandbox-related blocks below are the core of this specification, plus a third per-call approval block (`humanInTheLoop`, Section 10.7). The first two look similar but serve opposite directions:
+The two sandbox-related blocks below are the core of this specification; a third block, `humanInTheLoop`, covers per-call approval (Section 10.7). The first two look similar but serve opposite directions:
 
 | Block | Direction | Editable by | Stored verbatim |
 |---|---|---|---|
@@ -551,7 +568,7 @@ step 9  populate toolSafety = {
         }
 ```
 
-The algorithm is **monotonic with respect to risk**: nothing in `sandboxOverrides` can make the baseline *less* permissive than its already-allowed reach (that would be a no-op or a reduction). Removals from the baseline denylist are escalations; removals from the baseline allowlist are restrictions. See Section 10.6 for how this drives Risk Level.
+Overrides work in **both directions**: they can widen the baseline or narrow it. Removals from the baseline denylist are escalations; removals from the baseline allowlist are restrictions. See Section 10.6 for how this drives Risk Level.
 
 ### 10.3 `toolSafety` shape
 
@@ -593,10 +610,11 @@ The algorithm is **monotonic with respect to risk**: nothing in `sandboxOverride
 | `capabilities.network.hosts` | array of hostnames | Resolved egress allow list |
 | `capabilities.fileRead` | boolean | Resolved read capability |
 | `capabilities.fileWrite` | boolean | Resolved write capability |
+| `capabilities.destructive` | boolean, optional | Present and `true` only when the tool declares `destructive` (moves or deletes); omitted otherwise |
 
 `toolSafety` is the auditable record of what the runtime is committed to enforce. A conforming runtime's audit log records this block per invocation (Section 11.4); downstream consumers SHOULD treat it as authoritative for "what posture was active at this call."
 
-> **Implementation note.** In the reference Spring AI Playground runtime (v0.2.x), `toolSafety` is neither generated nor read: the bundled catalog specs carry a maintained snapshot, Tool Studio does not write one, and both enforcement and the Risk Level are derived from `sandboxOverrides` on every call. The per-invocation audit record of Section 11.4 is not implemented in the reference runtime. Consumers MUST re-run the resolver against `sandboxOverrides` rather than trusting `toolSafety`.
+> **Implementation note.** In the reference Spring AI Playground runtime (v0.2.x), `toolSafety` is neither generated nor read: every bundled catalog spec carries a snapshot that a build test (`DefaultToolSafetyManifestTest`) keeps equal to its `sandboxOverrides`, its category and the helpers its `code` calls, Tool Studio does not write one, and both enforcement and the Risk Level are derived from `sandboxOverrides` on every call. The per-invocation audit record of Section 11.4 is not implemented in the reference runtime. Consumers MUST re-run the resolver against `sandboxOverrides` rather than trusting `toolSafety`.
 
 ### 10.4 Network mode behavioral table
 
@@ -616,9 +634,11 @@ The default at the *baseline* level is `blocked`. Authors who do not declare `ne
 | `fileRead` | `fileWrite` | `safety.fs/v1` exposed? | Notes |
 |---|---|---|---|
 | `false` (or null inheriting false) | `false` | not exposed | The helper is not even installed in the runtime's `safety` object. |
-| `true` | `false` | exposed, read-only group | `writeText` throws; all other `fs.*` work, scoped under `fsBasePath`. |
+| `true` | `false` | exposed, read-only group | The read helpers work, scoped as in Section 8.3; the write helpers are not installed. |
 | `false` | `true` | exposed, write group only | The write helpers (`writeText`, `appendText`, `editText`, `copy`, `move`, `delete`, `deleteDir`) work; the read helpers are not installed. |
 | `true` | `true` | exposed, full | All `fs.*` work. |
+
+The `safety.doc/v1`, `safety.image/v1` and `safety.archive/v1` path helpers follow the same split (Section 8.3); `safety.doc.extractTextFromBytes` needs no file capability because its input comes from `fetch` or another helper.
 
 `fsBasePath` is the root the helper enforces. Any path argument the tool passes to `fs.*` is resolved relative to `fsBasePath` and then re-normalized; arguments that escape (`..` traversal) MUST be refused with a `SECURITY` `JsHelperException`.
 
@@ -629,7 +649,7 @@ The default at the *baseline* level is `blocked`. Authors who do not declare `ne
 ```text
 risk := L0
 if capabilities.network.mode == "allowlist":
-    risk := max(risk, hosts contains "*" ? L4 : L3)
+    risk := max(risk, hosts contains "*" ? L4 : L3)   # an empty hosts list adds nothing
 elif capabilities.network.mode == "strict":  risk := max(risk, L3)
 elif capabilities.network.mode == "open":    risk := max(risk, L4)
 if fileWrite:                                risk := max(risk, L4)
@@ -832,7 +852,7 @@ A normative JSON Schema 2020-12 document is bundled alongside this page:
 
 [**safe-tool-spec.schema.json**](safe-tool-spec.schema.json){download}
 
-Validate any candidate spec by loading the schema and checking it with a 2020-12 compatible validator (`ajv`, `jsonschema`, `python-jsonschema`).
+Validate any candidate spec by loading the schema and checking it with a 2020-12 compatible validator (for example `ajv`, or `jsonschema` for Python).
 
 ## 17. Canonical examples
 
@@ -930,7 +950,7 @@ Tool fetches arbitrary user-supplied URLs; SSRF guard runs in `strict` mode.
   "category": "WEB",
   "tags": ["example"],
   "params": [
-    { "name": "url", "type": "STRING", "required": true, "testValue": "https://example.com" }
+    { "name": "pageUrl", "type": "STRING", "required": true, "testValue": "https://example.com" }
   ],
   "sandboxOverrides": { "networkMode": "strict" },
   "humanInTheLoop": {

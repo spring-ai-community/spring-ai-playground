@@ -36,7 +36,7 @@ The two tabs share the same span data - they slice it differently. **Tokens & Co
 
     ---
 
-    `gen_ai.response.*` + Spring AI streaming observation timers. Provider mix, model mix, TTFT, per-chunk latency, finish reasons, embedding and image duration.
+    `gen_ai.response.*` + the app's own streaming timers. Provider mix, model mix, TTFT, per-chunk latency, embedding and image duration.
 
 </div>
 

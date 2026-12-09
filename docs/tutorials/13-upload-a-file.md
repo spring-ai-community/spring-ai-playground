@@ -42,4 +42,4 @@ description: Tutorial 13 - upload a CSV or Excel file into Agentic Chat with the
 - The turn is bounded by the [agent loop](../agent-loop-architecture.md): cancelling the upload dialog ends the request cleanly (the model is told not to re-ask this turn), and the whole pipeline runs within the per-turn round budget.
 
 !!! tip "Why this matters"
-    Data tools are only half useful if you have to paste everything in by hand. `requestFileUpload` lets an agent pull a real file into the conversation on demand, so the same **Data wrangler** or **Data analysis** preset works on the spreadsheet sitting in your Downloads folder - not just on rows you retype. The tool reference is in [Default Tool Examples](../features/default-tools/examples.md#requestFileUpload).
+    Data tools are only half useful if you have to paste everything in by hand. `requestFileUpload` lets an agent pull a real file into the conversation on demand, so the same **Data wrangler** or **Data analysis** preset works on the spreadsheet sitting in your Downloads folder - not just on rows you retype. The tool reference is in [Default Tools: Agent](../features/default-tools/agent.md#requestFileUpload).

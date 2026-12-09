@@ -13,7 +13,7 @@ This tutorial differs from [Tutorial 7](7-weather-to-slack.md) in *where* the ch
 The pattern (every recipe follows it):
 
 1. Open the closest default tool in Tool Studio.
-2. **Copy And New Tool** - gives you the same parameter shape under the name `<tool>_COPY`, with a fresh `toolId`, and drops it into **DRAFTS**.
+2. **Copy And New Tool** - gives you the same parameter shape in a new, unsaved tool named `<tool>_COPY`. **Save Draft** keeps it under **DRAFTS** until it passes its test.
 3. Rename it, adjust the parameters, and rewrite the JS action to chain the helpers you need.
 4. Open **Sandbox & Capabilities** and grant what the action needs (see the box below) - a copy starts fully locked down.
 5. Adjust the test value so Local Pass exercises the new logic. **Test Run** shows the result in the Debug Console without publishing.
@@ -30,9 +30,9 @@ The cross-platform property carries through - all five recipes use only JVM-back
 
 ## Recipe 1 - Hacker News digest (`hnDailyDigest`)
 
-**Default tools used:** [`searchHackerNews`](../features/default-tools/global.md) ・ [`openaiResponseGenerator`](../features/default-tools/examples.md)
+**Default tools used:** [`searchHackerNews`](../features/default-tools/developer.md#searchHackerNews) ・ [`openaiResponseGenerator`](../features/default-tools/agent.md#openaiResponseGenerator)
 
-**What we're building** - a tool that takes a `query` ("AI", "TypeScript", "Rust", ...), pulls the top Hacker News stories from the last 24 h, and asks the OpenAI Responses API to summarise the chatter in five bullet points. The most universally useful "morning brief" recipe.
+**What we're building** - a tool that takes a `query` ("AI", "TypeScript", "Rust", ...), pulls the newest matching Hacker News stories, and asks the OpenAI Responses API to summarize the chatter in five bullet points. The most universally useful "morning brief" recipe.
 
 **Sandbox** - set **Network mode (fetch)** to `strict`.
 
@@ -47,7 +47,7 @@ The cross-platform property carries through - all five recipes use only JVM-back
 const hitCount = hits || 10;
 const modelName = model || 'gpt-4o-mini';
 
-// 1. fetch the top stories from Algolia HN Search (anonymous)
+// 1. fetch the newest matching stories from Algolia HN Search (anonymous)
 const url = `https://hn.algolia.com/api/v1/search_by_date?` +
             `query=${encodeURIComponent(query)}&tags=story&hitsPerPage=${hitCount}`;
 const hn = await (await fetch(url)).json();
@@ -59,7 +59,7 @@ const stories = (hn.hits || []).map(h => ({
 }));
 
 // 2. ask the model for a 5-bullet digest
-const prompt = `Summarise these Hacker News stories in 5 short bullets ` +
+const prompt = `Summarize these Hacker News stories in 5 short bullets ` +
                `for a developer audience. Lead with what changed; mention ` +
                `concrete numbers and breaking news.\n\n` +
                stories.map((s, i) => `${i+1}. ${s.title} (${s.points} pts, ${s.comments} comments) - ${s.url}`).join('\n');
@@ -85,7 +85,7 @@ return { query, count: stories.length, summary, stories };
 
 ## Recipe 2 - GitHub release radar → Slack (`releaseRadar`)
 
-**Default tools used:** [`getGithubLatestRelease`](../features/default-tools/global.md) ・ [`openaiResponseGenerator`](../features/default-tools/examples.md) ・ [`sendSlackMessage`](../features/default-tools/examples.md)
+**Default tools used:** [`getGithubLatestRelease`](../features/default-tools/developer.md#getGithubLatestRelease) ・ [`openaiResponseGenerator`](../features/default-tools/agent.md#openaiResponseGenerator) ・ [`sendSlackMessage`](../features/default-tools/agent.md#sendSlackMessage)
 
 **What we're building** - takes `owner` and `repo`, fetches the latest non-draft release, asks the LLM for a three-sentence "what users will feel" digest, and posts it to a Slack channel. The single most common "ship-it" agent pattern in dev teams.
 
@@ -110,7 +110,7 @@ if (!ghResp.ok) return { ok: false, status: ghResp.status, message: ghResp.statu
 const release = await ghResp.json();
 
 // 2. AI digest
-const prompt = `Summarise these release notes in three sentences for a ` +
+const prompt = `Summarize these release notes in three sentences for a ` +
                `Slack channel. Lead with what users will feel; mention ` +
                `breaking changes if any.\n\n${release.body || '(empty body)'}`;
 const aiResp = await fetch('https://api.openai.com/v1/responses', {
@@ -141,9 +141,9 @@ return { tag: release.tag_name, publishedAt: release.published_at, url: release.
 
 ## Recipe 3 - City weather → Calendar event (`cityForecastEvent`)
 
-**Default tools used:** [`geocodeAddress`](../features/default-tools/global.md) ・ [`getOpenMeteoForecast`](../features/default-tools/global.md) ・ [`addToCalendar`](../features/default-tools/examples.md)
+**Default tools used:** [`geocodeAddress`](../features/default-tools/web-research.md#geocodeAddress) ・ [`getOpenMeteoForecast`](../features/default-tools/web-research.md#getOpenMeteoForecast) ・ [`addToCalendar`](../features/default-tools/visualization.md#addToCalendar)
 
-**What we're building** - given a city name, forward-geocode it through Nominatim, fetch tomorrow's hourly forecast from Open-Meteo, and if it is going to be sunny in the afternoon, emit an **Add to calendar** action card (the same `saip-action` block the `addToCalendar` tool produces) pre-filled with a "Beach trip" event. The user reviews the card and picks a destination (Google/Outlook/Yahoo Calendar or an `.ics` file). No keys needed - the geo, weather, and calendar pieces are all free.
+**What we're building** - given a city name, forward-geocode it through Nominatim, fetch the hourly forecast for the next three days from Open-Meteo, and if one of the afternoons looks dry (at most a 20% chance of rain), emit an **Add to calendar** action card (the same `saip-action-return-direct` block the `addToCalendar` tool produces) pre-filled with a "Beach trip" event. The user reviews the card and picks a destination (Google/Outlook/Yahoo Calendar or an `.ics` file). No keys needed - the geo, weather, and calendar pieces are all free.
 
 **Sandbox** - set **Network mode (fetch)** to `strict`.
 
@@ -205,9 +205,9 @@ return 'Found a sunny afternoon - review it and click Add to calendar.\n\n```sai
 
 ## Recipe 4 - Korea crypto kimchi-premium (`kimchiPremium`)
 
-**Default tools used:** [`getUpbitTicker` · `getBithumbTicker`](../features/default-tools/korea.md) ・ [`evalExpression`](../features/default-tools/utilities.md)
+**Default tools used:** [`getUpbitTicker` · `getBithumbTicker`](../features/default-tools/korea.md) ・ [`evalExpression`](../features/default-tools/data-math-time.md#evalExpression)
 
-**What we're building** - fetches the live BTC price from Upbit and Bithumb (both anonymous), computes the cross-exchange spread (the "kimchi premium" between Korean exchanges and the global market is a long-running phenomenon), and returns a JSON snapshot. Pure-Korea recipe - no English-speaking equivalent. No keys needed.
+**What we're building** - fetches the live BTC price from Upbit and Bithumb (both anonymous), computes the spread between the two Korean exchanges (the true "kimchi premium" compares Korean with global prices, which this recipe does not do), and returns a JSON snapshot. Pure-Korea recipe - no English-speaking equivalent. No keys needed.
 
 **Sandbox** - set **Network mode (fetch)** to `strict`.
 
@@ -246,15 +246,15 @@ return {
 
 **Test value** - `symbol`: `BTC`.
 
-**Chat prompt** - *"비트코인 김치프리미엄 지금 얼마야?"*
+**Chat prompt** - *"업비트와 빗썸의 비트코인 가격 차이 지금 얼마야?"*
 
 ---
 
 ## Recipe 5 - Filesystem pipeline (`summariseRecentLogs`)
 
-**Default tools used:** [`listDir`, `grepFile`, `sliceFile`, `writeTextFile`](../features/default-tools/filesystem.md)
+**Default tools used:** [`listDir`, `grepFile`, `sliceFile`, `writeTextFile`](../features/default-tools/files.md)
 
-**What we're building** - finds the most recent `*.log` file under a directory, greps a regex (default `ERROR`), takes the last 50 matching lines, and writes them to a summary file. Useful for chunked log directories where the agent should produce a "recent errors" digest without inhaling the whole tree.
+**What we're building** - finds the most recent `*.log` file under a directory, greps a regex (default `ERROR`), takes the last 50 of the first 200 matching lines, and writes them to a summary file. Useful for chunked log directories where the agent should produce a "recent errors" digest without inhaling the whole tree.
 
 **Sandbox** - open **Sandbox & Capabilities**, switch **Filesystem mode (safety.fs)** to `read+write` (L4), and set the **Base path** the tool may reach.
 
@@ -284,9 +284,9 @@ safety.fs.writeText(out, tail.join('\n'));
 return { ok: true, source: latest, matches: hits.length, written: out };
 ```
 
-**Test value** - `dir`: `/tmp/logs` (set `SPRING_AI_PLAYGROUND_TOOL_STUDIO_FS_BASE_PATH=/tmp` first), `pattern`: `ERROR`.
+**Test value** - `dir`: `/tmp/logs` (with the tool's **Base path** also set to `/tmp/logs`), `pattern`: `ERROR`.
 
-**Chat prompt** - *"Summarise the recent errors in /tmp/logs."*
+**Chat prompt** - *"Summarize the recent errors in /tmp/logs."*
 
 ---
 
@@ -294,7 +294,7 @@ return { ok: true, source: latest, matches: hits.length, written: out };
 
 For each recipe:
 
-- The `Drafts` badge disappears as soon as Local Pass succeeds - the tool moves to `LOCAL PASS` in the sidebar and the MCP server's Tools tab updates without restart.
+- The gray **Local Pass** chip turns green as soon as the test succeeds - the tool appears under `LOCAL PASS` in the sidebar and the MCP server's Tools tab updates without restart.
 - The Agentic Chat tool picker lists the new tool on the next turn - no reconnect needed.
 - The action invocation appears as a single MCP tool call in the chat trace, not several - that's the whole point of in-action composition.
 - Risk badge matches your sandbox edits. Every recipe that calls `fetch` needs a network mode, so Recipes 1-4 land at **L3** (`strict` = any host behind the SSRF guard; `allowlist` is also L3, `open` is L4). Recipe 5 writes files, so `read+write` puts it at **L4**.
@@ -302,7 +302,7 @@ For each recipe:
 
 ## Where to go from here
 
-- **Two-layer composition** - call a tool you just made from another new tool. Example: a `multiRepoDigest` that loops over `[{ owner, repo }, ...]`, calls `releaseRadar` per row, and rolls the summaries into a single Slack post.
+- **Two-layer composition** - reuse the action of a tool you just made inside a new one (one tool's JS cannot call another tool). Example: a `multiRepoDigest` that loops over `[{ owner, repo }, ...]`, runs the `releaseRadar` steps per row, and rolls the summaries into a single Slack post.
 - **Move from JS chain to model chain** - re-implement Recipe 3 as a Tutorial-7-style agent loop. Use `geocodeAddress` and `getOpenMeteoForecast` directly from the preset and let the model decide. Compare the trace: one MCP tool call vs two.
 - **Stress the cross-platform property** - all five recipes use only JVM-backed helpers (`fetch`, `safety.fs.*`). The same JS works on macOS, Windows, and Linux. See [Tool Studio: Cross-platform by design](../features/tool-studio/index.md#cross-platform-by-design).
 

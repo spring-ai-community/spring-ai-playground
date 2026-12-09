@@ -89,13 +89,13 @@ The `-v spring-ai-playground:/root` named volume keeps authored tools, saved too
 
 Add `-p 8282:8282` if you also want browser access to the Vaadin Inspector alongside the stdio channel - the web UI runs in the same process either way; the port mapping just exposes it. Pick a different host port (e.g. `-p 9000:8282`) if 8282 is in use.
 
-The container ships with the built-in MCP server and the authoring UI on. The **Starter 5**, Dev Essentials, Korea Toolkit (free) and File Toolkit presets need no credentials and work out of the box; catalog tools that declare an API key stay dormant until you supply the matching environment variables. Pass them with `-e NAME=value` flags on the same `docker run` line - the typical entries (`OPENAI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_PSE_ID`, `SLACK_WEBHOOK_URL`, ...) are listed in [Desktop App → Use Environment Variables for Keys and Secrets](desktop.md#9-use-environment-variables-for-keys-and-secrets). The File Toolkit preset additionally honors `SPRING_AI_PLAYGROUND_TOOL_STUDIO_FS_BASE_PATH` to set the base path for `safety.fs`; if unset it defaults to `$HOME/spring-ai-playground/workspace` inside the container (typically `/root/spring-ai-playground/workspace`).
+The container ships with the built-in MCP server and the authoring UI on. The **Starter 5**, Coding Agent, Research, Dev Essentials, Korea Toolkit (free) and File Toolkit presets need no credentials and work out of the box; catalog tools that declare an API key stay dormant until you supply the matching environment variables. Pass them with `-e NAME=value` flags on the same `docker run` line - the typical entries (`OPENAI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_PSE_ID`, `SLACK_WEBHOOK_URL`, ...) are listed in [Desktop App → Use Environment Variables for Keys and Secrets](desktop.md#9-use-environment-variables-for-keys-and-secrets). The File Toolkit preset additionally honors `SPRING_AI_PLAYGROUND_TOOL_STUDIO_FS_BASE_PATH` to set the base path for `safety.fs`; if unset it defaults to `$HOME/spring-ai-playground/workspace` inside the container (typically `/root/spring-ai-playground/workspace`).
 
 The `mcp-stdio` profile silences the CONSOLE log appender so stdout stays a clean JSON-RPC channel; rolling-file logs at `~/spring-ai-playground/logs/` are unaffected.
 
 ## From Source
 
-Use a local source run when you need development workflows or MCP STDIO transport features.
+Use a local source run for development work.
 
 ### Local development run
 
@@ -110,7 +110,7 @@ Then open `http://localhost:8282`.
 
 ### Apple Silicon and MLX models { #apple-silicon-mlx }
 
-On an Apple Silicon Mac (`arm64`), a source or `java -jar` run automatically layers a bundled **`mlx`** profile on top of the default `ollama` profile. The chat defaults and the chat model menu switch to Apple's MLX-optimized Ollama builds, which run noticeably faster on M-series hardware: the default chat model becomes `qwen3.5:4b-mlx` and `spring.ai.playground.chat.models` lists the `-mlx` builds.
+On an Apple Silicon Mac (`arm64`), a source or `java -jar` run automatically layers a bundled **`mlx`** profile on top of the default `ollama` profile. The chat defaults and the chat model menu switch to Apple's MLX-optimized Ollama builds, which run noticeably faster on M-series hardware: the default chat model becomes `qwen3.5:4b-mlx` and `spring.ai.playground.chat.models` lists the `-mlx` builds ahead of the standard ones.
 
 An `EnvironmentPostProcessor` makes this decision at startup, gated on the OS (`mac`) and architecture (`arm64`). Intel Macs, Windows, Linux, and **Docker containers - which run Linux even on an Apple Silicon host** - are unaffected and use the generic model names as-is. You still pull the `-mlx` builds into Ollama yourself; `spring.ai.ollama.init.pull-model-strategy: when_missing` pulls the configured chat and embedding models on first start.
 

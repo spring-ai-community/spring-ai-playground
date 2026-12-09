@@ -37,7 +37,7 @@ description: Tutorial 5 - RAG without tools. Use an indexed document as grounded
 
 A document source runs plain similarity search. A **pipeline** can reshape the question first, which is the difference between Naive RAG and Advanced RAG in the [Spring AI reference](https://docs.spring.io/spring-ai/reference/api/retrieval-augmented-generation.html).
 
-1. In **Vector Database**, click **New RAG Pipeline**. On the **Pre-Retrieval** tab enable **Rewrite**. On the **Retrieval** tab pick the same document as the search scope. On the **Post-Retrieval** tab untick **Re-rank by score** (it is on by default; leaving it on just adds a fourth, LLM-free stage). Save it.
+1. In **Vector Database**, click **New RAG Pipeline**. On the **Pre-Retrieval** tab enable **Rewrite**. On the **Retrieval** tab pick the same document as the search scope. On the **Post-Retrieval** tab untick **Re-rank by score** (it is on by default; leaving it on just adds a fourth, LLM-free stage). Enter a **Name**, which is required, and click **Save**.
 
 2. Back in chat, switch the RAG source to the new pipeline. Its row now reads `pipeline · stages: 3 · +1 LLM calls` - rewrite, retrieve, and augment, of which only the rewrite costs an extra model call.
 

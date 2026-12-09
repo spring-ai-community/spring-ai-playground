@@ -11,11 +11,11 @@ description: Tutorial 7 - chain two built-in tools (getWeather → sendSlackMess
 This is the canonical *"try an agentic workflow"* task on the Home checklist. No Tool Studio authoring required - both tools are pre-loaded and already passed their Local Pass.
 
 !!! warning "Slack webhook required"
-    `sendSlackMessage` posts to whatever URL is in `SLACK_WEBHOOK_URL`. Set it in the desktop launcher's **Environment Variables** (or as a shell env var when running from source) **before** launching the app. Without it, the second tool call will fail and the chain breaks at step 2.
+    `sendSlackMessage` posts to whatever URL is in `SLACK_WEBHOOK_URL`. Set it in the desktop launcher's **Environment Variables** (or as a shell env var when running from source) **before** launching the app. Without it, the tool stays under **DRAFTS** and the chat cannot call it.
 
 ## Steps
 
-1. In **Agentic Chat**, switch to a tool-capable model (`qwen3.5:9b` works; `gemma4:e4b` chains more reliably for longer prompts), open the tool menu above the prompt, tick **Manual built-in tool selection**, and pick **both** `getWeather` and `sendSlackMessage` - the per-chat selection starts empty. `sendSlackMessage` is not in the shipped **Starter 5**, so the picker does not list it on its own: once `SLACK_WEBHOOK_URL` is set (without it the tool sits under **DRAFTS** and cannot be exposed), tick it in Tool Studio's **Built-in MCP Server Native Tools** drawer (gear icon) and click **Confirm**, or leave **Dynamic tool discovery** on and let the model find it.
+1. In **Agentic Chat**, switch to a tool-capable model (`qwen3.5:9b` works; `gemma4:e4b` chains more reliably for longer prompts), open the tool menu above the prompt, tick **Manual built-in tool selection**, and pick **both** `getWeather` and `sendSlackMessage` - the per-chat selection starts empty. `sendSlackMessage` is not in the shipped **Starter 5**, so the picker does not list it on its own: once `SLACK_WEBHOOK_URL` is set (without it the tool sits under **DRAFTS** and cannot be exposed), tick it in Tool Studio's **Built-in MCP Server Native Tools** drawer (gear icon) and click **Confirm**, or use **Dynamic tool discovery** instead of manual selection and let the model find it.
 2. Send this prompt verbatim:
 
     ```text

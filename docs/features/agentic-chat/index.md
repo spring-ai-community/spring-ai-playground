@@ -43,11 +43,11 @@ The screen has three regions:
 
 ### Reasoning effort
 
-The lightbulb dropdown on the selector row sets how hard the model thinks on the **next** turn - `Off`, `Low`, `Medium`, or `High`. It is dynamic: change it between turns without starting a new chat.
+The lightbulb dropdown on the selector row sets how hard the model thinks on the **next** turn - `Off`, `Low`, `Medium`, `High`, or `Default`. It is dynamic: change it between turns without starting a new chat.
 
-![The reasoning effort dropdown open on the selector row, showing Off, Low, Medium, and High](../../assets/images/chat/chat-reasoning.png){ width="166" }
+![The reasoning effort dropdown open on the selector row, showing Off, Low, Medium, High, and Default, with Default selected](../../assets/images/chat/chat-reasoning.png){ width="166" }
 
-The control is provider-aware and only appears for models that support it. The level maps to each provider's own knobs - on OpenAI it becomes `reasoning_effort`; on Ollama it toggles thinking and its depth. `Off` sends no reasoning option at all, which is the safe default for non-reasoning models. See [Context Engineering → Reasoning effort](../../context-engineering-architecture.md#reasoning-effort) for the mapping.
+The control is provider-aware and only appears for models that support it. The level maps to each provider's own knobs - on OpenAI it becomes `reasoning_effort`; on Ollama it toggles thinking and its depth. `Default` sends no reasoning option at all, which is the safe choice for non-reasoning models; `Off` turns thinking off on Ollama and sends nothing on OpenAI. See [Context Engineering → Reasoning effort](../../context-engineering-architecture.md#reasoning-effort) for the mapping.
 
 ### Choosing tools and a RAG source
 
@@ -61,11 +61,11 @@ The **tools** icon on the selector row opens the tool popover. It is the per-cha
     - **Built-in tools** - the Local-Passed built-in tools; tick which ones this chat may call.
     - **Composed external tools** - tools re-exposed from connected external MCP servers, each risk-scored and human-in-the-loop governed.
 
-Ticking one mode unticks the other. Beside the popover, the **MCP servers** selector picks which connected external servers feed the chat - it reads **No MCP servers connected** until you connect one, and **Select MCP servers for tools** once a server is connected. It is independent of the two modes above: a selected server's tools are bound to the chat directly, and while Dynamic tool discovery is on they also join the searchable set. The **RAG source** selector grounds the conversation, taking one source at a time: either a saved retrieval pipeline (its row shows the stage count and the extra LLM calls it costs) or a single indexed document (`retrieval only`). See [Runtime: RAG in Chat](../rag/runtime.md). All of these selections are remembered per conversation.
+Ticking one mode unticks the other. Beside the popover, the **MCP servers** selector picks which connected external servers feed the chat - it reads **No MCP servers connected** until you connect one, and **Select MCP servers for tools** once a server is connected. It is independent of the two modes above: a selected server's tools are bound to the chat directly, and while Dynamic tool discovery is on they also join the searchable set. A selected or composed server that cannot be reached only drops its own tools from the turn instead of failing the chat, and its tools return once it answers again ([MCP Server Proxy](../mcp-server/proxy.md#steps) covers restarts and OAuth). The **RAG source** selector grounds the conversation, taking one source at a time: either a saved retrieval pipeline (its row shows the stage count and the extra LLM calls it costs) or a single indexed document (`retrieval only`). See [Runtime: RAG in Chat](../rag/runtime.md). All of these selections are remembered per conversation.
 
 ### Dynamic tool discovery { #dynamic-tool-discovery }
 
-By default a chat sends the model the full schema of every tool you expose - fine for a handful, but a broad agent setup can push **tens of thousands of tokens of definitions into every turn**. **Dynamic tool discovery** removes that cost: the chat hands the model a single `toolSearchTool`, and the model searches the catalog on demand instead of receiving every definition up front. Tick it at the top of the tool popover (the exposed-tools box then reads **Dynamic - searching all tools**); it stays disabled until the searchable pool clears the `tool-search.min-tools` floor (default 10), so add more in [Tool Studio](../tool-studio/index.md) if it is greyed out.
+By default a chat sends the model the full schema of every tool you expose - fine for a handful, but a broad agent setup can push **tens of thousands of tokens of definitions into every turn**. **Dynamic tool discovery** removes that cost: the chat hands the model a single `toolSearchTool`, and the model searches the catalog on demand instead of receiving every definition up front. Tick it at the top of the tool popover (the exposed-tools box then reads **Dynamic - searching all tools**); it stays disabled until the searchable pool clears the `tool-search.min-tools` floor (default 10), so add more in [Tool Studio](../tool-studio/index.md) if it is grayed out.
 
 It is also how the built-in **[Self-equipping agent](prompt-presets.md)** preset works. For the full picture - why it matters for agents, the 34-64% token-savings experiment behind it, how it lets a small local model drive a large toolbox, and the configuration - see **[Dynamic tool discovery](dynamic-tool-discovery.md)**.
 
@@ -94,14 +94,14 @@ The system prompt frames every turn. You can type one in the [settings drawer](#
 
 The **Settings** cog opens the chat model drawer - the static configuration for the conversation. Editing it and pressing **Apply & New Chat** starts a fresh conversation with the new settings.
 
-![The chat settings drawer - sections for Model, Context, Generation, and Advanced details, with the Apply and New Chat button](../../assets/images/chat/chat-settings-drawer.png){ width="732" }
+![The chat settings drawer - sections for Model, Context, Generation, and Advanced, with the Apply and New Chat button](../../assets/images/chat/chat-settings-drawer.png){ width="732" }
 
 - **Model** - the section header names the active provider (`Model - Ollama` or `Model - OpenAI`) and lets you switch the chat model.
 - **Context** - the per-chat **Recent messages** window (how many recent messages reach the model each turn; older turns stay in saved history - see [Context Engineering → Conversation memory](../../context-engineering-architecture.md#conversation-memory)) and the **system prompt** (free-text, or pre-filled from a Prompt Library preset).
 - **Generation** - temperature, top-p, frequency and presence penalty, max tokens, seed, and **stop sequences** (comma-separated; on OpenAI capped at 4).
-- **Advanced details** - a raw **provider-options JSON** editor for any option the form does not surface. It opens pre-expanded when it already holds a value.
+- **Advanced** - a raw **provider-options JSON** editor for any option the form does not surface. It opens pre-expanded when it already holds a value.
 
-![The Advanced details section expanded, showing the provider-options JSON editor](../../assets/images/chat/chat-drawer-advanced.png){ width="732" }
+![The Advanced section expanded, showing the provider-options JSON editor](../../assets/images/chat/chat-drawer-advanced.png){ width="732" }
 
 The drawer is provider-aware: the option labels, the stop-sequence cap, and the JSON placeholder change with the active provider. The full property mapping lives in [Context Engineering → Generation options](../../context-engineering-architecture.md#generation-options). Out-of-range entries (a Recent-messages or Max-Tokens below 1, or more stop sequences than the provider allows) are flagged inline; **Apply & New Chat** is blocked until you fix them, and the drawer stays open with the offending field highlighted.
 
@@ -150,7 +150,9 @@ Some built-in tools render an interactive **action card** instead of plain text 
     ![A renderChart bar card with Copy and PNG export buttons in the header](../../assets/images/chat/visualization-chart-bar.png){ width="620" }
     ![A plotPointsOnMap multi-point Leaflet map with a Light/Dark toggle](../../assets/images/chat/visualization-pointmap.png){ width="620" }
 
-    **Diagrams and images.** `renderDiagram` renders a **Mermaid** diagram (flowchart, sequence, gantt) for a process or relationship, and `showImage` embeds an image from a direct URL.
+    **Diagrams and images.** `renderDiagram` renders a **Mermaid** diagram (flowchart, sequence, gantt) for a process or relationship, and `showImage` embeds an image from a direct URL. Any tool can also return an image card as a `data:` URL (PNG, JPEG, WebP or SVG, up to 2 MB), as [`generateQrCode`](../default-tools/visualization.md#generateQrCode) does; the card gets a download button, and the image is taken out of the tool result so the model never reads the base64.
+
+    **Choice questions.** When the model needs you to decide, [`askUserChoice`](../default-tools/agent.md#askUserChoice) opens a dialog with 2 to 6 options, where you pick one or several, and optionally an **Other** field for your own answer. **Skip** or the countdown ([the approval wait](../human-in-the-loop.md#wait)) leaves the question unanswered, and the model is told so.
 
     **Diffs.** `renderDiff` shows a side-by-side text or file diff - deletions in red, additions in green - and surfaces a **"completely different"** banner when the two sides share almost nothing.
 
@@ -170,7 +172,7 @@ On the **desktop app**, a backtick-wrapped absolute path in a reply becomes clic
 
 ![A chat reply with an absolute file path rendered as a clickable link](../../assets/images/chat/clickable-file-path.png){ width="808" }
 
-It is a convenience for the [filesystem tools](../default-tools/filesystem.md), not a capability the model can trigger - only your click does anything. It is scoped server-side to the same **readable roots** (your home directory by default), and it only ever *reveals* a path, never opens or runs a file. In a plain browser, headless, or Docker run the path is just text.
+It is a convenience for the [filesystem tools](../default-tools/files.md), not a capability the model can trigger - only your click does anything. It is scoped server-side to the same **readable roots** (your home directory by default), and it only ever *reveals* a path, never opens or runs a file. In a plain browser, headless, or Docker run the path is just text.
 
 ### Message actions
 
@@ -231,7 +233,7 @@ When MCP connections are enabled, Agentic Chat can behave like an agent:
 
 When a tool requires approval, Agentic Chat **pauses and asks you to approve or decline** the call before it runs - the on-device half of [Human-in-the-Loop Approval](../human-in-the-loop.md). Declining tells the model the call was not run, so it won't silently retry. The dialog counts down the [approval wait](../human-in-the-loop.md#wait) (`m:ss left` beside **Decline**, 180 s by default); if it runs out, the call is not run and the model is told `Tool 'x' was not run: no approval within 180 s`.
 
-The loop itself is governed by the [agent loop](../../agent-loop-architecture.md): one message may run only a bounded number of tool rounds before the model is told to wrap up, repeated identical calls are short-circuited, and a cancelled upload or image request is not re-asked within the same turn - so a small local model cannot spin on the same dialog. The bounds are [configurable](../../getting-started/configuration.md#agent-loop).
+The loop itself is governed by the [agent loop](../../agent-loop-architecture.md): one message may run only a bounded number of tool rounds before the model is told to wrap up, repeated identical calls are short-circuited, and a canceled upload or image request is not re-asked within the same turn - so a small local model cannot spin on the same dialog. The bounds are [configurable](../../getting-started/configuration.md#agent-loop).
 
 ## Workflow Integration
 
@@ -254,7 +256,7 @@ For Ollama-based flows:
 - use reasoning-capable models from [Ollama's Thinking Category](https://ollama.com/search?c=thinking)
 - validate tools in MCP Inspector before relying on them in Agentic Chat
 
-The default `spring.ai.playground.chat.models` list features `qwen3.5:4b` (default, the smallest vision-capable build) plus `qwen3.5:2b` / `qwen3.5:9b`, `qwen3.6:27b` / `qwen3.6:35b` / `qwen3.8:27b` for stronger tool-oriented reasoning, the `gemma4` family (`e2b` / `e4b` / `12b` / `31b`), and `gpt-oss:20b` / `deepseek-r1:8b` as alternatives. See [Picking a Model](../../tutorials/index.md#picking-a-model) in the Tutorials for the tradeoffs.
+The default `spring.ai.playground.chat.models` list features `qwen3.5:4b` (default, the smallest vision-capable build) plus `qwen3.5:2b` / `qwen3.5:9b`, `qwen3.6:27b` / `qwen3.6:35b` / `qwen3.8:27b` / `qwen4:35b-a3b` for stronger tool-oriented reasoning, the `gemma4` family (`e2b` / `e4b` / `12b` / `26b` / `31b`), and `gpt-oss:20b` / `deepseek-r1:8b` as alternatives. See [Picking a Model](../../tutorials/index.md#picking-a-model) in the Tutorials for the tradeoffs.
 
 ## Agentic Chat Architecture Overview
 
@@ -275,7 +277,7 @@ The diagram below is included as a conceptual reference to the related agentic s
     | **LLM** | Core Model | Executes chain-based workflows and performs agentic reasoning for tool usage within a unified chat runtime. | Agentic Chat | Central reasoning and response generation; supports both deterministic workflows and agentic patterns. | Chat models; tool-aware and reasoning-capable models recommended. |
     | **Retrieval (RAG)** | Chain Workflow | Deterministic Modular RAG flow: query transformation, vector search, post-processing, and prompt augmentation, composed per pipeline. | Vector Database (Pipeline Studio) | Predictable, controllable knowledge grounding; per-pipeline Top-K, thresholds, and query-transformation stages. | Standard chat plus embedding models; query-transformation stages add a model call each. |
     | **Tools (MCP)** | Agentic Execution | Dynamic tool selection and invocation via MCP, driven by LLM reasoning and tool schemas. | Tool Studio, MCP Server | Enables external actions, multi-step reasoning, and adaptive behavior. | Tool-enabled models with function calling and reasoning support. |
-    | **Memory** | Shared Agentic State | The full conversation is kept locally; each turn the model sees a configurable trailing window, supplied through `MessageChatMemoryAdvisor` over an [`LlmWindowChatMemory`](../../context-engineering-architecture.md#conversation-memory) decorator. | Agentic Chat drawer (per-chat **Recent messages**) + `spring.ai.playground.chat.memory-max-messages` (default 10); `history-max-messages` (2000) caps the local store | Coherent multi-turn dialogue without inflating every request; the recent-context window is tunable per conversation. | Models benefit from a longer window when the task needs more history. |
+    | **Memory** | Shared Agentic State | The full conversation is kept locally; each turn the model sees a configurable trailing window, supplied through `SessionMemoryAdvisor` with a per-request window from [`ConversationMemory`](../../context-engineering-architecture.md#conversation-memory). | Agentic Chat drawer (per-chat **Recent messages**) + `spring.ai.playground.chat.memory-max-messages` (default 10); `history-max-messages` (2000) caps the local store | Coherent multi-turn dialogue without inflating every request; the recent-context window is tunable per conversation. | Models benefit from a longer window when the task needs more history. |
 
     By leveraging these elements, Agentic Chat goes beyond basic Q&A and becomes a practical environment for building effective, modular AI applications that combine workflow predictability with agentic autonomy.
 
@@ -283,8 +285,8 @@ The diagram below is included as a conceptual reference to the related agentic s
 
 Agentic Chat is a **consumer** of three inventories curated elsewhere in the Playground. Use these references to know what's available before composing a chat session:
 
-- **[Default Tools](../default-tools/index.md)** - 116 pre-loaded built-in tools (Examples · Utilities · Filesystem · Global · Korea · Visualization) callable directly from chat without any external setup. Each carries a Risk Level (L0-L5) and `${ENV_VAR}` requirements per page.
-- **[Default MCP Servers](../default-mcp-catalog/index.md)** - 58 preset external MCP server connections (Gmail, Notion, GitHub, Linear, BigQuery, Stripe, ...). One-click activation from the MCP Server sidebar adds them as tool sources for chat.
+- **[Default Tools](../default-tools/index.md)** - 247 pre-loaded built-in tools (Files & Documents · Web & Research · Developer · Data, Math & Time · Security & Crypto · Visualization & Cards · Agent · Korea) callable directly from chat without any external setup. Each carries a Risk Level (L0-L5) and `${ENV_VAR}` requirements per page.
+- **[Default MCP Servers](../default-mcp-catalog/index.md)** - 61 preset external MCP server connections (Gmail, Notion, GitHub, Linear, BigQuery, Stripe, ...). One-click activation from the MCP Server sidebar adds them as tool sources for chat.
 - **[Vector Database and RAG](../vector-database.md)** - indexed documents and the retrieval pipelines built on them, which the **RAG advisor chain** runs at chat time (`SpringAiPlaygroundRagAdvisor` short-circuits when no RAG source is selected, so retrieval is opt-in per conversation).
 
 → Try it: [Tutorials](../../tutorials/index.md) - end-to-end flows that combine Tool Studio, MCP Inspector, Vector Database, and Agentic Chat.

@@ -1,11 +1,11 @@
 videos: ep7
-description: Default MCP Servers - Data & Cloud reference: 18 preset MCP connections with transport, auth defaults, required env, and full description per card.
+description: Default MCP Servers - Data & Cloud reference: 20 preset MCP connections with transport, auth defaults, required env, and full description per card.
 
 # Default MCP Servers - Data & Cloud
 
-Object storage, managed databases (relational / analytical / document), and hosting platforms. Google Cloud entries route through Google OAuth; Microsoft entries through Azure AD tenants; the rest carry the vendor's own OAuth issuer URI. BigQuery carries the `pipeline` tag - it's the only entry on this page used as both a query target and a long-running ETL endpoint.
+Cloud file storage (Google Drive, OneDrive, Dropbox, Box), managed databases (relational / analytical / document, plus Airtable bases), and hosting platforms. Google Cloud entries route through Google OAuth; Microsoft entries through Azure AD tenants; the rest carry the authorization server the vendor's MCP server advertises in its OAuth metadata. BigQuery carries the `pipeline` tag - it's the only entry on this page used as both a query target and a long-running ETL endpoint.
 
-## Entries (18)
+## Entries (20)
 
 Click any card to expand the full spec inline - transport (Streamable HTTP / STDIO), authentication shape (OAuth 2.1 / API key / Bearer / none), required environment variables, vendor URL or stdio command, and the upstream docs link.
 
@@ -14,7 +14,7 @@ Click any card to expand the full spec inline - transport (Streamable HTTP / STD
 <div class="tcg-card tcg-card--clickable t-google" id="Google-Drive" data-tool-id="Google-Drive" data-tool-title="Google Drive" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Google Drive</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Google Drive](https://cdn.simpleicons.org/googledrive){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">storage · global · preview <span class="risk risk-l3">preview</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">storage · global · preview <span class="risk risk-l3">preview</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 List, read, and upload files in Google Drive, manage permissions, shared drives, and folder structure. Google Workspace MCP (Preview).
 </div>
@@ -33,7 +33,7 @@ List, read, and upload files in Google Drive, manage permissions, shared drives,
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`GOOGLE_DRIVE_OAUTH_CLIENT_ID`).
 
 **Stability** - PREVIEW · **Tier** - Tier 1
 
@@ -66,7 +66,7 @@ List, read, and upload files in Google Drive, manage permissions, shared drives,
 <div class="tcg-card tcg-card--clickable t-microsoft" id="OneDrive-SharePoint" data-tool-id="OneDrive-SharePoint" data-tool-title="OneDrive & SharePoint" markdown>
 <div class="tcg-name"><span class="tcg-name__text">OneDrive & SharePoint</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>:material-microsoft-onedrive:</div>
-<div class="tcg-type">storage · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">storage · global <span class="risk risk-l0">ga</span> <span class="rl rl-l5">L5</span></div>
 <div class="tcg-body" markdown>
 Browse and edit OneDrive personal files and SharePoint sites, lists, document libraries via Microsoft 365 Agent365. Requires MS_TENANT_ID.
 </div>
@@ -85,7 +85,7 @@ Browse and edit OneDrive personal files and SharePoint sites, lists, document li
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`ONEDRIVE_SHAREPOINT_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 1
 
@@ -105,10 +105,94 @@ Browse and edit OneDrive personal files and SharePoint sites, lists, document li
 </div>
 </div>
 
+<div class="tcg-card tcg-card--clickable" id="Dropbox" data-tool-id="Dropbox" data-tool-title="Dropbox" markdown>
+<div class="tcg-name"><span class="tcg-name__text">Dropbox</span> <span class="cost">🔐</span></div>
+<div class="tcg-art" markdown>![Dropbox](https://cdn.simpleicons.org/dropbox){ width="40" .tcg-favicon }</div>
+<div class="tcg-type">storage · global · beta <span class="risk risk-l4">beta</span> <span class="rl rl-l1">L1</span></div>
+<div class="tcg-body" markdown>
+Browse, search, read, and organize Dropbox files and folders, manage shared links and file requests, restore earlier versions, and send Dropbox Sign signature requests. Dropbox's official remote MCP (beta), the same Dropbox connection ChatGPT ships built in.
+</div>
+<div class="tcg-stats" markdown>
+<div class="tcg-stats__line" markdown>**Vendor** &nbsp; Dropbox · T1 vendor</div>
+<div class="tcg-stats__line" markdown>**Auth** &nbsp; &nbsp; &nbsp; &nbsp;OAuth 2.1</div>
+</div>
+<div class="tcg-cta">Click for transport · auth · required env · description · docs</div>
+<div class="tcg-detail-template" hidden markdown>
+
+**Vendor** - Dropbox (vendor-official)
+
+**Transport** - Streamable HTTP
+
+**URL** - `https://mcp.dropbox.com/mcp`
+
+**Auth** - OAuth 2.1
+
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
+
+**Stability** - BETA · **Tier** - Tier 1
+
+**Required env** - -
+
+**Tags** - global · beta
+
+**Tools** - published by the vendor and discovered live on connect; its [MCP docs](https://help.dropbox.com/integrations/connect-dropbox-mcp-server) don't enumerate tool names, so open the [Inspector](../mcp-server/inspector.md#tools) after Save & Connect for the live tools and their recomputed levels.
+
+**Description**
+
+Browse, search, read, and organize Dropbox files and folders, manage shared links and file requests, restore earlier versions, and send Dropbox Sign signature requests. Dropbox's official remote MCP (beta), the same Dropbox connection ChatGPT ships built in.
+
+
+**Docs** - [https://help.dropbox.com/integrations/connect-dropbox-mcp-server](https://help.dropbox.com/integrations/connect-dropbox-mcp-server)
+
+</div>
+</div>
+
+<div class="tcg-card tcg-card--clickable" id="Box" data-tool-id="Box" data-tool-title="Box" markdown>
+<div class="tcg-name"><span class="tcg-name__text">Box</span> <span class="cost">🔐</span></div>
+<div class="tcg-art" markdown>![Box](https://cdn.simpleicons.org/box){ width="40" .tcg-favicon }</div>
+<div class="tcg-type">storage · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
+<div class="tcg-body" markdown>
+Search, read, and organize Box files and folders, and ask Box AI questions over your content. Box's official remote MCP.
+</div>
+<div class="tcg-stats" markdown>
+<div class="tcg-stats__line" markdown>**Vendor** &nbsp; Box · T2 vendor</div>
+<div class="tcg-stats__line" markdown>**Auth** &nbsp; &nbsp; &nbsp; &nbsp;OAuth 2.1</div>
+</div>
+<div class="tcg-cta">Click for transport · auth · required env · description · docs</div>
+<div class="tcg-detail-template" hidden markdown>
+
+**Vendor** - Box (vendor-official)
+
+**Transport** - Streamable HTTP
+
+**URL** - `https://mcp.box.com`
+
+**Auth** - OAuth 2.1
+
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`BOX_OAUTH_CLIENT_ID`).
+
+**Stability** - GA · **Tier** - Tier 2
+
+**Required env** - `BOX_OAUTH_CLIENT_ID`
+
+**Tags** - global
+
+**Tools** - published by the vendor and discovered live on connect; its [MCP docs](https://developer.box.com/guides/box-mcp/remote) don't enumerate tool names, so open the [Inspector](../mcp-server/inspector.md#tools) after Save & Connect for the live tools and their recomputed levels.
+
+**Description**
+
+Search, read, and organize Box files and folders, and ask Box AI questions over your content. Box's official remote MCP.
+
+
+**Docs** - [https://developer.box.com/guides/box-mcp/remote](https://developer.box.com/guides/box-mcp/remote)
+
+</div>
+</div>
+
 <div class="tcg-card tcg-card--clickable" id="Cloudflare" data-tool-id="Cloudflare" data-tool-title="Cloudflare" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Cloudflare</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Cloudflare](https://cdn.simpleicons.org/cloudflare){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Cloudflare umbrella covering Workers, R2, KV, D1, Workers AI, Browser Rendering, Hyperdrive, Queues, Logs, and observability.
 </div>
@@ -127,11 +211,11 @@ Cloudflare umbrella covering Workers, R2, KV, D1, Workers AI, Browser Rendering,
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 2
 
-**Required env** - `CLOUDFLARE_OAUTH_CLIENT_ID`
+**Required env** - -
 
 **Tags** - global
 
@@ -150,7 +234,7 @@ Cloudflare umbrella covering Workers, R2, KV, D1, Workers AI, Browser Rendering,
 <div class="tcg-card tcg-card--clickable" id="Vercel" data-tool-id="Vercel" data-tool-title="Vercel" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Vercel</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Vercel](https://cdn.simpleicons.org/vercel){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Inspect and manage Vercel projects, deployments, domains, environment variables, and observability via OAuth.
 </div>
@@ -169,11 +253,11 @@ Inspect and manage Vercel projects, deployments, domains, environment variables,
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 2
 
-**Required env** - `VERCEL_OAUTH_CLIENT_ID`
+**Required env** - -
 
 **Tags** - global
 
@@ -192,7 +276,7 @@ Inspect and manage Vercel projects, deployments, domains, environment variables,
 <div class="tcg-card tcg-card--clickable" id="Netlify" data-tool-id="Netlify" data-tool-title="Netlify" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Netlify</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Netlify](https://cdn.simpleicons.org/netlify){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Manage Netlify sites, deploys, build hooks, edge functions, and form submissions via OAuth.
 </div>
@@ -211,11 +295,11 @@ Manage Netlify sites, deploys, build hooks, edge functions, and form submissions
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 2
 
-**Required env** - `NETLIFY_OAUTH_CLIENT_ID`
+**Required env** - -
 
 **Tags** - global
 
@@ -234,7 +318,7 @@ Manage Netlify sites, deploys, build hooks, edge functions, and form submissions
 <div class="tcg-card tcg-card--clickable" id="Heroku" data-tool-id="Heroku" data-tool-title="Heroku" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Heroku</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>:material-cloud-cog-outline:</div>
-<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Inspect Heroku apps, dynos, releases, config vars, addons, and logs via OAuth.
 </div>
@@ -253,11 +337,11 @@ Inspect Heroku apps, dynos, releases, config vars, addons, and logs via OAuth.
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 2
 
-**Required env** - `HEROKU_OAUTH_CLIENT_ID`
+**Required env** - -
 
 **Tags** - global
 
@@ -288,7 +372,7 @@ Inspect Heroku apps, dynos, releases, config vars, addons, and logs via OAuth.
 <div class="tcg-card tcg-card--clickable" id="Render" data-tool-id="Render" data-tool-title="Render" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Render</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Render](https://cdn.simpleicons.org/render){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Manage Render web services, background workers, cron jobs, and deploys via OAuth.
 </div>
@@ -307,7 +391,7 @@ Manage Render web services, background workers, cron jobs, and deploys via OAuth
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`RENDER_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 2
 
@@ -342,7 +426,7 @@ Manage Render web services, background workers, cron jobs, and deploys via OAuth
 <div class="tcg-card tcg-card--clickable t-google" id="Google-Cloud-Run" data-tool-id="Google-Cloud-Run" data-tool-title="Google Cloud Run" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Google Cloud Run</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Google Cloud Run](https://cdn.simpleicons.org/googlecloud){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">cloud · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Deploy and manage Cloud Run services, revisions, traffic splits, and jobs. Uses Google OAuth with the cloud-platform scope.
 </div>
@@ -361,7 +445,7 @@ Deploy and manage Cloud Run services, revisions, traffic splits, and jobs. Uses 
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`GOOGLE_CLOUD_RUN_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 2
 
@@ -391,7 +475,7 @@ Deploy and manage Cloud Run services, revisions, traffic splits, and jobs. Uses 
 <div class="tcg-card tcg-card--clickable t-google" id="Google-Cloud-Storage" data-tool-id="Google-Cloud-Storage" data-tool-title="Google Cloud Storage" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Google Cloud Storage</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Google Cloud Storage](https://cdn.simpleicons.org/googlecloud){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">storage · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">storage · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Manage GCS buckets and objects - list, upload, download, IAM, lifecycle rules. Uses Google OAuth.
 </div>
@@ -410,7 +494,7 @@ Manage GCS buckets and objects - list, upload, download, IAM, lifecycle rules. U
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`GOOGLE_CLOUD_STORAGE_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 2
 
@@ -442,7 +526,7 @@ Manage GCS buckets and objects - list, upload, download, IAM, lifecycle rules. U
 <div class="tcg-card tcg-card--clickable t-google" id="BigQuery" data-tool-id="BigQuery" data-tool-title="BigQuery" markdown>
 <div class="tcg-name"><span class="tcg-name__text">BigQuery</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![BigQuery](https://cdn.simpleicons.org/googlebigquery){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">database · global · pipeline <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">database · global · pipeline <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Query datasets, manage tables and views, and run jobs in Google BigQuery. Google OAuth with the bigquery scope.
 </div>
@@ -461,7 +545,7 @@ Query datasets, manage tables and views, and run jobs in Google BigQuery. Google
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`BIGQUERY_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 2
 
@@ -492,7 +576,7 @@ Query datasets, manage tables and views, and run jobs in Google BigQuery. Google
 <div class="tcg-card tcg-card--clickable" id="Neon" data-tool-id="Neon" data-tool-title="Neon" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Neon</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Neon](https://cdn.simpleicons.org/neon){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Provision and query Neon serverless Postgres - branches, roles, schema migrations, query analysis. OAuth.
 </div>
@@ -511,11 +595,11 @@ Provision and query Neon serverless Postgres - branches, roles, schema migration
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 2
 
-**Required env** - `NEON_OAUTH_CLIENT_ID`
+**Required env** - -
 
 **Tags** - global
 
@@ -546,7 +630,7 @@ Provision and query Neon serverless Postgres - branches, roles, schema migration
 <div class="tcg-card tcg-card--clickable" id="Supabase" data-tool-id="Supabase" data-tool-title="Supabase" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Supabase</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Supabase](https://cdn.simpleicons.org/supabase){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Manage Supabase projects end-to-end - Postgres queries, Auth users, Storage buckets, Edge Functions. OAuth.
 </div>
@@ -565,11 +649,11 @@ Manage Supabase projects end-to-end - Postgres queries, Auth users, Storage buck
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 2
 
-**Required env** - `SUPABASE_OAUTH_CLIENT_ID`
+**Required env** - -
 
 **Tags** - global
 
@@ -600,7 +684,7 @@ Manage Supabase projects end-to-end - Postgres queries, Auth users, Storage buck
 <div class="tcg-card tcg-card--clickable" id="PlanetScale" data-tool-id="PlanetScale" data-tool-title="PlanetScale" markdown>
 <div class="tcg-name"><span class="tcg-name__text">PlanetScale</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![PlanetScale](https://cdn.simpleicons.org/planetscale){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Query PlanetScale MySQL databases, manage branches, deploy schema changes via OAuth.
 </div>
@@ -619,11 +703,11 @@ Query PlanetScale MySQL databases, manage branches, deploy schema changes via OA
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 2
 
-**Required env** - `PLANETSCALE_OAUTH_CLIENT_ID`
+**Required env** - -
 
 **Tags** - global
 
@@ -652,7 +736,7 @@ Query PlanetScale MySQL databases, manage branches, deploy schema changes via OA
 <div class="tcg-card tcg-card--clickable t-google" id="Cloud-SQL" data-tool-id="Cloud-SQL" data-tool-title="Google Cloud SQL" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Google Cloud SQL</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Google Cloud SQL](https://cdn.simpleicons.org/googlecloud){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l5">L5</span></div>
 <div class="tcg-body" markdown>
 Administer Google Cloud SQL instances (MySQL, Postgres, SQL Server) - databases, users, backups, and queries.
 </div>
@@ -671,7 +755,7 @@ Administer Google Cloud SQL instances (MySQL, Postgres, SQL Server) - databases,
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`CLOUD_SQL_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 2
 
@@ -706,7 +790,7 @@ Administer Google Cloud SQL instances (MySQL, Postgres, SQL Server) - databases,
 <div class="tcg-card tcg-card--clickable t-google" id="Spanner" data-tool-id="Spanner" data-tool-title="Google Cloud Spanner" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Google Cloud Spanner</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Google Cloud Spanner](https://cdn.simpleicons.org/googlecloud){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Query Google Cloud Spanner instances and databases - globally distributed, strong consistency, SQL.
 </div>
@@ -725,7 +809,7 @@ Query Google Cloud Spanner instances and databases - globally distributed, stron
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`SPANNER_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 2
 
@@ -759,7 +843,7 @@ Query Google Cloud Spanner instances and databases - globally distributed, stron
 <div class="tcg-card tcg-card--clickable t-google" id="Firestore" data-tool-id="Firestore" data-tool-title="Google Cloud Firestore" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Google Cloud Firestore</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Google Cloud Firestore](https://cdn.simpleicons.org/firebase){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Query and manage Firestore documents, collections, composite indexes, and security rules via Google OAuth.
 </div>
@@ -778,7 +862,7 @@ Query and manage Firestore documents, collections, composite indexes, and securi
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`FIRESTORE_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 2
 
@@ -808,65 +892,44 @@ Query and manage Firestore documents, collections, composite indexes, and securi
 </div>
 </div>
 
-<div class="tcg-card tcg-card--clickable" id="SQLite" data-tool-id="SQLite" data-tool-title="SQLite" markdown>
-<div class="tcg-name"><span class="tcg-name__text">SQLite</span> <span class="cost">🛠</span></div>
-<div class="tcg-art" markdown>![SQLite](https://cdn.simpleicons.org/sqlite){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">database · global · community <span class="risk risk-l0">ga</span> <span class="rl rl-l3">L3</span></div>
+<div class="tcg-card tcg-card--clickable" id="Airtable" data-tool-id="Airtable" data-tool-title="Airtable" markdown>
+<div class="tcg-name"><span class="tcg-name__text">Airtable</span> <span class="cost">🔐</span></div>
+<div class="tcg-art" markdown>![Airtable](https://cdn.simpleicons.org/airtable){ width="40" .tcg-favicon }</div>
+<div class="tcg-type">database · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
-[macOS] Query a local SQLite database - SELECT, schema introspection, plus INSERT/UPDATE/DELETE when permitted. The activated form is pre-filled to run: uvx mcp-server-sqlite --db-path...
+List bases and tables, read the schema, and search, create, and update records. Airtable's official remote MCP.
 </div>
 <div class="tcg-stats" markdown>
-<div class="tcg-stats__line" markdown>**Vendor** &nbsp; modelcontextprotocol/servers-archived · T2 community</div>
-<div class="tcg-stats__line" markdown>**Auth** &nbsp; &nbsp; &nbsp; &nbsp;STDIO</div>
+<div class="tcg-stats__line" markdown>**Vendor** &nbsp; Airtable · T2 vendor</div>
+<div class="tcg-stats__line" markdown>**Auth** &nbsp; &nbsp; &nbsp; &nbsp;OAuth 2.1</div>
 </div>
 <div class="tcg-cta">Click for transport · auth · required env · description · docs</div>
 <div class="tcg-detail-template" hidden markdown>
 
-**Vendor** - modelcontextprotocol/servers-archived (community-maintained)
+**Vendor** - Airtable (vendor-official)
 
-**Transport** - STDIO
+**Transport** - Streamable HTTP
 
-**Command** - `uvx`
+**URL** - `https://mcp.airtable.com/mcp`
 
-**Args** - `mcp-server-sqlite --db-path /absolute/path/to/your.db`
+**Auth** - OAuth 2.1
 
-**OS variants** - mac · linux · win (catalog picks the entry matching the host OS automatically; every OS runs it with `uvx`).
-
-**Auth** - STDIO
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 2
 
 **Required env** - -
 
-**Tags** - global · community
+**Tags** - global
 
-**Tools** - discovered on connect; community-trust STDIO with no per-tool descriptors, so each tool composes to <span class="rl rl-l3">L3 - Moderate</span> on its own connection's [Inspector](../mcp-server/inspector.md#tools). `write_query` runs INSERT / UPDATE / DELETE, but the *tool name* carries no irreversible verb so no floor fires - the SQL it carries is what to review:
-
-??? abstract "Tools (6) - read_query · write_query · create_table · list_tables · describe-table · append_insight"
-    - **`read_query`** - run a SELECT and return rows. <span class="rl rl-l3">L3 - Moderate</span>
-    - **`write_query`** - run an INSERT / UPDATE / DELETE statement. <span class="rl rl-l3">L3 - Moderate</span>
-    - **`create_table`** - create a new table. <span class="rl rl-l3">L3 - Moderate</span>
-    - **`list_tables`** - list all tables in the database. <span class="rl rl-l3">L3 - Moderate</span>
-    - **`describe-table`** - show a table's schema (hyphen, not underscore - verbatim from the server). <span class="rl rl-l3">L3 - Moderate</span>
-    - **`append_insight`** - append a business insight to the memo resource. <span class="rl rl-l3">L3 - Moderate</span>
+**Tools** - published by the vendor and discovered live on connect; its [MCP docs](https://support.airtable.com/docs/using-the-airtable-mcp-server) don't enumerate tool names, so open the [Inspector](../mcp-server/inspector.md#tools) after Save & Connect for the live tools and their recomputed levels.
 
 **Description**
 
-[macOS] Query a local SQLite database - SELECT, schema introspection, plus INSERT/UPDATE/DELETE when permitted.
-
-Prereq: install uv on macOS.
-  brew install uv
-
-The activated form is pre-filled to run:
-  uvx mcp-server-sqlite --db-path /absolute/path/to/your.db
-
-Required arg:
-  --db-path <path>                  # absolute path to the .db file
-
-Security: writes are allowed by default - point at a copy of the DB or a read-only mount if you don't want the agent modifying production data. Reference server is archived; community forks active.
+List bases and tables, read the schema, and search, create, and update records. Airtable's official remote MCP.
 
 
-**Docs** - [https://github.com/modelcontextprotocol/servers-archived/tree/main/src/sqlite](https://github.com/modelcontextprotocol/servers-archived/tree/main/src/sqlite)
+**Docs** - [https://support.airtable.com/docs/using-the-airtable-mcp-server](https://support.airtable.com/docs/using-the-airtable-mcp-server)
 
 </div>
 </div>
@@ -874,7 +937,7 @@ Security: writes are allowed by default - point at a copy of the DB or a read-on
 <div class="tcg-card tcg-card--clickable" id="KOSIS" data-tool-id="KOSIS" data-tool-title="KOSIS National Statistics" markdown>
 <div class="tcg-name"><span class="tcg-name__text">KOSIS National Statistics</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-chart-box-outline:</div>
-<div class="tcg-type">public data · korea · preview <span class="risk risk-l3">preview</span> <span class="rl rl-l2">L2</span></div>
+<div class="tcg-type">korea · statistics <span class="risk risk-l3">preview</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Query Korea's official national statistics in natural language, straight from KOSIS. Official pilot MCP server operated by the National Data Office - 1,360+ approved statistics and 260,000+ tables (population, prices, housing, employment, OECD comparisons). No API key, read-only.
 </div>
@@ -891,7 +954,7 @@ Query Korea's official national statistics in natural language, straight from KO
 
 **URL** - `https://kosismcp2026.vercel.app`
 
-**Endpoint** - `/api/mcp` - keep the path in the separate Endpoint field; the Streamable HTTP transport defaults to `/mcp` and resolves the endpoint against the base URL, so a URL carrying the full path with Endpoint left empty resolves to `https://kosismcp2026.vercel.app/mcp` and the handshake fails
+**Endpoint** - `/api/mcp` - the entry keeps the path in the separate Endpoint field; a URL that carries the full path with Endpoint left blank works too
 
 **Auth** - None (public pilot, read-only)
 
@@ -931,34 +994,39 @@ PILOT SERVICE (opened 2026-07-08): the endpoint URL may change and availability 
 
 ## Workflow combinations { #combinations }
 
-The 18 entries on this page span object storage, managed databases, hosting platforms, and public statistics. They compose naturally as **data-pipeline assemblies**:
+The 20 entries on this page span cloud file storage, managed databases, hosting platforms, and public statistics. They compose naturally as **data-pipeline assemblies**:
 
 - **Analytics report → dashboard upload** - `BigQuery` (run the query) + `Google Cloud Storage` (drop the CSV) + `Cloudflare` (purge the cache so the next dashboard hit is fresh).
-- **Cross-cloud DB read** - `Supabase` (Postgres-flavoured) + `Neon` (serverless Postgres) + `PlanetScale` (Vitess-on-MySQL). Same SQL surface, three providers - useful for cost / latency comparisons.
+- **Cross-cloud DB read** - `Supabase` (Postgres-flavored) + `Neon` (serverless Postgres) + `PlanetScale` (Vitess-on-MySQL). SQL on three providers - useful for cost / latency comparisons.
 - **Deploy + verify** - `Vercel` (deploy) + `Netlify` (alternative target for the same build) + `Render` (worker tier). Pick whichever matches the project, but keep all three active if you maintain mixed-host fleets.
 - **Google-stack data flow** - `Google Cloud Run` (job) + `Google Cloud SQL` (transactional store) + `BigQuery` (warehouse) + `Google Cloud Storage` (artifacts). One OAuth issuer (`accounts.google.com`) covers all four.
 - **OneDrive / SharePoint document ingest** - `OneDrive & SharePoint` + downstream `Notion` (Productivity page) for staging into a doc store.
+- **Shared folders to a table** - `Dropbox` or `Box` (find and read the files) + `Airtable` (write one record per file). The same shape as [Tutorial 24](../../tutorials/24-documents-to-spreadsheet.md), with cloud folders instead of local ones.
 
 ## Auth & secrets { #auth-secrets }
 
-Every remote entry uses OAuth 2.1 except the public KOSIS pilot, which needs no auth. One stdio entry needs no env at all.
+Every entry uses OAuth 2.1 except the public KOSIS pilot, which needs no auth. The issuer is the authorization server each MCP server names in its `/.well-known/oauth-protected-resource` metadata, so the token you get is one that server accepts.
 
 | Connection family | OAuth issuer | Extra env |
 |---|---|---|
-| Google Drive / Cloud Run / Cloud Storage / Cloud SQL / Cloud Spanner / Cloud Firestore / BigQuery | `https://accounts.google.com` (per-product scopes) | - |
-| OneDrive & SharePoint | `https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0` | `MS_TENANT_ID` |
-| Cloudflare | Cloudflare OAuth | - |
-| Vercel | Vercel OAuth | - |
-| Netlify | Netlify OAuth | - |
-| Heroku | Heroku OAuth | - |
-| Render | Render OAuth | - |
-| Neon | Neon OAuth | - |
-| Supabase | Supabase OAuth | - |
-| PlanetScale | PlanetScale OAuth | - |
+| Google Drive / Cloud Run / Cloud Storage / Cloud SQL / Cloud Spanner / Cloud Firestore / BigQuery | `https://accounts.google.com` (per-product scopes) | the product's `*_OAUTH_CLIENT_ID` (for example `BIGQUERY_OAUTH_CLIENT_ID`) |
+| OneDrive & SharePoint | `https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0` | `MS_TENANT_ID`, `ONEDRIVE_SHAREPOINT_OAUTH_CLIENT_ID` |
+| Dropbox | `https://www.dropbox.com` | - (beta) |
+| Box | `https://api.box.com` | `BOX_OAUTH_CLIENT_ID` |
+| Airtable | `https://airtable.com/oauth2/v1` (records read/write and schema read scopes) | - |
+| Cloudflare | `https://mcp.cloudflare.com` | - |
+| Vercel | `https://vercel.com` | - |
+| Netlify | Explicit endpoints on `netlify-mcp.netlify.app` (`/oauth-server/auth`, `/oauth-server/token`); its issuer ends in `/`, which issuer discovery cannot match | - |
+| Heroku | `https://mcp.heroku.com` | - |
+| Render | `https://api.render.com` | `RENDER_OAUTH_CLIENT_ID` |
+| Neon | `https://mcp.neon.tech` | - |
+| Supabase | `https://api.supabase.com` | - |
+| PlanetScale | `https://api.planetscale.com` | - |
 | KOSIS (public pilot) | None | Read-only; endpoint may change while in PREVIEW |
-| SQLite (stdio) | None | `uv` installed; set the database file after `--db-path` |
 
-Google Cloud entries each request a specific scope - `bigquery` for BigQuery, `cloud-platform` for Cloud Run, `spanner.data` for Spanner. Spring AI Playground stores the granted refresh token under `~/spring-ai-playground/mcp/oauth-tokens/` so you don't reauthorise on every restart.
+Google Cloud entries each request a specific scope - `bigquery` for BigQuery, `cloud-platform` for Cloud Run, `spanner.data` for Spanner. Spring AI Playground stores the granted refresh token under `~/spring-ai-playground/mcp/oauth-tokens/` so you don't reauthorize on every restart.
+
+**OAuth client.** Dropbox, Airtable, Cloudflare, Vercel, Netlify, Heroku, Neon, Supabase and PlanetScale register the playground as their own client on **Save & Connect** ([automatic client registration](index.md#automatic-oauth-client)), so you only click **Authorize**. The seven Google entries, OneDrive & SharePoint, Box and Render don't offer automatic registration: register an OAuth app with the vendor and set the `*_OAUTH_CLIENT_ID` variable its card lists.
 
 ## Picking guide { #picking-guide }
 
@@ -967,9 +1035,11 @@ Google Cloud entries each request a specific scope - `bigquery` for BigQuery, `c
 | Hot OLAP / dataset queries | `BigQuery` |
 | Transactional Postgres, serverless | `Neon` · `Supabase` |
 | Transactional MySQL, sharded | `PlanetScale` |
-| Long-tail document DB | `Google Cloud Firestore` |
+| Document database | `Google Cloud Firestore` |
 | Cheap blob store | `Google Cloud Storage` |
-| Same store with versioning + ACLs | `OneDrive & SharePoint` (`MS_TENANT_ID` required) |
+| Personal or team file folders | `Dropbox` · `Box` · `Google Drive` |
+| A spreadsheet-like database people already edit | `Airtable` |
+| File storage with versioning + ACLs | `OneDrive & SharePoint` (`MS_TENANT_ID` required) |
 | Edge / CDN | `Cloudflare` |
 | Static-first hosting | `Vercel` · `Netlify` |
 | Container-on-managed-runtime | `Google Cloud Run` · `Render` · `Heroku` |

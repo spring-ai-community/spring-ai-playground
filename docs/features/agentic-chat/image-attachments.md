@@ -40,7 +40,7 @@ workspace/Chat-a1b2c3/images/
 └── 4e73726bd2c9...d62c25.json    # metadata: original file name, MIME type, size, EXIF
 ```
 
-Attaching the same image twice in a conversation stores it once, and images never leak across conversations - the same per-conversation isolation as the [filesystem tools' workspace](../default-tools/filesystem.md). The hash doubles as a stable reference the model can use later (see [describeImage](#describeimage-re-reference-an-earlier-image)).
+Attaching the same image twice in a conversation stores it once, and images never leak across conversations - the same per-conversation isolation as the [filesystem tools' workspace](../default-tools/files.md). The hash doubles as a stable reference the model can use later (see [describeImage](#describeimage-re-reference-an-earlier-image)).
 
 ## Sending and rendering
 
@@ -58,8 +58,8 @@ Not every model can see. The playground checks *before* you send:
 | State | What you see |
 |---|---|
 | Vision tensors present | No warning - attach and go |
-| No vision capability | "This model can't process images. Select a vision-capable model." |
-| Capability flag without tensors (mlx) | "Reports vision support but ships no vision tensors... pick a non-mlx GGUF vision model." |
+| No vision capability | `"<model>" can't process images. Select a vision-capable model.` |
+| Capability flag without tensors (mlx) | `"<model>" reports vision support but ships no vision tensors ... Pick a non-mlx GGUF vision model to analyze images.` |
 
 The warning fires at attach time but never blocks the send - you stay in control.
 
@@ -68,19 +68,19 @@ The warning fires at attach time but never blocks the send - you stay in control
 
 ## Errors and timeouts
 
-If a non-vision model is sent an image anyway, provider errors are translated into actionable messages ("This model can't process images. Pick a vision-capable model...") instead of raw HTTP bodies. A stream that goes silent is cut off after 5 minutes with a retry hint - local vision models can take a minute or two before the first token on a cold start, so the window is generous.
+If a non-vision model is sent an image anyway, provider errors are translated into actionable messages ("This model can't process images. Pick a vision-capable model...") instead of raw HTTP bodies. The first token may take up to 10 minutes by default (the [per-call read timeout](../rag/runtime.md#timeouts-with-local-models)), because local vision models can take a minute or two on a cold start; after that, a stream that goes silent for 5 minutes is cut off with a retry hint.
 
 ## describeImage: re-reference an earlier image
 
 Attached images do not need to be re-sent to be discussed again. The **`describeImage`** default tool lets the model re-summon any stored image mid-conversation:
 
 - *"What was in the background of that photo I sent earlier?"* - the model calls `describeImage`, the chat loads the stored image by its hash, and attaches it to the next model call. This works even when the original turn has fallen out of the [context window](../../context-engineering-architecture.md#conversation-memory).
-- If several images match, the chat opens a **chooser dialog**; if none exist, it opens an **upload dialog** - the same human-in-the-loop seam as [tool approval](../../tutorials/11-human-approval.md) and [`requestFileUpload`](../default-tools/examples.md#requestFileUpload).
+- If several images match, the chat opens a **chooser dialog**; if none exist, it opens an **upload dialog** - the same human-in-the-loop seam as [tool approval](../../tutorials/11-human-approval.md) and [`requestFileUpload`](../default-tools/agent.md#requestFileUpload).
 
-The tool reference is in [Default Tool Examples](../default-tools/examples.md#describeImage). The **[Image analyst](prompt-presets.md#image-analyst)** preset packages the whole loop - analyze an attached image, tabulate findings with `renderTable`, read the EXIF sidecars to map geotagged photos with `plotPointsOnMap`, and export tables as CSV ([Tutorial 14](../../tutorials/14-analyze-an-image.md) walks the map scenario end to end).
+The tool reference is in [Default Tools: Agent](../default-tools/agent.md#describeImage). The **[Image analyst](prompt-presets.md#image-analyst)** preset packages the whole loop - analyze an attached image, tabulate findings with `renderTable`, read the EXIF sidecars to map geotagged photos with `plotPointsOnMap`, and export tables as CSV ([Tutorial 14](../../tutorials/14-analyze-an-image.md) walks the map scenario end to end).
 
 ## Privacy notes
 
 - Images are optimized and stored **locally** under the playground home; with a local provider they are never transmitted anywhere else.
 - EXIF metadata - **including GPS location** if the photo has it - is preserved in the local metadata store so the model can answer "where was this taken?". Nothing strips it, so treat conversations with remote providers accordingly.
-- Conversation files store only image *references* (hash, file name, MIME type). Deleting a conversation offers an "Also delete workspace file(s)" checkbox - checked by default, it removes the stored images with the chat; uncheck it to keep them on disk.
+- Conversation files store only image *references* (hash, file name, MIME type). Deleting a conversation offers an "Also delete N workspace file(s) created by this chat" checkbox - checked by default, it removes the stored images with the chat; uncheck it to keep them on disk.

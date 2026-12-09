@@ -30,7 +30,7 @@ The discriminator that powers the Tool Studio / MCP Servers split is `McpToolObs
 
     ---
 
-    `spring.ai.tool` spans that run in-process, through the built-in server's loopback, or against a tool the built-in server proxies, plus external-client calls and denied calls + `sandbox.guard.blocked` counter. Tool latency, error rate, sandbox prevention count.
+    `spring.ai.tool` spans that run in-process, through the built-in server's loopback, or against a tool the built-in server proxies, plus external-client calls and denied calls + `saip.tool_studio.sandbox.blocked` counter. Tool latency, error rate, sandbox prevention count.
 
 -   :material-server:{ .lg .middle } **[MCP Servers](mcp-servers.md)**
 
@@ -60,7 +60,7 @@ The discriminator that powers the Tool Studio / MCP Servers split is `McpToolObs
 
     ---
 
-    `saip.risk.signal` / `saip.tool.risk` counters + sandbox, HITL, and tamper signals. MCP risk model (L0-L5) distribution, poisoning hits, integrity tamper rejects, human-approval rate.
+    `saip.risk.signal` counter, `saip.tool.risk.level` of each tool call + sandbox, HITL, and tamper signals. MCP risk model (L0-L5) distribution, poisoning hits, integrity tamper rejects, human-approval rate.
 
 </div>
 

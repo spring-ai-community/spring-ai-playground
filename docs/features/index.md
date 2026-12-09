@@ -12,13 +12,13 @@ Spring AI Playground is organized around six product surfaces, designed to be un
     ---
 
     Low-code authoring environment for JavaScript-based tools.
-    Deny-first sandbox, Draft state, MCP server preset catalog, per-tool sandbox capability overrides.
+    Deny-first sandbox, Draft state, the [default tool catalog](default-tools/index.md) and its presets, per-tool sandbox capability overrides.
 
 -   :material-connection:{ .lg .middle } **[MCP Server](mcp-server/index.md)**
 
     ---
 
-    Built-in MCP server over Streamable HTTP, external connections via HTTP / SSE / STDIO / OAuth 2.1, a multi-tab Inspector for tools, resources, prompts, and client primitives, and a preset catalog of 58 preset MCP servers (50 vendor-official remote + 8 community stdio) activatable from the sidebar - see the [MCP Catalog directory](default-mcp-catalog/index.md).
+    Built-in MCP server over Streamable HTTP, external connections via HTTP / SSE / STDIO / OAuth 2.1, a multi-tab Inspector for tools, resources, prompts, and client primitives, and a catalog of 61 preset MCP servers (57 remote, 56 of them vendor-official, and 4 stdio) activatable from the sidebar - see the [MCP Catalog directory](default-mcp-catalog/index.md). Servers outside it can be found with [MCP Registry Search](mcp-server/registry.md), and [Add to AI](../getting-started/external-connections.md#add-to-ai) connects an AI app to the built-in server.
 
 -   :material-database-search:{ .lg .middle } **[Vector Database and RAG](vector-database.md)**
 
@@ -42,7 +42,7 @@ Spring AI Playground is organized around six product surfaces, designed to be un
 
     ---
 
-    Fourteen in-app dashboards across four groups (AI Usage · AI Stack · Runtime · Overview) covering token economics, tool and MCP behavior, RAG quality, host runtime, and a live trace tail - the operator surface that watches the other five, the management tool calls of an external AI included.
+    Fourteen in-app dashboards across four groups (AI Usage · AI Stack · Runtime · Overview) covering token economics, tool and MCP behavior, RAG quality, host runtime, and a live trace tail - the operator surface that watches the other five, the management tool calls of an external AI included. The same signals also go out under the OpenTelemetry standard names to an external tool, with the Grafana setup in the repository as the GenAI monitoring reference.
 
 </div>
 

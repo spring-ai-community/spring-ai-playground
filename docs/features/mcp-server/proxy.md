@@ -41,7 +41,7 @@ An external MCP server can be written in any language and run anywhere - you did
 
 The **gear icon** on the MCP Server Info header opens the **Built-in MCP Server** drawer. Its top section, **Authentication**, decides who may call the built-in server ([Require a bearer token](../../getting-started/external-connections.md#bearer-token)); **Composed Tools** below it decides what external tools it re-publishes.
 
-![Built-in MCP Server drawer - the Authentication section on top, then Composed Tools with the max-risk cap, a HITL-all toggle, a DeepWiki server row carrying a Server: L1 - Safe chip, and the list of tools currently exposed on the built-in server](../../assets/images/mcp-server/expose-tools-drawer.png){ loading=lazy }
+![Built-in MCP Server drawer - the Authentication section on top, then Composed Tools with the max-risk cap, a HITL-all toggle, the composed-tools summary, the exposure-mode selector, and each connected server row with its Server risk chip and exposed count](../../assets/images/mcp-server/expose-tools-drawer.png){ loading=lazy }
 
 - **What the built-in server exposes** - `Both built-in and composed` (default), `Built-in tools only`, or `Composed tools only`; the YAML equivalent is `exposure-mode`.
 - **Max risk to expose (tools above this can't be selected)** caps which tools can be selected - any tool whose effective risk exceeds the cap is disabled in the list. The drawer opens at `L5`, so lower it deliberately.
@@ -78,7 +78,34 @@ This is how external tools reach external clients in practice; the [trust-and-ri
 5. **(Optional) Rename / gate** - edit the exposed alias or description, and toggle HITL per tool.
 6. **Apply** - the tools join the built-in server, visible at the top of the sidebar and callable from chat and `/mcp`.
 
-Apply takes effect immediately and is saved to `mcp/risk/compositions.json` under the playground home, so the exposed set survives a restart. The upstream server still has to connect on the next start before its wrapped tools reappear. When `composed-tools` is set in configuration (below), configuration wins and this section is read-only.
+Apply takes effect immediately and is saved, so the exposed set survives a restart; the upstream server still has to connect before its wrapped tools reappear:
+
+```mermaid
+flowchart TB
+    APPLY["Apply"] --> SAVED["Saved to mcp/risk/compositions.json<br/>under the playground home"]
+    SAVED --> START["App starts again"]
+    START --> UP{"Upstream server connects<br/>and lists its tools?"}
+    UP -->|"yes"| BACK["Wrapped tools reappear<br/>on the built-in server"]
+    UP -->|"unreachable"| OUT["Chat goes on without its tools<br/>(noted once in the log)"]
+    UP -->|"connects, no answer in 20 s"| PAUSE["Same, and it is not asked again<br/>for 60 s or until Reconnect"]
+    OUT --> AGAIN{"Server is back"}
+    PAUSE --> AGAIN
+    AGAIN -->|"Streamable HTTP"| NEXT["Used again from the next turn"]
+    AGAIN -->|"SSE or STDIO"| RECON["Click Reconnect on that server"]
+```
+
+The same holds while the app runs: if a connected upstream cannot be reached, Agentic Chat keeps working without that server's tools and the built-in server keeps the tools it already publishes.
+
+When an upstream is down or slow:
+
+- **The first call after an upstream restart** - a client that calls a published tool through the built-in server right after the upstream restarted can get `MCP session with server terminated` once; the same call goes through when sent again.
+- **A server that accepts the connection but does not answer** - only one lookup waits out the request timeout (20 s by default); for the next 60 seconds the server is not asked for its tools again, so nothing else waits for it. **Reconnect** asks it again right away.
+- **Expanding it in the Composed Tools drawer** - the drawer waits out the request timeout and then shows *"This server is not answering right now. Tools already exposed stay selected; expand it again once the server is back."* in place of its tool list.
+- **An OAuth sign-in that lapsed** - the server turns yellow and asks you to **Authorize** again.
+
+When `composed-tools` is set in configuration (below), configuration wins and this section is read-only.
+
+![A connected Streamable HTTP server expanded in the Composed Tools drawer while it does not answer: the server row with its risk chip and 1 exposed, and in place of its tool list the line This server is not answering right now. Tools already exposed stay selected; expand it again once the server is back.](../../assets/images/mcp-server/proxy-upstream-down.png){ loading=lazy }
 
 ## Configure exposure via YAML { #yaml-exposure }
 
@@ -112,9 +139,11 @@ Tools composed here can also leave the app: [Shipyard](index.md#shipyard) lists 
 
 ## Related
 
+- [MCP Server Safety - Upstream outage](../../mcp-server-safety.md#upstream-outage) - what the proxy does in each outage case
+- [Governance Controls](../../governance-controls.md) - every gate for people and AI in one table, who decides it and where its evidence lands
 - [MCP Server Safety](../../mcp-server-safety.md) - how composed risk, the poisoning scan, the fingerprint ledger, and shadowing rules are computed
 - [MCP Server](index.md) - connections, transports, OAuth, the sidebar catalog
 - [MCP Inspector](inspector.md) - exercise a connection's tools (with per-tool risk chips) before proxying them
 - [Management Tools](management-tools.md) - let an external AI client choose and expose these tools over MCP, with the same risk cap and HITL rules
 - [AI Guides, Templates and Samples](ai-guides.md#proxy) - the proxy guide an AI follows for the same job
-- [Default MCP Servers](../default-mcp-catalog/index.md) - the 58 preset connections you can proxy from
+- [Default MCP Servers](../default-mcp-catalog/index.md) - the 61 preset connections you can proxy from

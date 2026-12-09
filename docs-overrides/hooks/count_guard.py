@@ -12,32 +12,27 @@ NUMBER_WORDS = {
     10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen",
     15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen", 19: "nineteen", 20: "twenty",
     21: "twenty-one", 22: "twenty-two", 23: "twenty-three", 24: "twenty-four", 25: "twenty-five",
+    26: "twenty-six", 27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine", 30: "thirty",
+    31: "thirty-one", 32: "thirty-two", 33: "thirty-three", 34: "thirty-four", 35: "thirty-five",
 }
 
 DEFAULT_TOOL_GROUP_PAGES = {
-    "Examples": ["examples.md", "visualization.md"],
-    "Utilities": ["utilities.md"],
-    "Filesystem": ["filesystem.md"],
-    "Global": ["global.md"],
+    "Files & Documents": ["files.md"],
+    "Web & Research": ["web-research.md"],
+    "Developer": ["developer.md"],
+    "Data, Math & Time": ["data-math-time.md"],
+    "Security & Crypto": ["security.md"],
+    "Visualization & Cards": ["visualization.md"],
+    "Agent": ["agent.md"],
     "Korea": ["korea.md"],
 }
 
 # Each page states its own tool count in its description and its opening prose; both have to
 # match the cards the page actually carries.
-DEFAULT_TOOL_PAGE_COUNTS = {
-    "examples.md": [r"reference\. (\d+) starter tools", r"The (\w+) \*\*starter examples\*\*",
-                    r"Three of the (\w+) need", r"All (\d+) inherit", r"## The (\d+) examples",
-                    r"These (\w+) tools are picked"],
-    "utilities.md": [r"reference\. (\d+) pure-compute tools",
-                     r"The (\d+) tools in `default-tool-specs-builtin\.json`",
-                     r"The (\d+) tools split by concern"],
-    "filesystem.md": [r"reference\. (\d+) safety\.fs-wrapped tools",
-                      r"The (\d+) tools in `default-tool-specs-builtin-fs\.json`"],
-    "global.md": [r"reference\. (\d+) tools", r"The (\d+) tools in `default-tool-specs-network\.json`"],
-    "korea.md": [r"reference\. (\d+) Korea-locale tools",
-                 r"The (\d+) tools in `default-tool-specs-kr\.json`"],
-    "visualization.md": [r"reference\. (\d+) free L0 tools", r"The (\w+) tools on this page"],
-}
+PAGE_COUNT_PATTERNS = [r"reference\. (\d+) (?:pure-compute |free L0 |Korea-locale )?tools",
+                       r"The (\d+) tools on this page"]
+DEFAULT_TOOL_PAGE_COUNTS = {page: PAGE_COUNT_PATTERNS
+                            for pages in DEFAULT_TOOL_GROUP_PAGES.values() for page in pages}
 
 TOOL_CARD = re.compile(r'data-tool-id="([A-Za-z0-9_]+)"')
 JS_FENCE = re.compile(r"^(`{3,})javascript[ \t]*\n(.*?)\n\1[ \t]*$", re.S | re.M)

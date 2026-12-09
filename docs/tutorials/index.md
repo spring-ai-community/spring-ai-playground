@@ -2,14 +2,45 @@ description: End-to-end Spring AI Playground tutorials - Tool Studio authoring, 
 
 # Tutorials
 
-These twenty-two tutorials take you from creating a single tool to composing chains over the bundled default catalog. Optional deep dives branch off the main path: the MCP protocol surface, re-publishing tools through the MCP Server Proxy, gating tool calls behind human approval, turning a Prompt Library template into a reusable preset, uploading a file for an agent to analyze, attaching an image for a vision model, investigating documents with a filesystem pipeline, and attaching a document to chat. A capstone ships one API all the way to a running MCP server. In the last stretch an external AI operates the app for you through the management MCP tools: it reads the guides the app serves, then authors a tool, extends and re-ships a knowledge server from ChatGPT, registers and proxies a server, builds and ships knowledge of its own, and uses the chat as a sub-agent. They follow the natural product workflow: build → validate → ground → compose.
+These thirty-two tutorials take you from a single tool to an AI that operates the app for you. They follow the natural product workflow: build → validate → ground → compose.
+
+- **Main path (1-8):** author a tool, connect an MCP server and index a document, then compose them in chat and in chains over the bundled default catalog.
+- **Deep dives:** optional side trips off the main path, from the MCP protocol surface and the MCP Server Proxy to approvals, presets, files, images and documents in chat.
+- **Shipping (16, 25, 26):** ship one API as its own MCP server, manage it from its own console and watch it in Grafana.
+- **AI operates the app (18-22, 27):** an external AI reads the guides the app serves and does the work through the management MCP tools while you approve; tutorial 27 audits what it did next to what you did.
+- **Closing pages (28-32):** five short pages on the MCP Registry, Add to AI, server questions, model questions and the document helpers.
 
 The shipped chat default is **`qwen3.5:4b`** - fast, vision-capable, fine for the early tutorials. Switch to **`qwen3.5:9b`** or **`gemma4:e4b`** when you reach tutorials 4-7, where tool-calling reliability matters. Embeddings use **`qwen3-embedding:0.6b`** throughout. See [Picking a model](#picking-a-model) for the tradeoffs.
 
 ## How these tutorials connect
 
+Each tutorial runs on its own in 4-25 minutes. The table says what each one builds and which tutorials to finish first; the diagrams below show the same links.
+
+| Stage | Tutorials | What you build | Start after | Time |
+|---|---|---|---|---|
+| Main path | 1-3 | Reusable assets: a tool (1), an MCP connection (2) and an indexed document (3). | [Getting Started](../getting-started/index.md); 2 after 1 | 25 min |
+| Main path | 4-6 | Those assets composed in chat: tools (4), RAG (5), then both in one turn (6). | 2 (for 4), 3 (for 5), 4 and 5 (for 6) | 18 min |
+| Main path | 7-8 | Code-level chains over the bundled default catalog: two tools in the agent loop (7), then helpers chained inside one JS action (8). | 6 | 24 min |
+| Deep dive | 9 | MCP Everything activated from the Default MCP Servers, with every Inspector primitive (Tools, Resources, Prompts, Ping, Notifications, Roots, Sampling, Elicitation) exercised end to end. | 2 | 12 min |
+| Deep dive | 10 | A connected server's tool re-published through the built-in [MCP Server Proxy](../features/mcp-server/proxy.md), so chat and external clients can call it. | 2 | 8 min |
+| Deep dive | 11-14 | A tool call approved in chat (11), a Prompt Library template turned into a preset (12), a file uploaded for the agent to analyze (13) and an image read by a vision model (14). | 4 | 27 min |
+| Deep dive | 15 | Facts pulled from a document with a filesystem pipeline. | 13 | 6 min |
+| Deep dive | 17 | A document attached to chat, with no indexing step. | 5 | 12 min |
+| Deep dive | 23-24 | The [file and document tools](../features/default-tools/files.md): a local model edits files the way a coding agent does (23) and turns a folder of documents into a spreadsheet (24), with every write approved first. | 11 (for 23), 15 (for 24) | 14 min |
+| Shipping | 16 | The capstone: a public REST API taken through Tool Studio, an approval gate and the built-in MCP server, then shipped with Shipyard as its own MCP server in Docker that any MCP client can connect to. | 8 and 11 | 25 min |
+| Shipping | 25 | A shipped server's own console opened from the app: call its tools, read its dashboards and lock its screens with the server's bearer token. | 16 | 10 min |
+| Shipping | 26 | The app and its shipped servers watched together in Grafana, with the dashboards that ship in the repository, one trace across both and an alert for a source that stops. | 25 | 25 min |
+| AI operates the app | 18 | The authoring of tutorial 1 done by an external AI client over the [management MCP tools](../features/mcp-server/management-tools.md); you only approve or decline at the gates. | 1 and 16 | 20 min |
+| AI operates the app | 19-22 | ChatGPT as the AI: it uses a knowledge server you shipped, adds a tool and ships a new version (19), registers an external server and exposes one of its tools behind approval, as you did in 10 (20), builds RAG knowledge from two documents, as you did in 3, and ships it as its own MCP server (21), then uses this app's chat as a sub-agent (22). Each page works for a person and for an AI client. | 16 and 18 (for 19), 19 (for 20 and 21), 20 and 21 (for 22) | 67 min |
+| AI operates the app | 27 | What the AI did and what you did, read in one audit trail. | 20 | 15 min |
+| Closing pages | 28-32 | A server found in the MCP Registry (28), an AI app connected with Add to AI (29), a server's questions answered (30), the model asking you (31) and a tool built on the document, archive and image helpers (32). | 2 (for 28), 1 (for 29 and 32), 9 (for 30), 4 (for 31) | 42 min |
+
+In the diagrams, solid arrows are the main path, dotted arrows lead to an optional branch, and thick arrows are the shipping and AI-operated line. A tutorial that starts a branch appears again, in its own color, in the diagram of that branch.
+
+### Main path
+
 ```mermaid
-flowchart LR
+flowchart TB
   T1["1. Author a Tool<br/>Tool Studio"]
   T2["2. Connect MCP<br/>MCP Server"]
   T3["3. Index a Doc<br/>Vector Database"]
@@ -18,20 +49,6 @@ flowchart LR
   T6["6. Tools + RAG<br/>Agentic Chat"]
   T7["7. Tool Chain<br/>Weather → Slack"]
   T8["8. Default Tool Recipes<br/>JS-action chains"]
-  T9["9. MCP Everything<br/>All 8 Primitives"]
-  T10["10. Server Proxy<br/>Re-publish a tool"]
-  T11["11. Approve in Chat<br/>Human-in-the-Loop"]
-  T12["12. Template to Preset<br/>Prompt Library"]
-  T13["13. Upload & Analyze<br/>requestFileUpload"]
-  T14["14. Attach an Image<br/>native vision input"]
-  T15["15. Investigate Documents<br/>Unix-pipeline tools"]
-  T16["16. API to MCP Server<br/>publish + gate + ship"]
-  T17["17. Attach a Document<br/>instant RAG in chat"]
-  T18["18. AI Authors a Tool<br/>management MCP tools"]
-  T19["19. Knowledge Server to ChatGPT<br/>ship, extend, re-ship"]
-  T20["20. AI Registers a Server<br/>catalog, proxy, HITL"]
-  T21["21. AI Builds Knowledge<br/>ingest, pipeline, ship"]
-  T22["22. AI Uses the Chat<br/>sub-agent over MCP"]
   T1 --> T2
   T2 --> T4
   T3 --> T5
@@ -39,26 +56,6 @@ flowchart LR
   T5 --> T6
   T6 --> T7
   T7 --> T8
-  T2 -. deep dive .-> T9
-  T2 -. proxy .-> T10
-  T4 -. approve .-> T11
-  T4 -. preset .-> T12
-  T4 -. upload .-> T13
-  T4 -. vision .-> T14
-  T13 -. pipeline .-> T15
-  T5 -. attach .-> T17
-  T8 ==> T16
-  T11 -. gate .-> T16
-  T1 -. by an AI .-> T18
-  T16 ==> T18
-  T16 ==> T19
-  T18 ==> T19
-  T10 -. by an AI .-> T20
-  T19 ==> T20
-  T3 -. by an AI .-> T21
-  T19 ==> T21
-  T20 ==> T22
-  T21 ==> T22
   classDef build fill:#eef2ff,stroke:#3F51B5,color:#1e1b4b
   classDef validate fill:#ecfdf5,stroke:#10b981,color:#064e3b
   classDef ground fill:#fff7ed,stroke:#f59e0b,color:#7c2d12
@@ -69,11 +66,116 @@ flowchart LR
   class T2 validate
   class T3 ground
   class T4,T5,T6,T7,T8 compose
-  class T9,T10,T11,T12,T13,T14,T15,T17 bonus
-  class T16,T18,T19,T20,T21,T22 ship
 ```
 
-Tutorials 1-3 produce reusable assets (a tool, an MCP connection, an indexed document). Tutorials 4-8 compose those assets in chat (4-6) and as code-level chains over the bundled default catalog (7-8). Tutorial 9 is an optional **deep dive** off Tutorial 2 - activate MCP Everything from the Default MCP Servers and exercise every Inspector primitive (Tools / Resources / Prompts / Ping / Notifications / Roots / Sampling / Elicitation) end-to-end. Tutorial 10 is a second deep dive off Tutorial 2 - re-publish a connected server's tool through the built-in [MCP Server Proxy](../features/mcp-server/proxy.md) so chat and external clients can call it. Tutorial 16 is the capstone: it takes a public REST API through Tool Studio, an approval gate, the built-in MCP server, and finally ships it with Shipyard as its own MCP server running in Docker that any MCP client can connect to. Tutorial 18 turns the tables: an external AI client does the authoring of Tutorial 1 over the [management MCP tools](../features/mcp-server/management-tools.md), and you only approve or decline at the gates. Tutorials 19 to 22 continue that line with ChatGPT as the AI: it uses a knowledge server you shipped, adds a tool and ships a new version of it (19), registers an external server and exposes one of its tools behind approval (20), builds RAG knowledge from two documents and ships it as its own MCP server (21), and finally uses this app's chat as a sub-agent (22), each page written so that a person and an AI client can follow the same steps. Each tutorial is independently runnable in 4-25 minutes; the full main sequence takes about 65 minutes, plus about 65 minutes for the deep dives (9-15 and 17), 25 minutes for the capstone, and about 90 minutes for the AI-operated tutorials 18-22.
+### Shipping and the AI-operated line
+
+```mermaid
+flowchart TB
+  T1["1. Author a Tool<br/>Tool Studio"]
+  T3["3. Index a Doc<br/>Vector Database"]
+  T8["8. Default Tool Recipes<br/>JS-action chains"]
+  T10["10. Server Proxy<br/>Re-publish a tool"]
+  T11["11. Approve in Chat<br/>Human-in-the-Loop"]
+  T16["16. API to MCP Server<br/>publish + gate + ship"]
+  T25["25. Manage a Shipped Server<br/>console, token, instances"]
+  T26["26. Fleet in Grafana<br/>OTLP, dashboards, one trace"]
+  T18["18. AI Authors a Tool<br/>management MCP tools"]
+  T19["19. Knowledge Server to ChatGPT<br/>ship, extend, re-ship"]
+  T20["20. AI Registers a Server<br/>catalog, proxy, HITL"]
+  T21["21. AI Builds Knowledge<br/>ingest, pipeline, ship"]
+  T22["22. AI Uses the Chat<br/>sub-agent over MCP"]
+  T27["27. Audit the AI<br/>one trail, person and AI"]
+  T8 ==> T16
+  T11 -. gate .-> T16
+  T16 ==> T25
+  T25 ==> T26
+  T1 -. by an AI .-> T18
+  T16 ==> T18
+  T16 ==> T19
+  T18 ==> T19
+  T10 -. by an AI .-> T20
+  T19 ==> T20
+  T3 -. by an AI .-> T21
+  T19 ==> T21
+  T20 ==> T22
+  T21 ==> T22
+  T20 ==> T27
+  classDef build fill:#eef2ff,stroke:#3F51B5,color:#1e1b4b
+  classDef validate fill:#ecfdf5,stroke:#10b981,color:#064e3b
+  classDef ground fill:#fff7ed,stroke:#f59e0b,color:#7c2d12
+  classDef compose fill:#fdf2f8,stroke:#e11d48,color:#831843
+  classDef bonus fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95
+  classDef ship fill:#fef2f2,stroke:#b91c1c,color:#7f1d1d
+  class T1 build
+  class T3 ground
+  class T8 compose
+  class T10,T11 bonus
+  class T16,T18,T19,T20,T21,T22,T25,T26,T27 ship
+```
+
+### Branches off tutorials 1 and 2
+
+```mermaid
+flowchart LR
+  T1["1. Author a Tool<br/>Tool Studio"]
+  T2["2. Connect MCP<br/>MCP Server"]
+  T9["9. MCP Everything<br/>All 8 Primitives"]
+  T10["10. Server Proxy<br/>Re-publish a tool"]
+  T28["28. MCP Registry<br/>search, add, connect"]
+  T29["29. Add to AI<br/>one click, one command"]
+  T30["30. Server Questions<br/>forms and links"]
+  T32["32. Document Tool<br/>doc, image, archive helpers"]
+  T1 -. add to AI .-> T29
+  T1 -. helpers .-> T32
+  T2 -. deep dive .-> T9
+  T2 -. proxy .-> T10
+  T2 -. registry .-> T28
+  T9 -. questions .-> T30
+  classDef build fill:#eef2ff,stroke:#3F51B5,color:#1e1b4b
+  classDef validate fill:#ecfdf5,stroke:#10b981,color:#064e3b
+  classDef ground fill:#fff7ed,stroke:#f59e0b,color:#7c2d12
+  classDef compose fill:#fdf2f8,stroke:#e11d48,color:#831843
+  classDef bonus fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95
+  classDef ship fill:#fef2f2,stroke:#b91c1c,color:#7f1d1d
+  class T1 build
+  class T2 validate
+  class T9,T10,T28,T29,T30,T32 bonus
+```
+
+### Branches off tutorials 4 and 5
+
+```mermaid
+flowchart LR
+  T4["4. Chat + Tools<br/>Agentic Chat"]
+  T5["5. Chat + RAG<br/>Agentic Chat"]
+  T11["11. Approve in Chat<br/>Human-in-the-Loop"]
+  T12["12. Template to Preset<br/>Prompt Library"]
+  T13["13. Upload & Analyze<br/>requestFileUpload"]
+  T14["14. Attach an Image<br/>native vision input"]
+  T15["15. Investigate Documents<br/>Unix-pipeline tools"]
+  T17["17. Attach a Document<br/>instant RAG in chat"]
+  T23["23. Edit Files<br/>write, patch, approve"]
+  T24["24. Documents to a Spreadsheet<br/>extract, tabulate, write"]
+  T31["31. Model Asks You<br/>choices and image cards"]
+  T4 -. approve .-> T11
+  T4 -. preset .-> T12
+  T4 -. upload .-> T13
+  T4 -. vision .-> T14
+  T4 -. choices .-> T31
+  T11 -. files .-> T23
+  T13 -. pipeline .-> T15
+  T15 -. documents .-> T24
+  T5 -. attach .-> T17
+  classDef build fill:#eef2ff,stroke:#3F51B5,color:#1e1b4b
+  classDef validate fill:#ecfdf5,stroke:#10b981,color:#064e3b
+  classDef ground fill:#fff7ed,stroke:#f59e0b,color:#7c2d12
+  classDef compose fill:#fdf2f8,stroke:#e11d48,color:#831843
+  classDef bonus fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95
+  classDef ship fill:#fef2f2,stroke:#b91c1c,color:#7f1d1d
+  class T4,T5 compose
+  class T11,T12,T13,T14,T15,T17,T23,T24,T31 bonus
+```
 
 !!! abstract "What you'll need"
     - Spring AI Playground running on `http://localhost:8282`. Follow [Getting Started](../getting-started/index.md) first if you haven't.
@@ -84,6 +186,7 @@ Tutorials 1-3 produce reusable assets (a tool, an MCP connection, an indexed doc
         ollama pull qwen3-embedding:0.6b
         ```
     - For Tutorial 7 only: `SLACK_WEBHOOK_URL` set in the launcher's Environment Variables.
+    - For Tutorials 23 and 24: `gemma4:12b` (`ollama pull gemma4:12b`), which chains several tool calls in one turn more reliably than the smaller models.
 
 ## Tutorial list
 
@@ -101,7 +204,7 @@ Tutorials 1-3 produce reusable assets (a tool, an MCP connection, an indexed doc
     ---
 
     Streamable HTTP / STDIO / SSE / OAuth 2.1, validated in the Inspector.  
-    **8 min** · ★★☆ · MCP Server
+    **10 min** · ★★☆ · MCP Server
 
 -   :material-file-document-plus:{ .lg .middle } **[3. Index a Document for RAG](3-index-document.md)**
 
@@ -243,11 +346,81 @@ Tutorials 1-3 produce reusable assets (a tool, an MCP connection, an indexed doc
     An external AI asks this app's Agentic Chat over MCP with tools and knowledge; the approval for a gated tool reaches you in your own client, and the turn lands in the chat history.  
     **15 min** · ★★☆ · MCP Server + Agentic Chat + Observability · *AI operates the app*
 
+-   :material-file-edit-outline:{ .lg .middle } **[23. Edit Files with Approval](23-edit-files-with-approval.md)**
+
+    ---
+
+    A local model creates a file, edits it and applies a patch with `writeTextFile`, `editTextFile` and `applyPatch`, the way a coding agent does; every write waits at an approval dialog.  
+    **6 min** · ★★☆ · Agentic Chat · *deep dive*
+
+-   :material-table-arrow-down:{ .lg .middle } **[24. Documents to a Spreadsheet](24-documents-to-spreadsheet.md)**
+
+    ---
+
+    Point the model at a folder of PDF and Word invoices; it extracts each one with `extractDocumentText` and writes one Excel summary with `writeSpreadsheet`, after you approve the rows.  
+    **8 min** · ★★☆ · Agentic Chat · *deep dive*
+
+-   :material-console-network-outline:{ .lg .middle } **[25. Manage a Shipped Server from Its Console](25-manage-a-shipped-server.md)**
+
+    ---
+
+    Ship a two-tool server, run it behind a bearer token, and open its own console from the app without typing the token: call its tools, watch an outside call on its dashboard, switch with the Instances menu, and lock the screens again.  
+    **10 min** · ★★☆ · Shipyard + MCP Server + Observability · *after the capstone*
+
+-   :material-chart-timeline-variant:{ .lg .middle } **[26. Watch the Fleet in Grafana](26-watch-the-fleet-in-grafana.md)**
+
+    ---
+
+    Send the traces, metrics and logs of the app and a shipped server to one OpenTelemetry collector, import the dashboards, read every source on one screen, follow one tool call into the server and alert when a source stops.  
+    **25 min** · ★★☆ · Observability + Shipyard + Grafana · *after the capstone*
+
+-   :material-clipboard-text-search-outline:{ .lg .middle } **[27. Audit What the AI Did, and What You Did](27-audit-what-the-ai-did.md)**
+
+    ---
+
+    An AI registers a server, calls its tools and exposes one while you approve or deny; then you change something yourself and read both in one trail, on the dashboard, from the AI, after a restart and on disk.  
+    **15 min** · ★★☆ · MCP Server + Observability · *AI operates, people govern*
+
+-   :material-magnify:{ .lg .middle } **[28. Find a Server in the MCP Registry](28-find-a-server-in-the-registry.md)**
+
+    ---
+
+    Search the official MCP Registry from the MCP Server screen, tell entries apart by their pills, add a remote server with no key, confirm its high risk level and run one of its tools.  
+    **8 min** · ★☆☆ · MCP Server · *deep dive*
+
+-   :material-robot-outline:{ .lg .middle } **[29. Connect an AI App with Add to AI](29-connect-an-ai-app-with-add-to-ai.md)**
+
+    ---
+
+    Add the built-in MCP server to an editor in one click and to Claude Code with one copied command, check that it connects, then turn on a bearer token and see how the setup carries it.  
+    **6 min** · ★☆☆ · Home + MCP Server · *deep dive*
+
+-   :material-link-lock:{ .lg .middle } **[30. Answer a Server's Questions, Including a Sign-in Link](30-answer-a-servers-questions.md)**
+
+    ---
+
+    Answer a form and a link a server sends while its tool runs, read the warnings for a risky address, watch the call clock pause, and answer the same link from a chat.  
+    **10 min** · ★★☆ · MCP Server + Agentic Chat · *deep dive*
+
+-   :material-chat-question-outline:{ .lg .middle } **[31. Let the Model Ask You](31-let-the-model-ask-you.md)**
+
+    ---
+
+    The model asks a multiple-choice question with `askUserChoice`; answer with an option, your own words or Skip, then get a QR code back as an image card you can download.  
+    **6 min** · ★☆☆ · Agentic Chat · *deep dive*
+
+-   :material-file-cog-outline:{ .lg .middle } **[32. Build a Tool with the Document, Archive and Image Helpers](32-build-a-document-tool.md)**
+
+    ---
+
+    Write a tool that reads a PDF page, resizes a picture and zips both with `safety.doc`, `safety.image` and `safety.archive`, give it file access, read its reason codes and run it from chat behind an approval.  
+    **12 min** · ★★☆ · Tool Studio + Agentic Chat · *deep dive*
+
 </div>
 
 ## Picking a model
 
-Tool calling and tool chaining quality depend heavily on the model. The selectable list in **Agentic Chat → Settings → Model** is driven by `application.yaml`'s `playground.chat.models`. The shipped default is the small one - start there, and only upgrade if a tool turn comes back empty.
+Tool calling and tool chaining quality depend heavily on the model. The selectable **Model** list in **Agentic Chat Setting** is driven by `application.yaml`'s `playground.chat.models`. The shipped default is the small one - start there, and only upgrade if a tool turn comes back empty.
 
 === "qwen3.5:4b (default)"
     The shipped default. **3.4 GB**. Fast on Apple Silicon, and the smallest build that ships vision tensors, so image attachments work out of the box. Use this for the chat sanity check **before** wiring up tools or RAG. Tool calling is best-effort - if a tool turn comes back empty, that is the signal to upgrade, not to rewrite the prompt.

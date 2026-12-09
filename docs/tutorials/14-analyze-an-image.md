@@ -6,7 +6,7 @@ description: Tutorial 14 - attach images to Agentic Chat, have a local vision mo
 **Time** 8 min · **Difficulty** ★☆☆ · **Surfaces** Agentic Chat
 
 !!! abstract "Goal"
-    Hand the model pictures and ask about them. You attach images with the paperclip button (or drag-drop, or paste), send a question, and a **vision-capable model** answers from the actual pixels - resized and EXIF-tagged in your browser, stored content-addressed on your machine, never sent to a third party. Then you go past the pixels: with the **Image analyst** preset the agent reads each photo's stored **EXIF**, tabulates capture time, camera, and GPS with `renderTable`, and plots where the shots were taken on a `plotPointsOnMap` card. Finally you re-summon an image in a later turn with the **`describeImage`** tool.
+    Hand the model pictures and ask about them. You attach images with the paperclip button (or drag-drop, or paste), send a question, and a **vision-capable model** answers from the actual pixels - resized and EXIF-tagged in your browser, stored content-addressed on your machine, and, with a local model, never sent to a third party. Then you go past the pixels: with the **Image analyst** preset the agent reads each photo's stored **EXIF**, tabulates capture time, camera, and GPS with `renderTable`, and plots where the shots were taken on a `plotPointsOnMap` card. Finally you re-summon an image in a later turn with the **`describeImage`** tool.
 
 ## Before you start
 

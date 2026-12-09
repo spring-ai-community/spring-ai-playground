@@ -45,7 +45,7 @@ The [end-to-end flow below](#end-to-end-flow) expands each of those steps; the [
 A governed capability reaches Agentic Chat, the MCP Inspector and any external client on `/mcp` through one door: the **built-in MCP server** (`spring-ai-playground-built-in-mcp`, published at `/mcp`). Chat and the Inspector can also connect to an external server directly; only the built-in path carries the wrapper described below. Two very different sources feed that door, and they are trusted very differently:
 
 - **Locally-authored Tool Studio tools** run inside the [GraalVM sandbox](safety-architecture.md) and earn a Local Pass before they publish.
-- **External MCP servers** (catalog entries or hand-typed connections) are *remote* and untrusted. Before any of their tools can be re-exposed through the built-in server, they pass through the risk engine - server scoring, per-tool scoring, a description poisoning scan, a fingerprint ledger, and composition shadowing rules - with the operator's per-tool HITL choice folded into the final risk.
+- **External MCP servers** (catalog entries, [MCP Registry](features/mcp-server/registry.md) entries or hand-typed connections) are *remote* and untrusted. Before any of their tools can be re-exposed through the built-in server, they pass through the risk engine - server scoring, per-tool scoring, a description poisoning scan, a fingerprint ledger, and composition shadowing rules - with the operator's per-tool HITL choice folded into the final risk.
 
 ```mermaid
 flowchart TB
@@ -54,12 +54,12 @@ flowchart TB
     end
     subgraph EXT["External servers (untrusted)"]
         CAT["Catalog entries<br/>trust + docs flags"]
-        CUSTOM["Custom connection<br/>URL / stdio"]
+        CUSTOM["Registry entry or<br/>custom connection<br/>URL / stdio"]
     end
     subgraph ENGINE["Risk engine"]
         SRV["Server risk<br/>4 axes + floor"]
         TOOL["Tool risk<br/>action + doc"]
-        SCAN["Poisoning scan<br/>9 patterns"]
+        SCAN["Poisoning scan<br/>8 signatures"]
         LEDGER["Fingerprint<br/>ledger"]
     end
     subgraph EXPOSE["Composition"]
@@ -71,7 +71,7 @@ flowchart TB
     CHAT["Agentic Chat"]
     INSP["MCP Inspector<br/>(built-in server)"]
     EXTC["External /mcp<br/>clients"]
-    CONNVIEW["Form · Inspector<br/>· Expose drawer"]
+    CONNVIEW["Form · Inspector<br/>· Composed Tools drawer"]
 
     CAT --> SRV & TOOL
     CUSTOM --> SRV & TOOL
@@ -120,13 +120,13 @@ Three **floor overrides** short-circuit straight to **L5** regardless of the sum
 |---|---|---|
 | `non_loopback_no_auth_write_capability` | `no-auth-write` | remote host, no auth, and the server advertises write capability |
 | `non_loopback_no_auth_trust_unknown` | `no-auth-unknown` | remote host, no auth, user-typed URL not matching any known catalog host |
-| `privileged_oauth_scope` | `privileged-scope` | OAuth scopes contain `admin`, `write_all`, `delete_*`, `.all`, or `.admin` |
+| `privileged_oauth_scope` | `privileged-scope` | the OAuth scopes of the connection or of its catalog entry contain `admin`, `write_all`, `delete_*`, `.all`, or `.admin` |
 
-These states are visible live as you edit the connection form - a catalog vendor-official entry over HTTPS computes **L1 - Safe**, while typing an unknown public URL with no auth immediately trips `no-auth-unknown` and the chip turns **L5 - Critical**. See the [connection risk preview](features/mcp-server/index.md#connection-risk-preview).
+The connection form previews the level as you edit; `privileged-scope` is checked on the scopes typed into the OAuth form together with the ones the catalog entry asks for, so a catalog entry that needs a broad scope, such as OneDrive & SharePoint or Google Cloud SQL, reads **L5 - Critical** before it is saved. Only `no-auth-write` waits until the server is saved. A catalog vendor-official entry over HTTPS computes **L1 - Safe**, while typing an unknown public URL with no auth immediately trips `no-auth-unknown` and the chip turns **L5 - Critical**. See the [connection risk preview](features/mcp-server/index.md#connection-risk-preview).
 
 ## Tool risk - base action plus documentation penalty { #tool-risk }
 
-[`McpToolPublishRiskCalculator`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/risk/McpToolPublishRiskCalculator.java) scores an individual upstream tool on two axes (same bucketing as the server). The **base-action** axis reads the MCP tool annotations - `readOnlyHint` absent/false `+1`, `destructiveHint` `+2`, `openWorldHint` `+1`, `idempotentHint` `-1`, side-effect scope `REMOTE_WRITE +1` / `REMOTE_ADMIN +2`, sends-user-data `+1` (floored at 0). The **doc-penalty** axis (capped at 3) adds gaps for a missing/short/boilerplate description, an absent input schema, under-50%-described properties, unspecified annotations, and unfilled curator-checklist fields (side-effect type, external data flow, reversibility).
+[`McpToolPublishRiskCalculator`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/risk/McpToolPublishRiskCalculator.java) scores an individual upstream tool on two axes (same bucketing as the server). The annotations come from the server's catalog entry, not from the live `tools/list`, so a tool the catalog does not describe scores as unannotated. The **base-action** axis reads the MCP tool annotations - `readOnlyHint` absent/false `+1`, `destructiveHint` `+2`, `openWorldHint` `+1`, `idempotentHint` `-1`, side-effect scope `REMOTE_WRITE +1` / `REMOTE_ADMIN +2`, sends-user-data `+1` (floored at 0). The **doc-penalty** axis (capped at 3) adds gaps for a missing/short/boilerplate description, an absent input schema, under-50%-described properties, unspecified annotations, and unfilled curator-checklist fields (side-effect type, external data flow, reversibility).
 
 Three tool **floor overrides**: an irreversible verb in the tool name (`delete_`, `drop_`, `purge_`, `wipe_`, `remove_`, `force_push`) → L5; `destructiveHint` without `idempotentHint` → L5; a description *and* annotations both entirely missing → L4.
 
@@ -160,7 +160,7 @@ This is what makes *"any-language MCP server → wrap → safe"* concrete: a too
 
 ## Tool-description poisoning scan { #poisoning-scan }
 
-A tool description is attacker-controlled text that the model reads as instructions. [`McpToolPoisoningScanner`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/risk/McpToolPoisoningScanner.java) scans every description for eight injection signatures (hidden-instruction, system-prompt override, role hijack, zero-width / RTL-override / homoglyph unicode, ANSI escapes, exfiltration directive); the ninth defined signature, a cross-server imperative, is enforced on the exposure path by the [shadowing rules](#shadowing-rules) instead. A hit surfaces a **poisoning warning chip** on the tool in the MCP Inspector and the Composed Tools drawer, emits a `PoisoningHit` risk-signal event to the audit sink, and forfeits the tool's [HITL mitigation credit](#composed-risk), so a tampered description is visible - and scored at full inherent level - before you re-expose it. (The scanner exposes a `shouldBlockPublish()` helper, but the current runtime treats the scan as advisory for publish - it warns rather than hard-blocking.)
+A tool description is attacker-controlled text that the model reads as instructions. [`McpToolPoisoningScanner`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/risk/McpToolPoisoningScanner.java) scans every description for eight injection signatures (hidden-instruction, system-prompt override, role hijack, zero-width / RTL-override / homoglyph unicode, ANSI escapes, exfiltration directive); the ninth defined signature, a cross-server imperative, is enforced on the exposure path by the [shadowing rules](#shadowing-rules) instead. A hit surfaces a **poisoning warning chip** on the tool in the MCP Inspector and the Composed Tools drawer, emits a `PoisoningHit` risk-signal event to the audit sink, and forfeits the tool's [HITL mitigation credit](#composed-risk), so a tampered description is visible - and scored at full inherent level - before you re-expose it. (The scanner exposes a `shouldBlockPublish()` helper, but the current runtime treats the scan as advisory for publish - it warns rather than hard-blocking. When an AI exposes a flagged tool through the management tools, the approval question names the matched patterns, and the call is refused if approval is turned off.)
 
 | Pattern | Catches |
 |---|---|
@@ -176,7 +176,33 @@ A tool description is attacker-controlled text that the model reads as instructi
 
 ## Tool fingerprint ledger - change detection { #fingerprint-ledger }
 
-[`McpToolHashLedger`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/risk/McpToolHashLedger.java) stores a SHA-256 of each tool's canonical content (name + description + input schema; the live composition path does not include upstream annotations, so an annotation-only redefinition is a known blind spot). The content is serialized through one declared canonicalization - the same sorted-key, compact-JSON profile that [`CanonicalHasher`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/risk/CanonicalHasher.java) uses for the authored-artifact integrity ledger - so the fingerprint no longer depends on JSON key order: a semantically identical tool whose input-schema keys arrive reordered stays `UNCHANGED` instead of tripping a false `MISMATCH`. Each fingerprint records that profile by name next to its digest (`canonicalization: saip-jackson-sorted-sha256/v1`), so a stored digest never depends on guessing which serialization produced it. A re-check returns `NEW` (first sight), `UNCHANGED` (hash matches), `MISMATCH`, or `RECANONICALIZED`. On `MISMATCH` a silently redefined upstream tool flips the fingerprint status to `AWAITING_REREVIEW` and emits `HashLedgerMismatch`, so a "rug-pull" redefinition cannot ride in on a prior approval. `RECANONICALIZED` means the stored fingerprint was taken under a different profile, so the two digests are not comparable: the ledger re-baselines under the current profile, keeps the existing lifecycle status (a pending `AWAITING_REREVIEW` stays pending), and emits `HashLedgerRecanonicalized` rather than a tamper signal. Fingerprints written before the profile was recorded are stamped with it on their next matching check. Fingerprint lifecycle states are `ACTIVE` / `AWAITING_REREVIEW` / `REVOKED` (the last reserved - the live path sets only the first two). A tool in `AWAITING_REREVIEW` is withheld from the built-in server until a person accepts the new definition in the [Composed Tools drawer](features/mcp-server/proxy.md#the-composed-tools-drawer) (**Definition changed** badge, **Accept new definition**) or an AI names it in `acknowledgeChanged` of a management tool; acceptance records `curatedAt` and returns the fingerprint to `ACTIVE`.
+[`McpToolHashLedger`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/risk/McpToolHashLedger.java) stores a SHA-256 of each exposed tool's canonical content: name + description + input schema. The content is serialized through one declared canonicalization, the same sorted-key, compact-JSON profile that [`CanonicalHasher`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/risk/CanonicalHasher.java) uses for the authored-artifact integrity ledger, so a tool whose input-schema keys arrive reordered stays `UNCHANGED`. Each fingerprint records that profile by name next to its digest (`canonicalization: saip-jackson-sorted-sha256/v1`).
+
+Every time the built-in server builds its exposed tools from an upstream's list, each tool goes through this check:
+
+```mermaid
+flowchart TB
+    LIST["Exposed tool on the upstream's list"] --> HASH["SHA-256 of name + description + input schema<br/>(canonical JSON)"]
+    HASH --> SEEN{"Fingerprint stored for<br/>this server and tool?"}
+    SEEN -->|"no"| NEW["NEW<br/>record it as ACTIVE"]
+    SEEN -->|"yes"| PROFILE{"Stored under the same<br/>canonicalization profile?"}
+    PROFILE -->|"no"| RECAN["RECANONICALIZED<br/>re-baseline, keep the status,<br/>emit HashLedgerRecanonicalized"]
+    PROFILE -->|"yes"| MATCH{"Digest matches?"}
+    MATCH -->|"yes"| SAME["UNCHANGED<br/>keep the status"]
+    MATCH -->|"no"| MIS["MISMATCH<br/>status AWAITING_REREVIEW,<br/>emit HashLedgerMismatch"]
+    NEW --> STATUS{"Status ACTIVE?"}
+    RECAN --> STATUS
+    SAME --> STATUS
+    MIS --> STATUS
+    STATUS -->|"yes"| PUB["Published on the built-in server"]
+    STATUS -->|"no"| HOLD["Withheld until accepted"]
+    HOLD -->|"Accept new definition + Apply,<br/>or acknowledgeChanged"| ACK["curatedAt recorded,<br/>back to ACTIVE"]
+```
+
+- **`MISMATCH`** is the rug-pull guard: a silently redefined upstream tool cannot ride in on a prior approval. A person accepts the new definition in the [Composed Tools drawer](features/mcp-server/proxy.md#the-composed-tools-drawer) (**Definition changed** badge, **Accept new definition**), or an AI names the tool in `acknowledgeChanged` of a management tool.
+- **`RECANONICALIZED`** means the stored fingerprint was taken under a different profile, so the two digests are not comparable. It is not a tamper signal, and a pending `AWAITING_REREVIEW` stays pending. Fingerprints written before the profile was recorded are stamped with it on their next matching check.
+- **Lifecycle states** are `ACTIVE` / `AWAITING_REREVIEW` / `REVOKED`; the last is reserved, and the live path sets only the first two.
+- **Known blind spot**: the live composition path does not include upstream annotations in the hash, so an annotation-only redefinition is not detected.
 
 ## Composition shadowing rules { #shadowing-rules }
 
@@ -185,6 +211,20 @@ Before a composition is enabled, [`McpCompositionShadowingRules`](https://github
 - **`R1_ALIAS_COLLISION`** - the same exposed alias is claimed by more than one enabled composition (ambiguous tool resolution).
 - **`R2_CROSS_SERVER_REFERENCE`** - a member's description imperatively references another member's tool name/alias (cross-server prompt injection).
 - **`R3_SELF_SCOPE_VIOLATION`** - a member's description names another member's server id (scope/architecture leak).
+
+## Upstream outage { #upstream-outage }
+
+A connected server can stop answering while the app runs. The rule is that one server's outage costs only that server's tools, and nothing is exposed or withdrawn silently. At the start of each chat turn `McpClientService.buildToolCallbackProviders` asks every selected connection for its tools:
+
+| What the server does | What the app does |
+|---|---|
+| Lists its tools | Uses them; a server that was left out before is logged once as listing its tools again |
+| Does not answer within the client request timeout | Leaves its tools out of the turn, logs that once, and does not ask it again for 60 seconds (`TOOL_LISTING_PAUSE_AFTER_TIMEOUT`), so each new turn does not wait for the same timeout |
+| Refuses the connection or fails with another I/O error | Leaves its tools out of the turn without a pause; the next turn asks again |
+| Answers that authorization is required (a lapsed OAuth sign-in) | Leaves its tools out and marks the connection as waiting for **Authorize** |
+| Fails in any other way | Asks once more (a Streamable HTTP session that the server dropped is renewed), then leaves its tools out |
+
+The chat turn goes on with the tools of the other servers. Tools already re-exposed on the built-in server stay published, and the Composed Tools drawer says when their server is not answering. A Streamable HTTP server is used again from the next turn in which it answers; a broken SSE or STDIO connection needs **Reconnect** on the MCP Server screen. A server shipped by Shipyard handles its own upstreams separately: see [Dependencies as state](shipyard-architecture.md#container).
 
 ## Where it surfaces { #surfaces }
 
@@ -198,6 +238,7 @@ Before a composition is enabled, [`McpCompositionShadowingRules`](https://github
 
 ## Further reading
 
+- [Governance Controls](governance-controls.md) - every gate, who decides it and where its evidence lands, in one table
 - [AI Agent Tool Safety](safety-architecture.md) - the sandbox that contains locally-authored JS tools (the inward counterpart to this page)
 - [MCP Server feature guide](features/mcp-server/index.md) - the screens this model drives
 - [Default MCP Servers → How catalog trust feeds the risk score](features/default-mcp-catalog/index.md#trust-and-risk)

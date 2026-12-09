@@ -4,11 +4,13 @@ Eighteen dashboards in two sets for the traces, metrics and logs the app and eve
 OTLP. **GenAI Monitoring** (`genai-*`, 13) reads only OpenTelemetry semantic-convention metrics, so any application
 that sends them fills it; **Spring AI Playground** (`saip-*`, 5) reads the app's own `saip.*` extensions, its
 Ollama server among them. Spring AI Playground fills both. For another application, import GenAI Monitoring and
-follow [Use the dashboards with another application](../docs/features/observability/external-export.md#other-apps).
+follow [Use the dashboards with another application](../docs/features/observability/grafana-reference.md#other-apps).
+Together with the app they make a reference for monitoring GenAI applications with OpenTelemetry, described in
+[GenAI Monitoring Reference Architecture](../docs/genai-monitoring-architecture.md).
 
 The same dashboards are published on grafana.com: search for "GenAI Monitoring" or "Spring AI Playground" at
 https://grafana.com/grafana/dashboards/, or take the IDs from the
-[user guide](../docs/features/observability/external-export.md#import). Every name the queries read is in
+[user guide](../docs/features/observability/grafana-reference.md#import). Every name the queries read is in
 [Telemetry Conventions](../docs/features/observability/telemetry-conventions.md).
 
 | Path | What it is |
@@ -25,7 +27,8 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 java -jar spring-ai-playground
 ```
 
 Grafana opens at http://localhost:3000 as an anonymous admin, published on this machine only. The OTLP receivers on
-4317 and 4318 stay reachable from containers, which Shipyard servers need on Linux.
+4317 and 4318 listen on every interface, so containers can reach them (Shipyard servers need this on Linux),
+and so can other machines on your network.
 
 ## Import into your own Grafana
 

@@ -13,7 +13,7 @@ Click any card to expand the full spec inline - transport (Streamable HTTP / STD
 <div class="tcg-card tcg-card--clickable t-google" id="Gmail" data-tool-id="Gmail" data-tool-title="Gmail" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Gmail</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Gmail](https://cdn.simpleicons.org/gmail){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">productivity · global · preview <span class="risk risk-l3">preview</span></div>
+<div class="tcg-type">productivity · global · preview <span class="risk risk-l3">preview</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Read, search, and send Gmail messages, manage labels and drafts. Google Workspace MCP (Preview).
 </div>
@@ -32,7 +32,7 @@ Read, search, and send Gmail messages, manage labels and drafts. Google Workspac
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`GMAIL_OAUTH_CLIENT_ID`).
 
 **Stability** - PREVIEW · **Tier** - Tier 1
 
@@ -67,9 +67,9 @@ Read, search, and send Gmail messages, manage labels and drafts. Google Workspac
 <div class="tcg-card tcg-card--clickable t-microsoft" id="Outlook-Mail" data-tool-id="Outlook-Mail" data-tool-title="Outlook Mail" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Outlook Mail</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>:material-microsoft-outlook:</div>
-<div class="tcg-type">productivity · global <span class="risk risk-l0">ga</span></div>
+<div class="tcg-type">productivity · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
-Read, send, and organise Outlook mail across folders. Routed through Microsoft 365 Agent365 - requires your tenant ID (MS_TENANT_ID).
+Read, send, and organize Outlook mail across folders. Routed through Microsoft 365 Agent365 - requires your tenant ID (MS_TENANT_ID).
 </div>
 <div class="tcg-stats" markdown>
 <div class="tcg-stats__line" markdown>**Vendor** &nbsp; Microsoft · T1 vendor</div>
@@ -86,7 +86,7 @@ Read, send, and organise Outlook mail across folders. Routed through Microsoft 3
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`OUTLOOK_MAIL_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 1
 
@@ -110,7 +110,7 @@ Read, send, and organise Outlook mail across folders. Routed through Microsoft 3
 
 **Description**
 
-Read, send, and organise Outlook mail across folders. Routed through Microsoft 365 Agent365 - requires your tenant ID (MS_TENANT_ID).
+Read, send, and organize Outlook mail across folders. Routed through Microsoft 365 Agent365 - requires your tenant ID (MS_TENANT_ID).
 
 
 **Docs** - [https://github.com/microsoft/mcp](https://github.com/microsoft/mcp)
@@ -121,7 +121,7 @@ Read, send, and organise Outlook mail across folders. Routed through Microsoft 3
 <div class="tcg-card tcg-card--clickable t-google" id="Google-Calendar" data-tool-id="Google-Calendar" data-tool-title="Google Calendar" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Google Calendar</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Google Calendar](https://cdn.simpleicons.org/googlecalendar){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">productivity · global · preview <span class="risk risk-l3">preview</span></div>
+<div class="tcg-type">productivity · global · preview <span class="risk risk-l3">preview</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Create, list, and manage Google Calendar events, attendees, reminders, and recurring schedules. Google Workspace MCP (Preview).
 </div>
@@ -140,7 +140,7 @@ Create, list, and manage Google Calendar events, attendees, reminders, and recur
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`GOOGLE_CALENDAR_OAUTH_CLIENT_ID`).
 
 **Stability** - PREVIEW · **Tier** - Tier 1
 
@@ -173,7 +173,7 @@ Create, list, and manage Google Calendar events, attendees, reminders, and recur
 <div class="tcg-card tcg-card--clickable t-microsoft" id="Outlook-Calendar" data-tool-id="Outlook-Calendar" data-tool-title="Outlook Calendar" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Outlook Calendar</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>:material-microsoft-outlook:</div>
-<div class="tcg-type">productivity · global <span class="risk risk-l0">ga</span></div>
+<div class="tcg-type">productivity · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Browse Outlook calendars, schedule and update meetings, manage availability via Microsoft 365 Agent365. Requires MS_TENANT_ID.
 </div>
@@ -192,7 +192,7 @@ Browse Outlook calendars, schedule and update meetings, manage availability via 
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`OUTLOOK_CALENDAR_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 1
 
@@ -228,7 +228,7 @@ Browse Outlook calendars, schedule and update meetings, manage availability via 
 <div class="tcg-card tcg-card--clickable" id="Notion" data-tool-id="Notion" data-tool-title="Notion" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Notion</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Notion](https://cdn.simpleicons.org/notion){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">productivity · global <span class="risk risk-l0">ga</span></div>
+<div class="tcg-type">productivity · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Browse, create, and edit Notion pages, databases, and properties. Vendor-hosted remote MCP with OAuth 2.1 + PKCE.
 </div>
@@ -247,11 +247,11 @@ Browse, create, and edit Notion pages, databases, and properties. Vendor-hosted 
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. No client ID needed: Save & Connect registers the playground with the server automatically.
 
 **Stability** - GA · **Tier** - Tier 1
 
-**Required env** - `NOTION_OAUTH_CLIENT_ID`
+**Required env** - -
 
 **Tags** - global
 
@@ -282,7 +282,7 @@ Browse, create, and edit Notion pages, databases, and properties. Vendor-hosted 
 <div class="tcg-card tcg-card--clickable" id="Kakao-PlayMCP" data-tool-id="Kakao-PlayMCP" data-tool-title="Kakao PlayMCP" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Kakao PlayMCP</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>![Kakao PlayMCP](https://cdn.simpleicons.org/kakaotalk){ width="40" .tcg-favicon }</div>
-<div class="tcg-type">productivity · korea · aggregator <span class="risk risk-l0">ga</span></div>
+<div class="tcg-type">productivity · korea · aggregator <span class="risk risk-l0">ga</span> <span class="rl rl-l2">L2</span></div>
 <div class="tcg-body" markdown>
 Kakao aggregator hub - KakaoTalk send-to-self, Talk Calendar, KakaoMap, Gift, Melon, plus 200+ third-party MCPs. KR-focused.
 </div>
@@ -340,7 +340,7 @@ Write-Host "KAKAO_PLAYMCP_REFRESH=$($resp.refreshToken.tokenValue)"
 
 #### Refresh ritual (every 12 hours)
 
-The access token expires in 12 hours. Run the refresh-token grant below, then **handle the two printed `KAKAO_PLAYMCP_*` lines exactly as in step 2** - paste into the playground's Environment Variables, restart, click **Save & Connect**.
+The access token expires in 12 hours. Set `KAKAO_PLAYMCP_REFRESH` in your shell to the refresh token from step 2, run the refresh-token grant below, then **handle the two printed `KAKAO_PLAYMCP_*` lines exactly as in step 2** - paste into the playground's Environment Variables, restart, click **Save & Connect**.
 
 ```bash
 RESP=$(curl -sS -X POST 'https://playauth.kakao.com/playmcp/oauth2/token' \
@@ -353,7 +353,7 @@ echo "KAKAO_PLAYMCP_TOKEN=$(printf '%s'   "$RESP" | sed -nE 's/.*"access_token":
 echo "KAKAO_PLAYMCP_REFRESH=$(printf '%s' "$RESP" | sed -nE 's/.*"refresh_token":"([^"]+)".*/\1/p')"
 ```
 
-The grant endpoint returns snake_case `access_token` / `refresh_token` at the top level (different from the OTT exchange shape), so the regex differs - that's the only change from step 2.
+The grant endpoint returns snake_case `access_token` / `refresh_token` at the top level (different from the OTT exchange shape), so the regex differs from step 2.
 
 #### Refresh ritual (every 90 days)
 
@@ -375,7 +375,7 @@ Kakao aggregator hub - KakaoTalk send-to-self, Talk Calendar, KakaoMap, Gift, Me
 <div class="tcg-card tcg-card--clickable t-slack" id="Slack" data-tool-id="Slack" data-tool-title="Slack" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Slack</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>:material-slack:</div>
-<div class="tcg-type">communication · global <span class="risk risk-l0">ga</span></div>
+<div class="tcg-type">communication · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Read and post Slack messages across channels and DMs, search the workspace, manage user/channel metadata. Slack's official remote MCP.
 </div>
@@ -394,7 +394,7 @@ Read and post Slack messages across channels and DMs, search the workspace, mana
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`SLACK_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 1
 
@@ -417,7 +417,7 @@ Read and post Slack messages across channels and DMs, search the workspace, mana
 <div class="tcg-card tcg-card--clickable t-microsoft" id="Microsoft-Teams" data-tool-id="Microsoft-Teams" data-tool-title="Microsoft Teams" markdown>
 <div class="tcg-name"><span class="tcg-name__text">Microsoft Teams</span> <span class="cost">🔐</span></div>
 <div class="tcg-art" markdown>:material-microsoft-teams:</div>
-<div class="tcg-type">communication · global <span class="risk risk-l0">ga</span></div>
+<div class="tcg-type">communication · global <span class="risk risk-l0">ga</span> <span class="rl rl-l1">L1</span></div>
 <div class="tcg-body" markdown>
 Send messages to Teams chats and channels, search conversations, manage meetings via Microsoft 365 Agent365. Requires MS_TENANT_ID.
 </div>
@@ -436,7 +436,7 @@ Send messages to Teams chats and channels, search conversations, manage meetings
 
 **Auth** - OAuth 2.1
 
-**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**.
+**OAuth 2.1** - runs the [Authorization Code flow](../mcp-server/index.md#oauth-21-authorization-code) on Save & Connect → **Authorize**. Needs a client ID from an OAuth app you register with the vendor (`MICROSOFT_TEAMS_OAUTH_CLIENT_ID`).
 
 **Stability** - GA · **Tier** - Tier 1
 
@@ -476,33 +476,35 @@ The eight entries on this page are usually most useful as **pairs or triplets** 
 
 - **Inbox triage → calendar** - `Gmail` (or `Outlook Mail`) + `Google Calendar` (or `Outlook Calendar`). An agent reads new messages, extracts proposed times, and writes accepted ones to the calendar in one turn.
 - **Standup digest → channel** - `Notion` (or `Atlassian Rovo` from the Dev page) + `Slack` (or `Microsoft Teams`). Pulls overnight changes from the doc, posts a digest before the morning meeting.
-- **Cross-suite triage** - `Outlook Mail` + `Microsoft Teams` (both Microsoft 365 Agent365). Single `MS_TENANT_ID` env unlocks both; the agent can answer a Teams DM with a mail attachment in the same turn.
+- **Cross-suite triage** - `Outlook Mail` + `Microsoft Teams` (both Microsoft 365 Agent365). Both share one `MS_TENANT_ID`, and each needs its own `*_OAUTH_CLIENT_ID`; the agent can answer a Teams DM with a mail attachment in the same turn.
 - **Mixed-tenant** - `Gmail` + `Outlook Mail`. Two OAuth flows but one Inspector - switch sidebar selection per connection; chat sees both as a flat tool set.
 
 ## Auth & secrets { #auth-secrets }
 
-Every entry except Kakao PlayMCP uses OAuth 2.1 Authorization Code. Four also need an OS environment variable, supplied as a `${VAR}` placeholder in the URL or `requiredEnv`:
+Every entry except Kakao PlayMCP uses OAuth 2.1 Authorization Code. The **Extra env** column lists the OS environment variables each entry needs, supplied as a `${VAR}` placeholder in the URL, a header or an OAuth field:
 
 | Connection | OAuth issuer | Extra env |
 |---|---|---|
-| Gmail | `https://accounts.google.com` (Google Workspace scopes - preview) | - |
-| Google Calendar | `https://accounts.google.com` (calendar scope - preview) | - |
-| Outlook Mail | `https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0` | `MS_TENANT_ID` |
-| Outlook Calendar | `https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0` | `MS_TENANT_ID` |
-| Notion | Notion-hosted OAuth 2.1 + PKCE | - |
+| Gmail | `https://accounts.google.com` (Google Workspace scopes - preview) | `GMAIL_OAUTH_CLIENT_ID` |
+| Google Calendar | `https://accounts.google.com` (calendar scope - preview) | `GOOGLE_CALENDAR_OAUTH_CLIENT_ID` |
+| Outlook Mail | `https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0` | `MS_TENANT_ID`, `OUTLOOK_MAIL_OAUTH_CLIENT_ID` |
+| Outlook Calendar | `https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0` | `MS_TENANT_ID`, `OUTLOOK_CALENDAR_OAUTH_CLIENT_ID` |
+| Notion | `https://mcp.notion.com` (OAuth 2.1 + PKCE) | - |
 | Kakao PlayMCP | Bearer header (OTT-derived access token), 12 h refresh ritual - [setup](#Kakao-PlayMCP) | `KAKAO_PLAYMCP_TOKEN` |
-| Slack | Slack-hosted OAuth | - |
-| Microsoft Teams | `https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0` | `MS_TENANT_ID` |
+| Slack | `https://slack.com` | `SLACK_OAUTH_CLIENT_ID` |
+| Microsoft Teams | `https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0` | `MS_TENANT_ID`, `MICROSOFT_TEAMS_OAUTH_CLIENT_ID` |
 
-Set `MS_TENANT_ID` in your shell or in the desktop launcher's Environment Variables card *before* you click **Save & Connect** - the connection fails fast with a clear error if it's missing.
+Set `MS_TENANT_ID` in your shell or in the desktop launcher's Environment Variables card *before* you click **Save & Connect** - without it the entry is saved but not connected, and the notification names the variable to set.
+
+**OAuth client.** Notion registers the playground as its own client on **Save & Connect** ([automatic client registration](index.md#automatic-oauth-client)), so you only click **Authorize**. Gmail, Google Calendar, Outlook Mail, Outlook Calendar, Slack and Microsoft Teams don't offer automatic registration: register an OAuth app with the vendor and set the `*_OAUTH_CLIENT_ID` variable listed above.
 
 ## Picking guide { #picking-guide }
 
 | If you need... | Reach for |
 |---|---|
-| The lightest-weight personal-inbox demo | `Gmail` - preview but no tenant config |
+| A personal inbox | `Gmail` - preview; no tenant ID, but needs your own Google OAuth app (`GMAIL_OAUTH_CLIENT_ID`) |
 | Anything inside a Microsoft 365 tenant | `Outlook Mail` / `Outlook Calendar` / `Microsoft Teams` - share one `MS_TENANT_ID` env |
-| A doc store that doubles as a knowledge base for RAG | `Notion` - pages and databases come back as MCP resources |
+| A doc store that doubles as a knowledge base for RAG | `Notion` - its tools search and fetch pages and databases |
 | Channel posting from agentic flows | `Slack` for fast-moving teams · `Microsoft Teams` for 365 shops |
 | Korean-domain coverage (KakaoTalk send-to-self, Talk Calendar, Kakao Map, 200+ relays) | `Kakao PlayMCP` |
 
