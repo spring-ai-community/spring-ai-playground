@@ -55,6 +55,7 @@ public class ToolPrimitive extends Div {
     private final ToolInfo tool;
     private final McpServerInfo serverInfo;
     private static final String PROGRESS_TOKEN_META_KEY = "progressToken";
+    static final String CALL_CLOCK_PAUSED = "the call clock is paused while the server waits for your answer.";
 
     private final McpClientService clientService;
     private final Map<String, AbstractField<?, ?>> fields = new LinkedHashMap<>();
@@ -66,6 +67,8 @@ public class ToolPrimitive extends Div {
     private String lastTimestamp;
     private boolean rawView = false;
     private boolean running = false;
+    private boolean awaitsApproval;
+
     private final Div runningHint = new Div();
     private final Div approvalPanel = new Div();
     private String pendingApprovalId;
@@ -145,7 +148,7 @@ public class ToolPrimitive extends Div {
     public void showApprovalRequest(McpNotificationStore.PendingElicitation pending, Runnable openElicitationTab) {
         this.pendingApprovalId = pending.id();
         this.approvalPanel.removeAll();
-        Span text = new Span("Approval needed: " + pending.request().message());
+        Span text = new Span(InspectorHelpers.promptHeadline(pending.request()));
         text.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-s)");
         HorizontalLayout actions = new HorizontalLayout();
         actions.setPadding(false);
@@ -166,6 +169,7 @@ public class ToolPrimitive extends Div {
         actions.add(review);
         this.approvalPanel.add(text, actions);
         this.approvalPanel.setVisible(true);
+        if (this.running && !this.awaitsApproval) showCallClock(true);
     }
 
     public void clearApprovalRequest(String pendingId) {
@@ -179,9 +183,11 @@ public class ToolPrimitive extends Div {
     }
 
     private void hideApprovalPanel() {
+        boolean questionWasOpen = this.pendingApprovalId != null;
         this.pendingApprovalId = null;
         this.approvalPanel.removeAll();
         this.approvalPanel.setVisible(false);
+        if (this.running && !this.awaitsApproval && questionWasOpen) showCallClock(false);
     }
 
     public boolean matches(String needle) {
@@ -254,21 +260,31 @@ public class ToolPrimitive extends Div {
 
     private void setRunning(boolean running) {
         this.running = running;
-        this.runningHint.removeAll();
+        this.awaitsApproval = running
+                && this.clientService.inspectorCallAwaitsApproval(this.serverInfo, this.tool.name());
         if (running) {
-            if (this.clientService.inspectorCallAwaitsApproval(this.serverInfo, this.tool.name())) {
-                this.runningHint.add(new Span(
-                        "Running... answer any Sampling or Elicitation request from its tab while this call waits."),
-                        new CountdownLabel(this.clientService.approvalWait(), " left to approve"));
-            } else {
-                this.runningHint.add(new Span(
-                        "Running... answer any Sampling or Elicitation request from its tab "
-                                + "before the call times out."),
-                        new CountdownLabel(this.clientService.requestTimeout(), " left before the call times out"));
-            }
+            showCallClock(false);
+        } else {
+            this.runningHint.removeAll();
         }
         this.runningHint.setVisible(running);
         if (!running) hideApprovalPanel();
+    }
+
+    private void showCallClock(boolean questionOpen) {
+        this.runningHint.removeAll();
+        if (this.awaitsApproval) {
+            this.runningHint.add(new Span(
+                    "Running... answer any Sampling or Elicitation request from its tab while this call waits."),
+                    new CountdownLabel(this.clientService.approvalWait(), " left to approve"));
+        } else if (questionOpen) {
+            this.runningHint.add(new Span("Running... " + CALL_CLOCK_PAUSED));
+        } else {
+            this.runningHint.add(new Span(
+                    "Running... answer any Sampling or Elicitation request from its tab "
+                            + "before the call times out."),
+                    new CountdownLabel(this.clientService.requestTimeout(), " left before the call times out"));
+        }
     }
 
     private void renderInline() {

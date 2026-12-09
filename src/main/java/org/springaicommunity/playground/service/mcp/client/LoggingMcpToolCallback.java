@@ -15,17 +15,20 @@
  */
 package org.springaicommunity.playground.service.mcp.client;
 
+import io.modelcontextprotocol.spec.McpSchema;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.util.SecretMasking;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 import org.springframework.lang.Nullable;
 
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public final class LoggingMcpToolCallback implements ToolCallback {
@@ -36,12 +39,17 @@ public final class LoggingMcpToolCallback implements ToolCallback {
     private final String serverName;
     private final Set<String> secrets;
     private final String riskFinal;
+    private final Function<McpSchema.ElicitUrlRequest, McpSchema.ElicitResult> answerLink;
+    private final QuestionAwareDeadline deadline;
 
-    public LoggingMcpToolCallback(ToolCallback delegate, String serverName, Set<String> secrets, String riskFinal) {
+    public LoggingMcpToolCallback(ToolCallback delegate, String serverName, Set<String> secrets, String riskFinal,
+            Function<McpSchema.ElicitUrlRequest, McpSchema.ElicitResult> answerLink, QuestionAwareDeadline deadline) {
         this.delegate = delegate;
         this.serverName = serverName;
         this.secrets = secrets;
         this.riskFinal = riskFinal;
+        this.answerLink = answerLink;
+        this.deadline = deadline;
     }
 
     @Override
@@ -71,7 +79,8 @@ public final class LoggingMcpToolCallback implements ToolCallback {
                 cid, this.serverName, toolName, this.riskFinal);
         long startNs = System.nanoTime();
         try {
-            String result = action.get();
+            String result = UrlElicitationRequired.callAfterRequiredLinks(() -> this.deadline.call(action),
+                    this.answerLink);
             long durMs = (System.nanoTime() - startNs) / 1_000_000L;
             logger.info("mcp.tool.done cid={} server={} tool={} durationMs={} via=chat",
                     cid, this.serverName, toolName, durMs);
@@ -82,7 +91,8 @@ public final class LoggingMcpToolCallback implements ToolCallback {
             logger.warn("mcp.tool.crash cid={} server={} tool={} durationMs={} via=chat error={}",
                     cid, this.serverName, toolName, durMs,
                     SecretMasking.mask(msg, this.secrets));
-            throw e;
+            if (e instanceof ToolExecutionException) throw e;
+            throw new ToolExecutionException(this.delegate.getToolDefinition(), e);
         }
     }
 }

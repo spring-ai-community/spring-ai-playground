@@ -27,6 +27,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,7 +41,7 @@ public class McpNotificationStore {
         LOGGING, PROGRESS,
         TOOLS_CHANGED, RESOURCES_CHANGED, PROMPTS_CHANGED,
         SAMPLING_REQUEST, ELICITATION_REQUEST,
-        SAMPLING_RESPONDED, ELICITATION_RESPONDED
+        SAMPLING_RESPONDED, ELICITATION_RESPONDED, ELICITATION_COMPLETED
     }
 
     public record Event(String id, LocalDateTime timestamp, Kind kind, String summary, Object payload) {
@@ -62,6 +63,7 @@ public class McpNotificationStore {
     private final Map<String, Map<String, PendingSampling>> pendingSamplings = new ConcurrentHashMap<>();
     private final Map<String, Map<String, PendingElicitation>> pendingElicitations = new ConcurrentHashMap<>();
     private final Map<String, List<Runnable>> pendingChangeListeners = new ConcurrentHashMap<>();
+    private final Map<String, Long> questionActivityNanos = new ConcurrentHashMap<>();
 
     public void record(String serverKey, Event event) {
         Deque<Event> q = events.computeIfAbsent(serverKey, k -> new ArrayDeque<>());
@@ -104,7 +106,16 @@ public class McpNotificationStore {
         return () -> ls.remove(listener);
     }
 
+    public boolean awaitsAnswer(String serverKey) {
+        return !snapshotPendingElicitations(serverKey).isEmpty() || !snapshotPendingSamplings(serverKey).isEmpty();
+    }
+
+    public Optional<Long> lastQuestionActivityNanos(String serverKey) {
+        return Optional.ofNullable(this.questionActivityNanos.get(serverKey));
+    }
+
     private void firePendingChange(String serverKey) {
+        this.questionActivityNanos.put(serverKey, System.nanoTime());
         List<Runnable> ls = pendingChangeListeners.get(serverKey);
         if (ls != null) for (Runnable l : ls) {
             try { l.run(); } catch (RuntimeException ignore) {}
@@ -196,6 +207,26 @@ public class McpNotificationStore {
         }
     }
 
+    public void completeUrlElicitation(String serverKey, String elicitationId) {
+        if (elicitationId == null) return;
+        Map<String, PendingElicitation> pending = pendingElicitations.get(serverKey);
+        PendingElicitation elicitation = null;
+        if (pending != null) {
+            synchronized (pending) {
+                elicitation = pending.values().stream()
+                        .filter(candidate -> candidate.request() instanceof McpSchema.ElicitUrlRequest urlRequest
+                                && elicitationId.equals(urlRequest.elicitationId()))
+                        .findFirst().orElse(null);
+                if (elicitation != null) pending.remove(elicitation.id());
+            }
+        }
+        record(serverKey, Event.of(Kind.ELICITATION_COMPLETED,
+                "Server finished the link flow " + elicitationId, elicitationId));
+        if (elicitation == null) return;
+        elicitation.future().complete(new McpSchema.ElicitResult(McpSchema.ElicitResult.Action.ACCEPT, null));
+        firePendingChange(serverKey);
+    }
+
     public void removeServer(String serverKey) {
         events.remove(serverKey);
         listeners.remove(serverKey);
@@ -204,5 +235,6 @@ public class McpNotificationStore {
         Map<String, PendingElicitation> pe = pendingElicitations.remove(serverKey);
         if (pe != null) pe.values().forEach(elicitation -> elicitation.future().cancel(true));
         pendingChangeListeners.remove(serverKey);
+        questionActivityNanos.remove(serverKey);
     }
 }

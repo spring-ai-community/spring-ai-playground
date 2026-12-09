@@ -142,6 +142,7 @@ public class ChatContentView extends VerticalLayout {
     private final ChatImageStore imageStore;
     private final ChatDocumentIntakeService documentIntakeService;
     private final VisionCapabilityService visionCapabilityService;
+    private ChatServerQuestions serverQuestions;
     private int inFlightImageAttaches;
     private Button attachButton;
     private final HorizontalLayout pendingImagesBar = new HorizontalLayout();
@@ -614,6 +615,7 @@ public class ChatContentView extends VerticalLayout {
 
     @Override
     protected void onDetach(DetachEvent detachEvent) {
+        stopServerQuestions();
         if (this.documentListener != null) {
             this.documentIntakeService.removeListener(this.chatHistory.conversationId(), this.documentListener);
             this.documentListener = null;
@@ -825,6 +827,9 @@ public class ChatContentView extends VerticalLayout {
                     .map(image -> thumbnailOf(image.mimeType(), image.bytes(), image.fileName())).toList()));
 
         UI ui = VaadinUtils.getUi(this);
+        stopServerQuestions();
+        this.serverQuestions = ChatServerQuestions.watch(ui, this.toolResolver.mcpClientService(),
+                externalMcpServerInfos());
         ChatTurnService.ChatTurnListeners listeners = new ChatTurnService.ChatTurnListeners(
                 processMessage -> ui.access(() -> {
                     chatContentManager.appendMcpToolProcessMessage(processMessage);
@@ -1154,12 +1159,19 @@ public class ChatContentView extends VerticalLayout {
     }
 
     private void doFinally(ChatContentManager chatContentManager) {
+        stopServerQuestions();
         chatContentManager.doFinally();
         releaseStream();
         applyStreamingState(false);
         this.userPromptTextArea.setEnabled(true);
         pinAfterStream(chatContentManager.userMessage);
         this.userPromptTextArea.focus();
+    }
+
+    private void stopServerQuestions() {
+        if (this.serverQuestions == null) return;
+        this.serverQuestions.close();
+        this.serverQuestions = null;
     }
 
     private void pinAfterStream(ChatMessage userMessage) {

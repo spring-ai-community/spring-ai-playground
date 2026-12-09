@@ -52,6 +52,10 @@ public class ChatToolResolver {
         this.mcpServerInfosReader = mcpServerInfosReader;
     }
 
+    public McpClientService mcpClientService() {
+        return this.mcpClientService;
+    }
+
     public List<McpServerInfo> externalServers() {
         McpServerInfo builtin = this.mcpServerInfoService.getDefaultMcpServerInfo();
         String builtinName = builtin == null ? null : builtin.serverName();
