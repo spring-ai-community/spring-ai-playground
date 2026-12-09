@@ -1,0 +1,26 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/users/spring-projects$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "login": "spring-projects",
+        "id": 317776,
+        "type": "Organization",
+        "name": "Spring",
+        "company": null,
+        "blog": "https://spring.io/projects",
+        "location": null,
+        "bio": null,
+        "public_repos": 92,
+        "public_gists": 0,
+        "followers": 21500,
+        "following": 0,
+        "created_at": "2008-07-01T20:41:44Z",
+        "html_url": "https://github.com/spring-projects",
+        "avatar_url": "https://avatars.githubusercontent.com/u/317776?v=4"
+      }
+    }
+  ]
+}

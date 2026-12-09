@@ -1,0 +1,26 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.bithumb\\.com/public/ticker/BTC_KRW$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "status": "0000",
+        "data": {
+          "opening_price": "144050000",
+          "closing_price": "145210000",
+          "min_price": "143480000",
+          "max_price": "146010000",
+          "units_traded": "512.71828431",
+          "acc_trade_value": "74123456789.1234",
+          "prev_closing_price": "144050000",
+          "units_traded_24H": "1021.33340012",
+          "acc_trade_value_24H": "147812345678.9876",
+          "fluctate_24H": "1160000",
+          "fluctate_rate_24H": "0.81",
+          "date": "1778649150123"
+        }
+      }
+    }
+  ]
+}

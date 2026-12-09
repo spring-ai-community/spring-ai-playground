@@ -1,0 +1,52 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://www\\.googleapis\\.com/customsearch/v1\\?key=[^&]+&cx=[^&]+&q=spring%20ai%20mcp&start=1&num=3$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "kind": "customsearch#search",
+        "queries": {
+          "request": [
+            {
+              "title": "Google Custom Search - spring ai mcp",
+              "totalResults": "48200",
+              "searchTerms": "spring ai mcp",
+              "count": 3,
+              "startIndex": 1
+            }
+          ]
+        },
+        "searchInformation": {
+          "searchTime": 0.31,
+          "formattedSearchTime": "0.31",
+          "totalResults": "48200",
+          "formattedTotalResults": "48,200"
+        },
+        "items": [
+          {
+            "kind": "customsearch#result",
+            "title": "Model Context Protocol (MCP) :: Spring AI Reference",
+            "link": "https://docs.spring.io/spring-ai/reference/api/mcp/mcp-overview.html",
+            "displayLink": "docs.spring.io",
+            "snippet": "The Model Context Protocol (MCP) is a standardized protocol that enables AI models to interact with external tools and resources."
+          },
+          {
+            "kind": "customsearch#result",
+            "title": "spring-projects/spring-ai-examples - GitHub",
+            "link": "https://github.com/spring-projects/spring-ai-examples",
+            "displayLink": "github.com",
+            "snippet": "Spring AI examples including MCP client and server samples."
+          },
+          {
+            "kind": "customsearch#result",
+            "title": "Introducing the Spring AI MCP Java SDK",
+            "link": "https://spring.io/blog/2024/12/11/spring-ai-mcp-announcement",
+            "displayLink": "spring.io",
+            "snippet": "We are excited to introduce the Model Context Protocol Java SDK."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1500 @@
+[
+  {
+    "toolId": "dee80431-8ba0-4630-9367-edcca7e76bc1",
+    "name": "describeCron",
+    "description": "Explains a standard 5-field cron expression (minute hour day-of-month month day-of-week) as an English sentence. Supports *, ?, lists, ranges, steps, month and weekday names (JAN, MON), 7 as Sunday, and the macros @yearly, @monthly, @weekly, @daily, @hourly. Seconds fields, L, W and # are not supported. Returns: { expression, normalized, description, fields: { minute, hour, dayOfMonth, month, dayOfWeek } }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "expression",
+        "description": "Cron expression, e.g. '*/15 9-17 * * MON-FRI' or '@daily'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "*/15 9-17 * * 1-5"
+      }
+    ],
+    "code": "const MACROS = {\n  '@yearly': '0 0 1 1 *',\n  '@annually': '0 0 1 1 *',\n  '@monthly': '0 0 1 * *',\n  '@weekly': '0 0 * * 0',\n  '@daily': '0 0 * * *',\n  '@midnight': '0 0 * * *',\n  '@hourly': '0 * * * *',\n};\nconst MONTH_NAMES = [\n  'January',\n  'February',\n  'March',\n  'April',\n  'May',\n  'June',\n  'July',\n  'August',\n  'September',\n  'October',\n  'November',\n  'December',\n];\nconst DAY_NAMES = [\n  'Sunday',\n  'Monday',\n  'Tuesday',\n  'Wednesday',\n  'Thursday',\n  'Friday',\n  'Saturday',\n];\nconst FIELDS = [\n  { key: 'minute', min: 0, max: 59 },\n  { key: 'hour', min: 0, max: 23 },\n  { key: 'dayOfMonth', min: 1, max: 31 },\n  {\n    key: 'month',\n    min: 1,\n    max: 12,\n    aliases: MONTH_NAMES.map((name) => name.slice(0, 3).toUpperCase()),\n    aliasBase: 1,\n  },\n  {\n    key: 'dayOfWeek',\n    min: 0,\n    max: 7,\n    aliases: DAY_NAMES.map((name) => name.slice(0, 3).toUpperCase()),\n    aliasBase: 0,\n  },\n];\n\nif (expression == null || String(expression).trim() === '')\n  throw new Error('expression is required');\nconst source = String(expression).trim();\nconst expanded = MACROS[source.toLowerCase()] ?? source;\nconst parts = expanded.split(/\\s+/);\nif (parts.length !== 5)\n  throw new Error(\n    'expected 5 cron fields (minute hour day-of-month month day-of-week), got ' +\n      parts.length\n  );\n\nfunction toNumber(token, field) {\n  const upper = token.toUpperCase();\n  if (field.aliases && field.aliases.includes(upper))\n    return field.aliases.indexOf(upper) + field.aliasBase;\n  if (!/^\\d+$/.test(token))\n    throw new Error(`invalid ${field.key} value '${token}'`);\n  const number = parseInt(token, 10);\n  if (number < field.min || number > field.max) {\n    throw new Error(\n      `${field.key} value ${number} is outside ${field.min}-${field.max}`\n    );\n  }\n  return field.key === 'dayOfWeek' && number === 7 ? 0 : number;\n}\n\nfunction parseField(text, field) {\n  if (text === '*' || text === '?') return { any: true };\n  const items = text.split(',').map((item) => {\n    const [rangeText, stepText] = item.split('/');\n    if (item.split('/').length > 2)\n      throw new Error(`invalid ${field.key} field '${text}'`);\n    const step = stepText == null ? 1 : parseInt(stepText, 10);\n    if (stepText != null && (!/^\\d+$/.test(stepText) || step < 1))\n      throw new Error(`invalid step in '${item}'`);\n    if (rangeText === '*' || rangeText === '?') {\n      return {\n        kind: 'step',\n        from: field.min,\n        to: field.key === 'dayOfWeek' ? 6 : field.max,\n        step,\n        wildcard: true,\n      };\n    }\n    const bounds = rangeText.split('-');\n    if (bounds.length > 2) throw new Error(`invalid range '${rangeText}'`);\n    const from = toNumber(bounds[0], field);\n    if (bounds.length === 1) {\n      return stepText == null\n        ? { kind: 'value', value: from }\n        : {\n            kind: 'step',\n            from,\n            to: field.key === 'dayOfWeek' ? 6 : field.max,\n            step,\n            wildcard: false,\n          };\n    }\n    let to = toNumber(bounds[1], field);\n    if (field.key === 'dayOfWeek' && to === 0 && bounds[1] !== '0')\n      to = from > 0 ? 7 : bounds[0] === '0' ? 6 : 0;\n    if (to < from) throw new Error(`range '${rangeText}' runs backwards`);\n    return step === 1\n      ? { kind: 'range', from, to }\n      : { kind: 'step', from, to, step, wildcard: false };\n  });\n  return { any: false, items };\n}\n\nconst parsed = {};\nFIELDS.forEach((field, index) => {\n  parsed[field.key] = parseField(parts[index], field);\n});\n\nconst pad = (number) => String(number).padStart(2, '0');\nconst ordinal = (number) => {\n  const tens = number % 100;\n  if (tens >= 11 && tens <= 13) return number + 'th';\n  return number + (['th', 'st', 'nd', 'rd'][number % 10] ?? 'th');\n};\nconst joinWords = (words) =>\n  words.length <= 1\n    ? words.join('')\n    : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];\n\nfunction describeItems(field, unit, format) {\n  return joinWords(\n    field.items.map((item) => {\n      if (item.kind === 'value') return format(item.value);\n      if (item.kind === 'range')\n        return `${format(item.from)} through ${format(item.to)}`;\n      const every = `every ${item.step === 1 ? '' : ordinal(item.step) + ' '}${unit}`;\n      return item.wildcard\n        ? every\n        : `${every} from ${format(item.from)} through ${format(item.to)}`;\n    })\n  );\n}\n\nconst plural = (step, unit) =>\n  step === 1 ? `every ${unit}` : `every ${step} ${unit}s`;\nconst isSingleRange = (field) =>\n  field.items.length === 1 && field.items[0].kind === 'range';\nconst singleValues = (field) =>\n  !field.any && field.items.every((item) => item.kind === 'value');\nconst isEveryStep = (field) =>\n  !field.any &&\n  field.items.length === 1 &&\n  field.items[0].kind === 'step' &&\n  field.items[0].wildcard;\n\nfunction describeTime() {\n  const { minute, hour } = parsed;\n  if (singleValues(minute) && singleValues(hour)) {\n    const times = [];\n    hour.items.forEach((hourItem) =>\n      minute.items.forEach((minuteItem) => {\n        times.push(`${pad(hourItem.value)}:${pad(minuteItem.value)}`);\n      })\n    );\n    if (times.length <= 6) return 'At ' + joinWords(times);\n  }\n  let minutePart;\n  if (minute.any) minutePart = 'Every minute';\n  else if (isEveryStep(minute))\n    minutePart = 'E' + plural(minute.items[0].step, 'minute').slice(1);\n  else minutePart = 'At minute ' + describeItems(minute, 'minute', String);\n  if (hour.any)\n    return minute.any || isEveryStep(minute)\n      ? minutePart\n      : minutePart + ' past every hour';\n  if (isEveryStep(hour))\n    return `${minutePart}, ${plural(hour.items[0].step, 'hour')}`;\n  if (hour.items.length === 1 && hour.items[0].kind === 'range') {\n    return `${minutePart}, between ${pad(hour.items[0].from)}:00 and ${pad(hour.items[0].to)}:59`;\n  }\n  return `${minutePart}, during hour ${describeItems(hour, 'hour', (number) => pad(number) + ':00')}`;\n}\n\nconst segments = [describeTime()];\nif (!parsed.dayOfMonth.any) {\n  segments.push(\n    isEveryStep(parsed.dayOfMonth)\n      ? plural(parsed.dayOfMonth.items[0].step, 'day')\n      : 'on day ' +\n          describeItems(parsed.dayOfMonth, 'day', String) +\n          ' of the month'\n  );\n}\nif (!parsed.dayOfWeek.any) {\n  const days = describeItems(\n    parsed.dayOfWeek,\n    'day of the week',\n    (number) => DAY_NAMES[number % 7]\n  );\n  segments.push(isSingleRange(parsed.dayOfWeek) ? days : 'only on ' + days);\n}\nif (!parsed.month.any) {\n  segments.push(\n    isEveryStep(parsed.month)\n      ? plural(parsed.month.items[0].step, 'month')\n      : (isSingleRange(parsed.month) ? '' : 'only in ') +\n          describeItems(\n            parsed.month,\n            'month',\n            (number) => MONTH_NAMES[number - 1]\n          )\n  );\n}\n\nreturn {\n  expression: source,\n  normalized: expanded,\n  description: segments.join(', '),\n  fields: Object.fromEntries(\n    FIELDS.map((field, index) => [field.key, parts[index]])\n  ),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATETIME",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATETIME"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "a531ea9c-b568-41d5-8bca-0c8acbc22102",
+    "name": "businessDays",
+    "description": "Counts business days between two dates and/or finds the date N business days after a start date, skipping weekend days and a holiday list. The count includes both endpoints (like NETWORKDAYS); adding days excludes the start date (like WORKDAY) and accepts negative N. Weekend days default to Saturday and Sunday. Holidays accept YYYY-MM-DD strings or objects with a date field, such as getPublicHolidays results. Range limit: 100 years. Returns: { startDate, weekendDays, holidayCount, endDate?, businessDays?, calendarDays?, weekendDaysSkipped?, holidaysSkipped?, addDays?, resultDate?, holidaysPassed? }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "startDate",
+        "description": "Start date, YYYY-MM-DD",
+        "required": true,
+        "type": "STRING",
+        "testValue": "2026-12-21"
+      },
+      {
+        "name": "endDate",
+        "description": "End date, YYYY-MM-DD, to count business days in the range",
+        "required": false,
+        "type": "STRING",
+        "testValue": "2026-12-31"
+      },
+      {
+        "name": "addDays",
+        "description": "Number of business days to add to startDate (negative goes back)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "weekendDays",
+        "description": "Weekday numbers treated as weekend, 0 = Sunday to 6 = Saturday (default [0, 6])",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[0, 6]"
+      },
+      {
+        "name": "holidays",
+        "description": "Holiday dates, e.g. ['2026-12-25'] or [{'date': '2026-12-25'}]",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[\"2026-12-25\"]"
+      }
+    ],
+    "code": "const DAY_MS = 86_400_000;\nconst MAX_SPAN_DAYS = 36_600;\n\nfunction parseDay(text, label) {\n  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(text).trim());\n  if (!match) throw new Error(`${label} must be YYYY-MM-DD, got '${text}'`);\n  const time = Date.UTC(\n    Number(match[1]),\n    Number(match[2]) - 1,\n    Number(match[3])\n  );\n  if (new Date(time).toISOString().slice(0, 10) !== match[0])\n    throw new Error(`${label} is not a real date: ${text}`);\n  return time;\n}\n\nfunction asArray(value, label) {\n  if (value == null || value === '') return [];\n  let list = value;\n  if (typeof list === 'string') {\n    try {\n      list = JSON.parse(list);\n    } catch {\n      throw new Error(`${label} must be an array`);\n    }\n  }\n  if (typeof list !== 'object' || list.length === undefined)\n    throw new Error(`${label} must be an array`);\n  return Array.from(list);\n}\n\nconst isoDay = (time) => new Date(time).toISOString().slice(0, 10);\n\nif (startDate == null || startDate === '')\n  throw new Error('startDate is required');\nif ((endDate == null || endDate === '') && addDays == null)\n  throw new Error('provide endDate, addDays, or both');\n\nconst start = parseDay(startDate, 'startDate');\nconst weekend = new Set(\n  asArray(weekendDays, 'weekendDays').map((day) => {\n    const number = Number(day);\n    if (!Number.isInteger(number) || number < 0 || number > 6)\n      throw new Error('weekendDays entries must be 0 (Sunday) to 6 (Saturday)');\n    return number;\n  })\n);\nif (weekendDays == null || weekendDays === '') {\n  weekend.add(0);\n  weekend.add(6);\n}\nif (weekend.size === 7)\n  throw new Error('weekendDays cannot cover the whole week');\n\nconst holidaySet = new Set(\n  asArray(holidays, 'holidays').map((entry) => {\n    const text =\n      entry != null && typeof entry === 'object' ? entry.date : entry;\n    return isoDay(parseDay(text, 'holiday'));\n  })\n);\n\nconst isWeekend = (time) => weekend.has(new Date(time).getUTCDay());\nconst isHoliday = (time) => holidaySet.has(isoDay(time));\n\nconst result = {\n  startDate: isoDay(start),\n  weekendDays: [...weekend].sort(),\n  holidayCount: holidaySet.size,\n};\n\nif (endDate != null && endDate !== '') {\n  const end = parseDay(endDate, 'endDate');\n  const direction = end >= start ? 1 : -1;\n  const span = Math.abs(end - start) / DAY_MS;\n  if (span > MAX_SPAN_DAYS)\n    throw new Error('date range is limited to 100 years');\n  let business = 0;\n  let weekendCount = 0;\n  let holidayCount = 0;\n  for (let offset = 0; offset <= span; offset++) {\n    const day = start + direction * offset * DAY_MS;\n    if (isWeekend(day)) weekendCount++;\n    else if (isHoliday(day)) holidayCount++;\n    else business++;\n  }\n  Object.assign(result, {\n    endDate: isoDay(end),\n    businessDays: direction * business,\n    calendarDays: span + 1,\n    weekendDaysSkipped: weekendCount,\n    holidaysSkipped: holidayCount,\n  });\n}\n\nif (addDays != null) {\n  const steps = Number(addDays);\n  if (!Number.isInteger(steps) || Math.abs(steps) > 25_000)\n    throw new Error('addDays must be an integer between -25000 and 25000');\n  const direction = steps >= 0 ? 1 : -1;\n  let day = start;\n  let remaining = Math.abs(steps);\n  const skipped = [];\n  while (remaining > 0) {\n    day += direction * DAY_MS;\n    if (isWeekend(day)) continue;\n    if (isHoliday(day)) {\n      skipped.push(isoDay(day));\n      continue;\n    }\n    remaining--;\n  }\n  Object.assign(result, {\n    addDays: steps,\n    resultDate: isoDay(day),\n    holidaysPassed: skipped,\n  });\n}\n\nreturn result;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATETIME",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATETIME"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "2fa16ec5-9157-4c57-854f-34769876c7f1",
+    "name": "findMeetingTime",
+    "description": "Finds time windows on a given date when the working hours of participants in different IANA time zones overlap. The date is read in the first zone; other participants may be on the previous or next local day. Each zone entry is a zone name or an object { timeZone, start, end } that overrides the default working hours. Weekends and holidays are not considered. Returns: { date, referenceTimeZone, durationMinutes, participants: [{ timeZone, workingHours }], slots: [{ startUtc, endUtc, minutes, local: { <zone>: \"YYYY-MM-DD HH:MM - HH:MM\" } }], found }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "date",
+        "description": "Meeting date in the first zone, YYYY-MM-DD",
+        "required": true,
+        "type": "STRING",
+        "testValue": "2026-11-16"
+      },
+      {
+        "name": "zones",
+        "description": "IANA time zones, e.g. ['Asia/Seoul', 'America/Los_Angeles'] or objects { timeZone, start, end }",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[\"Europe/London\", \"America/New_York\"]"
+      },
+      {
+        "name": "workStart",
+        "description": "Default working day start, HH:MM (default 09:00)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "09:00"
+      },
+      {
+        "name": "workEnd",
+        "description": "Default working day end, HH:MM (default 17:00)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "17:00"
+      },
+      {
+        "name": "durationMinutes",
+        "description": "Minimum slot length in minutes (default 30)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "30"
+      }
+    ],
+    "code": "const DAY_MS = 86_400_000;\nconst MINUTE_MS = 60_000;\n\nfunction asArray(value, label) {\n  let list = value;\n  if (typeof list === 'string') {\n    try {\n      list = JSON.parse(list);\n    } catch {\n      list = list\n        .split(',')\n        .map((item) => item.trim())\n        .filter(Boolean);\n    }\n  }\n  if (list == null || typeof list !== 'object' || list.length === undefined)\n    throw new Error(`${label} must be an array`);\n  return Array.from(list);\n}\n\nfunction parseClock(text, label) {\n  const match = /^(\\d{1,2}):(\\d{2})$/.exec(String(text).trim());\n  if (\n    !match ||\n    Number(match[1]) > 24 ||\n    Number(match[2]) > 59 ||\n    (Number(match[1]) === 24 && match[2] !== '00')\n  ) {\n    throw new Error(`${label} must be HH:MM, got '${text}'`);\n  }\n  return Number(match[1]) * 60 + Number(match[2]);\n}\n\nfunction formatterFor(timeZone) {\n  try {\n    return new Intl.DateTimeFormat('en-US', {\n      timeZone,\n      hourCycle: 'h23',\n      year: 'numeric',\n      month: '2-digit',\n      day: '2-digit',\n      hour: '2-digit',\n      minute: '2-digit',\n      second: '2-digit',\n    });\n  } catch {\n    throw new Error(`unknown IANA time zone '${timeZone}'`);\n  }\n}\n\nfunction wallClock(time, formatter) {\n  const parts = Object.fromEntries(\n    formatter\n      .formatToParts(new Date(time))\n      .map((part) => [part.type, part.value])\n  );\n  return {\n    utc: Date.UTC(\n      Number(parts.year),\n      Number(parts.month) - 1,\n      Number(parts.day),\n      Number(parts.hour) % 24,\n      Number(parts.minute),\n      Number(parts.second)\n    ),\n    date: `${parts.year}-${parts.month}-${parts.day}`,\n    clock: `${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}`,\n  };\n}\n\nfunction zonedToUtc(dayUtc, minutes, formatter) {\n  const naive = dayUtc + minutes * MINUTE_MS;\n  let guess = naive - (wallClock(naive, formatter).utc - naive);\n  guess = naive - (wallClock(guess, formatter).utc - guess);\n  return guess;\n}\n\nif (date == null || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date)))\n  throw new Error('date must be YYYY-MM-DD');\nconst dayUtc = Date.parse(String(date) + 'T00:00:00Z');\nif (\n  Number.isNaN(dayUtc) ||\n  new Date(dayUtc).toISOString().slice(0, 10) !== String(date)\n)\n  throw new Error('date is not a real date');\nconst defaultStart = parseClock(workStart ?? '09:00', 'workStart');\nconst defaultEnd = parseClock(workEnd ?? '17:00', 'workEnd');\nconst duration = durationMinutes == null ? 30 : Number(durationMinutes);\nif (!Number.isInteger(duration) || duration < 1 || duration > 1440)\n  throw new Error('durationMinutes must be 1..1440');\n\nconst participants = asArray(zones, 'zones').map((entry, index) => {\n  const isObject = entry != null && typeof entry === 'object';\n  const timeZone = String(isObject ? entry.timeZone : entry).trim();\n  if (!timeZone) throw new Error(`zones[${index}] needs a time zone`);\n  const start =\n    isObject && entry.start != null\n      ? parseClock(entry.start, `zones[${index}].start`)\n      : defaultStart;\n  const end =\n    isObject && entry.end != null\n      ? parseClock(entry.end, `zones[${index}].end`)\n      : defaultEnd;\n  if (end <= start)\n    throw new Error(`working hours for ${timeZone} must end after they start`);\n  return { timeZone, start, end, formatter: formatterFor(timeZone) };\n});\nif (participants.length < 1 || participants.length > 20)\n  throw new Error('zones must list 1 to 20 time zones');\n\nconst windowsFor = (participant) =>\n  [-1, 0, 1].map((shift) => ({\n    from: zonedToUtc(\n      dayUtc + shift * DAY_MS,\n      participant.start,\n      participant.formatter\n    ),\n    to: zonedToUtc(\n      dayUtc + shift * DAY_MS,\n      participant.end,\n      participant.formatter\n    ),\n  }));\n\nfunction intersect(left, right) {\n  const out = [];\n  for (const first of left) {\n    for (const second of right) {\n      const from = Math.max(first.from, second.from);\n      const to = Math.min(first.to, second.to);\n      if (to > from) out.push({ from, to });\n    }\n  }\n  return out;\n}\n\nconst reference = participants[0];\nconst referenceDay = {\n  from: zonedToUtc(dayUtc, 0, reference.formatter),\n  to: zonedToUtc(dayUtc + DAY_MS, 0, reference.formatter),\n};\nlet overlap = [referenceDay];\nfor (const participant of participants)\n  overlap = intersect(overlap, windowsFor(participant));\n\nconst slots = overlap\n  .sort((left, right) => left.from - right.from)\n  .filter((slot) => (slot.to - slot.from) / MINUTE_MS >= duration)\n  .map((slot) => ({\n    startUtc: new Date(slot.from).toISOString(),\n    endUtc: new Date(slot.to).toISOString(),\n    minutes: (slot.to - slot.from) / MINUTE_MS,\n    local: Object.fromEntries(\n      participants.map((participant) => {\n        const begin = wallClock(slot.from, participant.formatter);\n        const finish = wallClock(slot.to, participant.formatter);\n        return [\n          participant.timeZone,\n          `${begin.date} ${begin.clock} - ${finish.clock}`,\n        ];\n      })\n    ),\n  }));\n\nconst clockText = (minutes) =>\n  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;\nreturn {\n  date: String(date),\n  referenceTimeZone: reference.timeZone,\n  durationMinutes: duration,\n  participants: participants.map((participant) => ({\n    timeZone: participant.timeZone,\n    workingHours: `${clockText(participant.start)}-${clockText(participant.end)}`,\n  })),\n  slots,\n  found: slots.length > 0,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATETIME",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATETIME"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "171a399d-2cc1-4373-b755-f1c03ccb0da7",
+    "name": "parseDuration",
+    "description": "Converts an ISO 8601 duration such as P1DT2H30M, PT1.5S or P2W into its components and total seconds, or converts a number of seconds back into an ISO 8601 duration. Years and months have no fixed length: totals use 365-day years and 30-day months and are flagged approximate, unless referenceDate is given for an exact calendar calculation. Returns for a duration: { duration, negative, components: { years, months, weeks, days, hours, minutes, seconds }, totalSeconds, totalMinutes, totalHours, approximate, human }. Returns for seconds: { seconds, duration, components, human }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "value",
+        "description": "ISO 8601 duration (e.g. 'P1DT2H30M') or a number of seconds (e.g. '3661')",
+        "required": true,
+        "type": "STRING",
+        "testValue": "P1DT2H30M"
+      },
+      {
+        "name": "referenceDate",
+        "description": "Start date for exact year/month lengths, ISO 8601 (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "2026-01-15"
+      }
+    ],
+    "code": "const UNIT_SECONDS = {\n  weeks: 604_800,\n  days: 86_400,\n  hours: 3_600,\n  minutes: 60,\n  seconds: 1,\n};\nconst APPROX_SECONDS = { years: 31_536_000, months: 2_592_000 };\nconst ORDER = [\n  'years',\n  'months',\n  'weeks',\n  'days',\n  'hours',\n  'minutes',\n  'seconds',\n];\nconst SINGULAR = {\n  years: 'year',\n  months: 'month',\n  weeks: 'week',\n  days: 'day',\n  hours: 'hour',\n  minutes: 'minute',\n  seconds: 'second',\n};\n\nconst round = (number) => Number(number.toFixed(6));\n\nfunction humanize(components) {\n  const words = ORDER.filter((unit) => components[unit]).map(\n    (unit) =>\n      `${round(components[unit])} ${components[unit] === 1 ? SINGULAR[unit] : unit}`\n  );\n  return words.length ? words.join(' ') : '0 seconds';\n}\n\nfunction parseIso(text) {\n  const match =\n    /^([+-])?P(?:(\\d+(?:[.,]\\d+)?)Y)?(?:(\\d+(?:[.,]\\d+)?)M)?(?:(\\d+(?:[.,]\\d+)?)W)?(?:(\\d+(?:[.,]\\d+)?)D)?(?:T(?:(\\d+(?:[.,]\\d+)?)H)?(?:(\\d+(?:[.,]\\d+)?)M)?(?:(\\d+(?:[.,]\\d+)?)S)?)?$/i.exec(\n      text\n    );\n  if (!match || text.toUpperCase().endsWith('T') || /^[+-]?P$/i.test(text)) {\n    throw new Error(\n      `'${text}' is not an ISO 8601 duration (e.g. P1DT2H30M, PT45S, P2W)`\n    );\n  }\n  const components = {};\n  ORDER.forEach((unit, index) => {\n    components[unit] =\n      match[index + 2] == null ? 0 : Number(match[index + 2].replace(',', '.'));\n  });\n  return { negative: match[1] === '-', components };\n}\n\nfunction exactSeconds(components, sign, referenceText) {\n  const reference = new Date(referenceText);\n  if (Number.isNaN(reference.getTime()))\n    throw new Error(`referenceDate is not a valid date: ${referenceText}`);\n  if (\n    !Number.isInteger(components.years) ||\n    !Number.isInteger(components.months)\n  ) {\n    throw new Error(\n      'years and months must be whole numbers when referenceDate is given'\n    );\n  }\n  const monthIndex =\n    reference.getUTCFullYear() * 12 +\n    reference.getUTCMonth() +\n    sign * (components.years * 12 + components.months);\n  const year = Math.floor(monthIndex / 12);\n  const month = monthIndex - year * 12;\n  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();\n  const target = new Date(reference.getTime());\n  target.setUTCFullYear(year, month, Math.min(reference.getUTCDate(), lastDay));\n  return (target.getTime() - reference.getTime()) / 1000;\n}\n\nfunction toIso(totalSeconds) {\n  const negative = totalSeconds < 0;\n  let remaining = Math.abs(totalSeconds);\n  const days = Math.floor(remaining / 86_400);\n  remaining -= days * 86_400;\n  const hours = Math.floor(remaining / 3_600);\n  remaining -= hours * 3_600;\n  const minutes = Math.floor(remaining / 60);\n  remaining = round(remaining - minutes * 60);\n  let time = '';\n  if (hours) time += hours + 'H';\n  if (minutes) time += minutes + 'M';\n  if (remaining) time += remaining + 'S';\n  let text =\n    (negative ? '-' : '') +\n    'P' +\n    (days ? days + 'D' : '') +\n    (time ? 'T' + time : '');\n  if (text.endsWith('P')) text += 'T0S';\n  return {\n    iso: text,\n    components: {\n      years: 0,\n      months: 0,\n      weeks: 0,\n      days,\n      hours,\n      minutes,\n      seconds: remaining,\n    },\n  };\n}\n\nif (value == null || String(value).trim() === '')\n  throw new Error(\n    'value is required (an ISO 8601 duration or a number of seconds)'\n  );\nconst text = String(value).trim();\n\nif (/^[+-]?\\d+(\\.\\d+)?$/.test(text)) {\n  const total = Number(text);\n  if (Math.abs(total) > 1e12) throw new Error('seconds must be at most 1e12');\n  const formatted = toIso(total);\n  return {\n    seconds: total,\n    duration: formatted.iso,\n    components: formatted.components,\n    human: (total < 0 ? 'minus ' : '') + humanize(formatted.components),\n  };\n}\n\nconst { negative, components } = parseIso(text);\nconst sign = negative ? -1 : 1;\nlet fixed = 0;\nfor (const unit of Object.keys(UNIT_SECONDS))\n  fixed += components[unit] * UNIT_SECONDS[unit];\nconst hasCalendar = components.years !== 0 || components.months !== 0;\nlet calendar =\n  components.years * APPROX_SECONDS.years +\n  components.months * APPROX_SECONDS.months;\nlet approximate = hasCalendar;\nconst hasReference =\n  referenceDate != null && String(referenceDate).trim() !== '';\nif (hasCalendar && hasReference) {\n  calendar = Math.abs(exactSeconds(components, sign, String(referenceDate)));\n  approximate = false;\n}\nconst totalSeconds = sign * round(fixed + calendar);\nreturn {\n  duration: text.toUpperCase(),\n  negative,\n  components,\n  totalSeconds,\n  totalMinutes: round(totalSeconds / 60),\n  totalHours: round(totalSeconds / 3_600),\n  approximate,\n  human: (negative ? 'minus ' : '') + humanize(components),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATETIME",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATETIME"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "1257fa3a-e7b4-4035-8183-e89979a24328",
+    "name": "relativeTime",
+    "description": "Describes a point in time relative to now, such as '3 hours ago' or 'in 2 days', using Intl.RelativeTimeFormat. now defaults to the current time. Units switch at 45 seconds, 45 minutes, 22 hours, 26 days and about 11 months. Returns: { time, now, diffSeconds, direction: 'past'|'future'|'now', value, unit, text }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "time",
+        "description": "Target time, ISO 8601 or epoch milliseconds",
+        "required": true,
+        "type": "STRING",
+        "testValue": "2026-01-15T09:00:00Z"
+      },
+      {
+        "name": "now",
+        "description": "Reference time, ISO 8601 or epoch milliseconds (default: current time)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "2026-01-15T12:00:00Z"
+      },
+      {
+        "name": "locale",
+        "description": "BCP 47 locale for the text, e.g. 'en' or 'ko' (default 'en')",
+        "required": false,
+        "type": "STRING",
+        "testValue": "en"
+      },
+      {
+        "name": "numeric",
+        "description": "'always' (\"1 day ago\") or 'auto' (\"yesterday\"); default 'always'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "always"
+      }
+    ],
+    "code": "const STEPS = [\n  { unit: 'second', seconds: 1, below: 45 },\n  { unit: 'minute', seconds: 60, below: 45 * 60 },\n  { unit: 'hour', seconds: 3_600, below: 22 * 3_600 },\n  { unit: 'day', seconds: 86_400, below: 26 * 86_400 },\n  { unit: 'month', seconds: 2_629_746, below: 320 * 86_400 },\n  { unit: 'year', seconds: 31_556_952, below: Infinity },\n];\n\nfunction parseTime(input, label) {\n  const text = String(input).trim();\n  const date = /^-?\\d{9,}$/.test(text)\n    ? new Date(Number(text))\n    : new Date(text);\n  if (Number.isNaN(date.getTime()))\n    throw new Error(\n      `${label} is not a valid ISO 8601 date-time or epoch milliseconds: ${input}`\n    );\n  return date;\n}\n\nif (time == null || String(time).trim() === '')\n  throw new Error('time is required');\nconst target = parseTime(time, 'time');\nconst reference =\n  now == null || String(now).trim() === '' ? new Date() : parseTime(now, 'now');\nconst numericMode =\n  numeric == null || numeric === '' ? 'always' : String(numeric);\nif (numericMode !== 'always' && numericMode !== 'auto')\n  throw new Error(\"numeric must be 'always' or 'auto'\");\n\nlet formatter;\ntry {\n  formatter = new Intl.RelativeTimeFormat(\n    locale == null || locale === '' ? 'en' : String(locale),\n    { numeric: numericMode }\n  );\n} catch {\n  throw new Error(`unsupported locale: ${locale}`);\n}\n\nconst diffSeconds = Math.round((target.getTime() - reference.getTime()) / 1000);\nconst magnitude = Math.abs(diffSeconds);\nconst step = STEPS.find((candidate) => magnitude < candidate.below);\nconst amount =\n  Math.round(magnitude / step.seconds) * Math.sign(diffSeconds || 1);\n\nreturn {\n  time: target.toISOString(),\n  now: reference.toISOString(),\n  diffSeconds,\n  direction: diffSeconds < 0 ? 'past' : diffSeconds > 0 ? 'future' : 'now',\n  value: amount,\n  unit: step.unit,\n  text: formatter.format(amount, step.unit),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATETIME",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATETIME"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "61568c4b-66d4-4ee1-8706-42ae719252ad",
+    "name": "convertUnits",
+    "description": "Converts a value between units of length, mass, temperature, volume, area, speed, data size, time, pressure and energy. Data sizes support SI (kB, MB, GB) and IEC (KiB, MiB, GiB) bytes and bits; unit symbols are case-sensitive where case changes meaning (MB vs Mb), and long names such as kilometer or fahrenheit also work. gal, qt, pt and cup are US customary; galimp is the imperial gallon; t is the metric tonne; mo and yr are average Gregorian months and years; pyeong and geun are Korean area and mass units. Results are rounded to 12 significant digits. Returns: { value, from, to, category, result }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "value",
+        "description": "Number to convert",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "100"
+      },
+      {
+        "name": "from",
+        "description": "Source unit, e.g. 'km/h', 'GiB', 'F', 'psi'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "km/h"
+      },
+      {
+        "name": "to",
+        "description": "Target unit in the same category, e.g. 'mph'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "mph"
+      }
+    ],
+    "code": "const CATEGORIES = {\n  length: {\n    m: 1,\n    km: 1e3,\n    cm: 1e-2,\n    mm: 1e-3,\n    um: 1e-6,\n    nm: 1e-9,\n    mi: 1609.344,\n    yd: 0.9144,\n    ft: 0.3048,\n    in: 0.0254,\n    nmi: 1852,\n  },\n  mass: {\n    kg: 1,\n    g: 1e-3,\n    mg: 1e-6,\n    ug: 1e-9,\n    t: 1e3,\n    lb: 0.45359237,\n    oz: 0.028349523125,\n    st: 6.35029318,\n    geun: 0.6,\n  },\n  volume: {\n    m3: 1,\n    l: 1e-3,\n    ml: 1e-6,\n    cl: 1e-5,\n    dl: 1e-4,\n    cm3: 1e-6,\n    ft3: 0.028316846592,\n    in3: 0.000016387064,\n    gal: 0.003785411784,\n    qt: 0.000946352946,\n    pt: 0.000473176473,\n    cup: 0.0002365882365,\n    floz: 0.0000295735295625,\n    tbsp: 0.00001478676478125,\n    tsp: 0.00000492892159375,\n    galimp: 0.00454609,\n  },\n  area: {\n    m2: 1,\n    km2: 1e6,\n    cm2: 1e-4,\n    mm2: 1e-6,\n    ha: 1e4,\n    a: 100,\n    acre: 4046.8564224,\n    ft2: 0.09290304,\n    in2: 0.00064516,\n    yd2: 0.83612736,\n    mi2: 2589988.110336,\n    pyeong: 400 / 121,\n  },\n  speed: {\n    'm/s': 1,\n    'km/h': 1 / 3.6,\n    mph: 0.44704,\n    knot: 1852 / 3600,\n    'ft/s': 0.3048,\n  },\n  data: {\n    bit: 1,\n    B: 8,\n    kbit: 1e3,\n    Mbit: 1e6,\n    Gbit: 1e9,\n    Tbit: 1e12,\n    kB: 8e3,\n    MB: 8e6,\n    GB: 8e9,\n    TB: 8e12,\n    PB: 8e15,\n    Kibit: 1024,\n    Mibit: 1024 ** 2,\n    Gibit: 1024 ** 3,\n    KiB: 8 * 1024,\n    MiB: 8 * 1024 ** 2,\n    GiB: 8 * 1024 ** 3,\n    TiB: 8 * 1024 ** 4,\n    PiB: 8 * 1024 ** 5,\n  },\n  time: {\n    s: 1,\n    ns: 1e-9,\n    us: 1e-6,\n    ms: 1e-3,\n    min: 60,\n    h: 3600,\n    d: 86400,\n    wk: 604800,\n    mo: 2629746,\n    yr: 31556952,\n  },\n  pressure: {\n    Pa: 1,\n    hPa: 100,\n    kPa: 1e3,\n    MPa: 1e6,\n    bar: 1e5,\n    mbar: 100,\n    atm: 101325,\n    psi: 6894.757293168,\n    mmHg: 133.322387415,\n    torr: 101325 / 760,\n    inHg: 3386.389,\n  },\n  energy: {\n    J: 1,\n    kJ: 1e3,\n    MJ: 1e6,\n    cal: 4.184,\n    kcal: 4184,\n    Wh: 3600,\n    kWh: 3.6e6,\n    eV: 1.602176634e-19,\n    BTU: 1055.05585262,\n  },\n  temperature: { C: null, F: null, K: null, R: null },\n};\n\nconst ALIASES = {\n  meter: 'm',\n  meters: 'm',\n  metre: 'm',\n  kilometer: 'km',\n  kilometers: 'km',\n  centimeter: 'cm',\n  millimeter: 'mm',\n  µm: 'um',\n  micrometer: 'um',\n  nanometer: 'nm',\n  mile: 'mi',\n  miles: 'mi',\n  yard: 'yd',\n  foot: 'ft',\n  feet: 'ft',\n  inch: 'in',\n  inches: 'in',\n  'nautical mile': 'nmi',\n  kilogram: 'kg',\n  kilograms: 'kg',\n  gram: 'g',\n  grams: 'g',\n  milligram: 'mg',\n  µg: 'ug',\n  tonne: 't',\n  ton: 't',\n  pound: 'lb',\n  pounds: 'lb',\n  lbs: 'lb',\n  ounce: 'oz',\n  ounces: 'oz',\n  stone: 'st',\n  liter: 'l',\n  litre: 'l',\n  liters: 'l',\n  L: 'l',\n  milliliter: 'ml',\n  mL: 'ml',\n  cc: 'cm3',\n  'm³': 'm3',\n  'cm³': 'cm3',\n  gallon: 'gal',\n  'us gal': 'gal',\n  'imperial gallon': 'galimp',\n  quart: 'qt',\n  pint: 'pt',\n  'fl oz': 'floz',\n  tablespoon: 'tbsp',\n  teaspoon: 'tsp',\n  'm²': 'm2',\n  'km²': 'km2',\n  'cm²': 'cm2',\n  sqm: 'm2',\n  hectare: 'ha',\n  acres: 'acre',\n  sqft: 'ft2',\n  'ft²': 'ft2',\n  평: 'pyeong',\n  근: 'geun',\n  kph: 'km/h',\n  kmh: 'km/h',\n  'mi/h': 'mph',\n  kn: 'knot',\n  knots: 'knot',\n  kt: 'knot',\n  fps: 'ft/s',\n  bits: 'bit',\n  b: 'bit',\n  byte: 'B',\n  bytes: 'B',\n  kilobyte: 'kB',\n  KB: 'kB',\n  megabyte: 'MB',\n  gigabyte: 'GB',\n  terabyte: 'TB',\n  petabyte: 'PB',\n  kibibyte: 'KiB',\n  mebibyte: 'MiB',\n  gibibyte: 'GiB',\n  tebibyte: 'TiB',\n  pebibyte: 'PiB',\n  kilobit: 'kbit',\n  megabit: 'Mbit',\n  gigabit: 'Gbit',\n  Kb: 'kbit',\n  Mb: 'Mbit',\n  Gb: 'Gbit',\n  Tb: 'Tbit',\n  second: 's',\n  seconds: 's',\n  sec: 's',\n  nanosecond: 'ns',\n  microsecond: 'us',\n  µs: 'us',\n  millisecond: 'ms',\n  minute: 'min',\n  minutes: 'min',\n  hour: 'h',\n  hours: 'h',\n  hr: 'h',\n  day: 'd',\n  days: 'd',\n  week: 'wk',\n  weeks: 'wk',\n  month: 'mo',\n  months: 'mo',\n  year: 'yr',\n  years: 'yr',\n  y: 'yr',\n  pascal: 'Pa',\n  millibar: 'mbar',\n  atmosphere: 'atm',\n  joule: 'J',\n  joules: 'J',\n  calorie: 'cal',\n  kilocalorie: 'kcal',\n  Cal: 'kcal',\n  btu: 'BTU',\n  kwh: 'kWh',\n  wh: 'Wh',\n  celsius: 'C',\n  '°C': 'C',\n  fahrenheit: 'F',\n  '°F': 'F',\n  kelvin: 'K',\n  rankine: 'R',\n  '°R': 'R',\n};\n\nconst exactIndex = new Map();\nfor (const [category, units] of Object.entries(CATEGORIES)) {\n  for (const unit of Object.keys(units))\n    exactIndex.set(unit, { category, unit });\n}\nfor (const [alias, unit] of Object.entries(ALIASES)) {\n  if (!exactIndex.has(alias)) exactIndex.set(alias, exactIndex.get(unit));\n}\nconst foldedIndex = new Map();\nfor (const [key, target] of exactIndex) {\n  const folded = key.toLowerCase();\n  const existing = foldedIndex.get(folded);\n  foldedIndex.set(\n    folded,\n    existing && existing.unit !== target.unit ? 'ambiguous' : target\n  );\n}\n\nfunction resolve(text, label) {\n  const key = String(text ?? '').trim();\n  if (!key) throw new Error(`${label} unit is required`);\n  const exact = exactIndex.get(key);\n  if (exact) return exact;\n  const folded = foldedIndex.get(key.toLowerCase());\n  if (folded === 'ambiguous')\n    throw new Error(\n      `unit '${key}' is ambiguous; check upper/lower case (for example 'MB' megabyte vs 'Mb' megabit)`\n    );\n  if (folded) return folded;\n  throw new Error(\n    `unknown ${label} unit '${key}'. Categories: ${Object.keys(CATEGORIES).join(', ')}`\n  );\n}\n\nconst toKelvin = {\n  C: (degrees) => degrees + 273.15,\n  F: (degrees) => ((degrees - 32) * 5) / 9 + 273.15,\n  K: (degrees) => degrees,\n  R: (degrees) => (degrees * 5) / 9,\n};\nconst fromKelvin = {\n  C: (kelvin) => kelvin - 273.15,\n  F: (kelvin) => ((kelvin - 273.15) * 9) / 5 + 32,\n  K: (kelvin) => kelvin,\n  R: (kelvin) => (kelvin * 9) / 5,\n};\n\nconst amount = Number(value);\nif (value == null || value === '' || !Number.isFinite(amount))\n  throw new Error('value must be a finite number');\nconst source = resolve(from, 'from');\nconst target = resolve(to, 'to');\nif (source.category !== target.category) {\n  throw new Error(\n    `cannot convert ${source.category} (${source.unit}) to ${target.category} (${target.unit})`\n  );\n}\n\nlet converted;\nif (source.category === 'temperature') {\n  const kelvin = toKelvin[source.unit](amount);\n  if (kelvin < 0) throw new Error('temperature is below absolute zero');\n  converted = fromKelvin[target.unit](kelvin);\n} else {\n  if (\n    amount < 0 &&\n    ['length', 'mass', 'volume', 'area', 'data'].includes(source.category)\n  ) {\n    throw new Error(`${source.category} cannot be negative`);\n  }\n  const units = CATEGORIES[source.category];\n  converted = (amount * units[source.unit]) / units[target.unit];\n}\n\nreturn {\n  value: amount,\n  from: source.unit,\n  to: target.unit,\n  category: source.category,\n  result: Number(converted.toPrecision(12)),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "1e5604f4-f8d4-4da1-a596-0d0358d16a65",
+    "name": "calculateLoan",
+    "description": "Builds a monthly amortization schedule for a loan with equal installments (fixed payment, annuity) or equal principal (fixed principal, declining payment). Interest is the annual rate divided by 12 and charged on the remaining balance each month; the last payment absorbs rounding so the balance ends at zero. Currency-agnostic: use decimals 0 for KRW or JPY. Up to 1200 months. Returns: { method, principal, annualRatePercent, months, monthlyPayment (equal-installment only), firstPayment, lastPayment, totalPayment, totalInterest, schedule?: [{ period, payment, principal, interest, balance }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "principal",
+        "description": "Loan amount",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "1000000"
+      },
+      {
+        "name": "annualRatePercent",
+        "description": "Annual interest rate in percent, e.g. 4.5",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "5"
+      },
+      {
+        "name": "months",
+        "description": "Number of monthly payments (1-1200)",
+        "required": true,
+        "type": "INTEGER",
+        "testValue": "12"
+      },
+      {
+        "name": "method",
+        "description": "'equal-installment' (default) or 'equal-principal'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "equal-installment"
+      },
+      {
+        "name": "decimals",
+        "description": "Decimal places for rounding amounts (0-6, default 2)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2"
+      },
+      {
+        "name": "includeSchedule",
+        "description": "Include the per-month schedule (default true)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      }
+    ],
+    "code": "const METHODS = ['equal-installment', 'equal-principal'];\n\nconst amount = Number(principal);\nif (principal == null || !Number.isFinite(amount) || amount <= 0)\n  throw new Error('principal must be a positive number');\nconst ratePercent = Number(annualRatePercent);\nif (\n  annualRatePercent == null ||\n  !Number.isFinite(ratePercent) ||\n  ratePercent < 0 ||\n  ratePercent > 100\n) {\n  throw new Error('annualRatePercent must be between 0 and 100');\n}\nconst periods = Number(months);\nif (!Number.isInteger(periods) || periods < 1 || periods > 1200)\n  throw new Error('months must be an integer from 1 to 1200');\nconst chosen =\n  method == null || method === '' ? 'equal-installment' : String(method);\nif (!METHODS.includes(chosen))\n  throw new Error(`method must be one of: ${METHODS.join(', ')}`);\nconst places = decimals == null ? 2 : Number(decimals);\nif (!Number.isInteger(places) || places < 0 || places > 6)\n  throw new Error('decimals must be 0..6');\nconst withSchedule = includeSchedule == null ? true : Boolean(includeSchedule);\n\nconst round = (number) => {\n  const factor = 10 ** places;\n  return (\n    Math.round((number + Number.EPSILON * Math.sign(number)) * factor) / factor\n  );\n};\nconst monthlyRate = ratePercent / 100 / 12;\nconst level =\n  monthlyRate === 0\n    ? amount / periods\n    : (amount * monthlyRate) / (1 - (1 + monthlyRate) ** -periods);\n\nconst schedule = [];\nlet balance = amount;\nlet totalInterest = 0;\nlet totalPaid = 0;\nlet principalShown = 0;\nlet firstRow = null;\nlet lastRow = null;\nfor (let period = 1; period <= periods; period++) {\n  const interest = balance * monthlyRate;\n  const principalPart =\n    chosen === 'equal-installment'\n      ? period === periods\n        ? balance\n        : level - interest\n      : amount / periods;\n  const payment = principalPart + interest;\n  balance = period === periods ? 0 : balance - principalPart;\n  totalInterest += interest;\n  totalPaid += payment;\n  const closing = period === periods;\n  const principalRounded = closing\n    ? round(amount - principalShown)\n    : round(principalPart);\n  principalShown += principalRounded;\n  lastRow = {\n    period,\n    payment: closing\n      ? round(principalRounded + round(interest))\n      : round(payment),\n    principal: principalRounded,\n    interest: round(interest),\n    balance: round(Math.max(balance, 0)),\n  };\n  if (firstRow == null) firstRow = lastRow;\n  if (withSchedule) schedule.push(lastRow);\n}\n\nconst result = {\n  method: chosen,\n  principal: amount,\n  annualRatePercent: ratePercent,\n  months: periods,\n  monthlyPayment: chosen === 'equal-installment' ? round(level) : null,\n  firstPayment: firstRow.payment,\n  lastPayment: lastRow.payment,\n  totalPayment: round(totalPaid),\n  totalInterest: round(totalInterest),\n};\nif (withSchedule) result.schedule = schedule;\nreturn result;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "b7621df5-5eb5-4587-993d-362bc466471e",
+    "name": "compoundInterest",
+    "description": "Computes the future value of a lump sum and/or regular contributions with compound interest. compoundsPerYear sets the compounding frequency (1 annual, 12 monthly, 365 daily, 0 continuous); contributions are made contributionsPerYear times a year at the end or beginning of each period. Nominal rates only, no taxes, fees or inflation. Returns: { futureValue, principalGrowth, contributionsGrowth, totalContributed, totalInterest, effectiveAnnualRatePercent, compounding, yearly: [{ year, balance, contributed, interest }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "principal",
+        "description": "Starting amount (default 0)",
+        "required": false,
+        "type": "NUMBER",
+        "testValue": "10000"
+      },
+      {
+        "name": "annualRatePercent",
+        "description": "Nominal annual interest rate in percent",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "5"
+      },
+      {
+        "name": "years",
+        "description": "Investment period in years (may be fractional, max 200)",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "10"
+      },
+      {
+        "name": "compoundsPerYear",
+        "description": "Compounding periods per year, 0 for continuous (default 12)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "12"
+      },
+      {
+        "name": "contribution",
+        "description": "Amount added each contribution period (default 0)",
+        "required": false,
+        "type": "NUMBER",
+        "testValue": "100"
+      },
+      {
+        "name": "contributionsPerYear",
+        "description": "Contributions per year (default: same as compoundsPerYear, or 12 for continuous)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "12"
+      },
+      {
+        "name": "contributionTiming",
+        "description": "'end' (default) or 'begin' of each period",
+        "required": false,
+        "type": "STRING",
+        "testValue": "end"
+      }
+    ],
+    "code": "const startAmount = principal == null ? 0 : Number(principal);\nif (!Number.isFinite(startAmount) || startAmount < 0)\n  throw new Error('principal must be zero or a positive number');\nconst ratePercent = Number(annualRatePercent);\nif (\n  annualRatePercent == null ||\n  !Number.isFinite(ratePercent) ||\n  ratePercent <= -100 ||\n  ratePercent > 1000\n) {\n  throw new Error('annualRatePercent must be a number above -100');\n}\nconst duration = Number(years);\nif (\n  years == null ||\n  !Number.isFinite(duration) ||\n  duration <= 0 ||\n  duration > 200\n)\n  throw new Error('years must be greater than 0 and at most 200');\nconst frequency = compoundsPerYear == null ? 12 : Number(compoundsPerYear);\nif (!Number.isInteger(frequency) || frequency < 0 || frequency > 365)\n  throw new Error('compoundsPerYear must be 0 (continuous) or 1..365');\nconst deposit = contribution == null ? 0 : Number(contribution);\nif (!Number.isFinite(deposit) || deposit < 0)\n  throw new Error('contribution must be zero or a positive number');\nconst depositsPerYear =\n  contributionsPerYear == null\n    ? frequency === 0\n      ? 12\n      : frequency\n    : Number(contributionsPerYear);\nif (\n  !Number.isInteger(depositsPerYear) ||\n  depositsPerYear < 1 ||\n  depositsPerYear > 365\n)\n  throw new Error('contributionsPerYear must be 1..365');\nconst timing =\n  contributionTiming == null || contributionTiming === ''\n    ? 'end'\n    : String(contributionTiming);\nif (timing !== 'end' && timing !== 'begin')\n  throw new Error(\"contributionTiming must be 'end' or 'begin'\");\nif (startAmount === 0 && deposit === 0)\n  throw new Error('provide a principal, a contribution, or both');\n\nconst rate = ratePercent / 100;\nconst growth = (time) =>\n  frequency === 0\n    ? Math.exp(rate * time)\n    : (1 + rate / frequency) ** (frequency * time);\nconst periodRate = growth(1 / depositsPerYear) - 1;\n\nfunction balanceAt(time) {\n  const lump = startAmount * growth(time);\n  const count =\n    timing === 'begin'\n      ? Math.ceil(time * depositsPerYear - 1e-9)\n      : Math.floor(time * depositsPerYear + 1e-9);\n  let annuity;\n  if (periodRate === 0) annuity = deposit * count;\n  else\n    annuity =\n      deposit *\n      (((1 + periodRate) ** count - 1) / periodRate) *\n      (timing === 'begin' ? 1 + periodRate : 1);\n  const remainder = time - count / depositsPerYear;\n  return {\n    lump,\n    annuity: annuity * growth(remainder),\n    deposited: deposit * count,\n  };\n}\n\nconst round = (number) =>\n  Math.round((number + Number.EPSILON * Math.sign(number)) * 100) / 100;\nconst final = balanceAt(duration);\nconst futureValue = final.lump + final.annuity;\nconst totalContributed = startAmount + final.deposited;\n\nconst yearly = [];\nfor (let year = 1; year <= Math.min(Math.floor(duration), 200); year++) {\n  const point = balanceAt(year);\n  const balance = point.lump + point.annuity;\n  yearly.push({\n    year,\n    balance: round(balance),\n    contributed: round(startAmount + point.deposited),\n    interest: round(balance - startAmount - point.deposited),\n  });\n}\n\nreturn {\n  futureValue: round(futureValue),\n  principalGrowth: round(final.lump),\n  contributionsGrowth: round(final.annuity),\n  totalContributed: round(totalContributed),\n  totalInterest: round(futureValue - totalContributed),\n  effectiveAnnualRatePercent: Number(((growth(1) - 1) * 100).toFixed(6)),\n  compounding: frequency === 0 ? 'continuous' : `${frequency} per year`,\n  yearly,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "d65c9a3d-ab9a-4e15-9edb-0d43e4395e42",
+    "name": "histogramBins",
+    "description": "Groups numbers into histogram bins by bin count or bin width and returns the edges and counts. Bins are half-open [start, end) except the last, which includes max. Without bins or binWidth the Sturges rule picks the count; binWidth overrides bins when both are given, and the last bin then ends at max, so it can be narrower. Values outside an explicit min/max are counted in outsideRange. Up to 10,000 bins; about 40,000 values fit within the default sandbox statement limit. Returns: { min, max, binWidth, binCount, total, outsideRange, edges, counts, bins: [{ start, end, count, frequency }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "numbers",
+        "description": "Array of numbers",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
+      },
+      {
+        "name": "bins",
+        "description": "Number of bins",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "binWidth",
+        "description": "Width of each bin (overrides bins)",
+        "required": false,
+        "type": "NUMBER",
+        "testValue": "2"
+      },
+      {
+        "name": "min",
+        "description": "Lower bound of the first bin (default: smallest value)",
+        "required": false,
+        "type": "NUMBER",
+        "testValue": "0"
+      },
+      {
+        "name": "max",
+        "description": "Upper bound of the last bin (default: largest value)",
+        "required": false,
+        "type": "NUMBER",
+        "testValue": "10"
+      }
+    ],
+    "code": "function asNumbers(value) {\n  let list = value;\n  if (typeof list === 'string') {\n    try {\n      list = JSON.parse(list);\n    } catch {\n      throw new Error('numbers must be an array of numbers');\n    }\n  }\n  if (list == null || typeof list !== 'object' || list.length === undefined)\n    throw new Error('numbers must be an array of numbers');\n  return Array.from(list, (item) => {\n    const number = Number(item);\n    if (item === null || item === '' || !Number.isFinite(number))\n      throw new Error(`non-numeric value: ${item}`);\n    return number;\n  });\n}\n\nconst clean = (number) => Number(number.toPrecision(12));\nconst values = asNumbers(numbers);\nif (values.length === 0) throw new Error('numbers must not be empty');\nif (values.length > 1_000_000)\n  throw new Error('numbers is limited to 1,000,000 values');\n\nlet low =\n  min == null\n    ? values.reduce((least, value) => Math.min(least, value), Infinity)\n    : Number(min);\nlet high =\n  max == null\n    ? values.reduce((most, value) => Math.max(most, value), -Infinity)\n    : Number(max);\nif (!Number.isFinite(low) || !Number.isFinite(high))\n  throw new Error('min and max must be finite numbers');\nif (high < low) throw new Error('max must not be below min');\nif (high === low) {\n  low -= 0.5;\n  high += 0.5;\n}\n\nlet count;\nlet width;\nif (binWidth != null) {\n  width = Number(binWidth);\n  if (!Number.isFinite(width) || width <= 0)\n    throw new Error('binWidth must be a positive number');\n  count = Math.max(1, Math.ceil(clean((high - low) / width)));\n} else {\n  count = bins == null ? Math.ceil(Math.log2(values.length) + 1) : Number(bins);\n  if (!Number.isInteger(count) || count < 1)\n    throw new Error('bins must be a positive integer');\n  width = (high - low) / count;\n}\nif (count > 10_000) throw new Error('at most 10,000 bins');\n\nconst edges = Array.from({ length: count + 1 }, (unused, index) =>\n  clean(index === count ? high : low + index * width)\n);\nconst counts = new Array(count).fill(0);\nlet outside = 0;\nfor (const value of values) {\n  if (value < low || value > edges[count]) {\n    outside++;\n    continue;\n  }\n  let index = Math.min(count - 1, Math.floor((value - low) / width));\n  while (index > 0 && value < edges[index]) index--;\n  while (index < count - 1 && value >= edges[index + 1]) index++;\n  counts[index]++;\n}\n\nreturn {\n  min: clean(low),\n  max: edges[count],\n  binWidth: clean(width),\n  binCount: count,\n  total: values.length,\n  outsideRange: outside,\n  edges,\n  counts,\n  bins: counts.map((binCount, index) => ({\n    start: edges[index],\n    end: edges[index + 1],\n    count: binCount,\n    frequency: clean(binCount / values.length),\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "2bb521e7-15ae-4b05-8c58-0fe6461ed577",
+    "name": "movingAverage",
+    "description": "Smooths a numeric series with a simple, exponential or linearly weighted moving average over a window. The first windowSize - 1 outputs are null. The exponential average starts from the simple average of the first window and uses alpha = 2 / (windowSize + 1) unless alpha is given. The weighted average gives weights 1..windowSize with the newest value weighted most. Returns: { type, windowSize, alpha, count, values: [number|null], last }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "numbers",
+        "description": "Series of numbers in time order",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
+      },
+      {
+        "name": "windowSize",
+        "description": "Window length (1 to the number of values)",
+        "required": true,
+        "type": "INTEGER",
+        "testValue": "3"
+      },
+      {
+        "name": "type",
+        "description": "'simple' (default), 'exponential' or 'weighted'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "simple"
+      },
+      {
+        "name": "alpha",
+        "description": "Smoothing factor for the exponential type, 0 < alpha <= 1",
+        "required": false,
+        "type": "NUMBER",
+        "testValue": "0.5"
+      }
+    ],
+    "code": "const TYPES = ['simple', 'exponential', 'weighted'];\n\nfunction asNumbers(value) {\n  let list = value;\n  if (typeof list === 'string') {\n    try {\n      list = JSON.parse(list);\n    } catch {\n      throw new Error('numbers must be an array of numbers');\n    }\n  }\n  if (list == null || typeof list !== 'object' || list.length === undefined)\n    throw new Error('numbers must be an array of numbers');\n  return Array.from(list, (item) => {\n    const number = Number(item);\n    if (item === null || item === '' || !Number.isFinite(number))\n      throw new Error(`non-numeric value: ${item}`);\n    return number;\n  });\n}\n\nconst clean = (number) => Number(number.toPrecision(12));\nconst values = asNumbers(numbers);\nconst size = Number(windowSize);\nif (!Number.isInteger(size) || size < 1)\n  throw new Error('windowSize must be a positive integer');\nif (size > values.length)\n  throw new Error(\n    `windowSize (${size}) is larger than the number of values (${values.length})`\n  );\nconst kind = type == null || type === '' ? 'simple' : String(type);\nif (!TYPES.includes(kind))\n  throw new Error(`type must be one of: ${TYPES.join(', ')}`);\n\nconst output = new Array(values.length).fill(null);\nlet smoothing = null;\nif (kind === 'simple') {\n  let sum = 0;\n  values.forEach((value, index) => {\n    sum += value;\n    if (index >= size) sum -= values[index - size];\n    if (index >= size - 1) output[index] = clean(sum / size);\n  });\n} else if (kind === 'weighted') {\n  const weightTotal = (size * (size + 1)) / 2;\n  for (let index = size - 1; index < values.length; index++) {\n    let sum = 0;\n    for (let offset = 0; offset < size; offset++)\n      sum += values[index - size + 1 + offset] * (offset + 1);\n    output[index] = clean(sum / weightTotal);\n  }\n} else {\n  smoothing = alpha == null ? 2 / (size + 1) : Number(alpha);\n  if (!Number.isFinite(smoothing) || smoothing <= 0 || smoothing > 1)\n    throw new Error('alpha must be greater than 0 and at most 1');\n  let current =\n    values.slice(0, size).reduce((total, value) => total + value, 0) / size;\n  output[size - 1] = clean(current);\n  for (let index = size; index < values.length; index++) {\n    current = smoothing * values[index] + (1 - smoothing) * current;\n    output[index] = clean(current);\n  }\n}\n\nreturn {\n  type: kind,\n  windowSize: size,\n  alpha: smoothing == null ? null : clean(smoothing),\n  count: values.length,\n  values: output,\n  last: output[output.length - 1],\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "38f17c22-a5fc-425d-a333-8dcb5e46f88d",
+    "name": "convertNumberBase",
+    "description": "Converts an integer between bases 2 and 36 with arbitrary precision (BigInt). Accepts a sign, underscores and the prefixes 0x, 0b and 0o (which set fromBase when it is omitted). Digits above 9 use a-z, case-insensitive. Up to 4096 digits. Returns: { input, fromBase, toBase, result, decimal, binary, octal, hex, bitLength, isSafeInteger }. All converted values are strings.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "value",
+        "description": "Integer to convert, e.g. 'ff', '0b1010', '-12345678901234567890'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "255"
+      },
+      {
+        "name": "fromBase",
+        "description": "Base of value, 2-36 (default 10, or taken from a prefix)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      },
+      {
+        "name": "toBase",
+        "description": "Base for result, 2-36 (default 16)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "16"
+      }
+    ],
+    "code": "const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';\nconst PREFIXES = { '0x': 16, '0b': 2, '0o': 8 };\n\nfunction checkBase(base, label) {\n  if (!Number.isInteger(base) || base < 2 || base > 36)\n    throw new Error(`${label} must be an integer from 2 to 36`);\n  return base;\n}\n\nfunction parseBig(text, base) {\n  let result = 0n;\n  const bigBase = BigInt(base);\n  for (const char of text) {\n    const digit = DIGITS.indexOf(char);\n    if (digit < 0 || digit >= base)\n      throw new Error(`digit '${char}' is not valid in base ${base}`);\n    result = result * bigBase + BigInt(digit);\n  }\n  return result;\n}\n\nfunction formatBig(number, base) {\n  if (number === 0n) return '0';\n  const negative = number < 0n;\n  let remaining = negative ? -number : number;\n  const bigBase = BigInt(base);\n  let out = '';\n  while (remaining > 0n) {\n    out = DIGITS[Number(remaining % bigBase)] + out;\n    remaining /= bigBase;\n  }\n  return (negative ? '-' : '') + out;\n}\n\nif (value == null || String(value).trim() === '')\n  throw new Error('value is required');\nlet text = String(value).trim().toLowerCase().replace(/[_\\s]/g, '');\nlet negative = false;\nif (text.startsWith('-') || text.startsWith('+')) {\n  negative = text.startsWith('-');\n  text = text.slice(1);\n}\nlet base = fromBase == null ? null : checkBase(Number(fromBase), 'fromBase');\nconst prefix = PREFIXES[text.slice(0, 2)];\nif (prefix && (base == null || base === prefix)) {\n  base = prefix;\n  text = text.slice(2);\n}\nbase ??= 10;\nif (text === '') throw new Error('value has no digits');\nif (text.length > 4096) throw new Error('value is limited to 4096 digits');\nconst target = toBase == null ? 16 : checkBase(Number(toBase), 'toBase');\n\nconst parsed = parseBig(text, base);\nconst number = negative ? -parsed : parsed;\nconst magnitudeBits = parsed === 0n ? 0 : parsed.toString(2).length;\n\nreturn {\n  input: String(value),\n  fromBase: base,\n  toBase: target,\n  result: formatBig(number, target),\n  decimal: number.toString(10),\n  binary: formatBig(number, 2),\n  octal: formatBig(number, 8),\n  hex: formatBig(number, 16),\n  bitLength: magnitudeBits,\n  isSafeInteger: parsed <= BigInt(Number.MAX_SAFE_INTEGER),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "d715e697-17e8-4631-a2d9-62dc0fe25b52",
+    "name": "colorConvert",
+    "description": "Converts a color between hex, RGB and HSL and, given a background color, computes the WCAG 2.x contrast ratio with AA and AAA verdicts. Accepts #rgb, #rgba, #rrggbb, #rrggbbaa, rgb()/rgba(), hsl()/hsla() and a few basic names (black, white, red, gray, ...). Thresholds: AA normal text 4.5, AA large text and UI components 3, AAA normal text 7, AAA large text 4.5. Alpha is ignored for contrast. Returns: { hex, rgb: { r, g, b }, rgbString, hsl: { h, s, l }, hslString, alpha, relativeLuminance, contrast?: { background, ratio, AA: { normalText, largeText, uiComponents }, AAA: { normalText, largeText }, note } }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "color",
+        "description": "Color to convert, e.g. '#336699', 'rgb(51, 102, 153)', 'hsl(210, 50%, 40%)'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "#777777"
+      },
+      {
+        "name": "background",
+        "description": "Background color for the contrast check (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "#ffffff"
+      }
+    ],
+    "code": "const NAMED = {\n  black: '#000000',\n  white: '#ffffff',\n  red: '#ff0000',\n  green: '#008000',\n  blue: '#0000ff',\n  yellow: '#ffff00',\n  cyan: '#00ffff',\n  magenta: '#ff00ff',\n  gray: '#808080',\n  grey: '#808080',\n  orange: '#ffa500',\n  purple: '#800080',\n};\n\nfunction clamp(number, low, high) {\n  return Math.min(high, Math.max(low, number));\n}\n\nfunction channel(text, label) {\n  const trimmed = text.trim();\n  const number = trimmed.endsWith('%')\n    ? parseFloat(trimmed) * 2.55\n    : parseFloat(trimmed);\n  if (!Number.isFinite(number) || number < 0 || number > 255)\n    throw new Error(`${label} channel out of range: ${text}`);\n  return number;\n}\n\nfunction hslToRgb(hue, saturation, lightness) {\n  const sat = saturation / 100;\n  const light = lightness / 100;\n  const chroma = (1 - Math.abs(2 * light - 1)) * sat;\n  const sector = (((hue % 360) + 360) % 360) / 60;\n  const second = chroma * (1 - Math.abs((sector % 2) - 1));\n  const [red, green, blue] = [\n    [chroma, second, 0],\n    [second, chroma, 0],\n    [0, chroma, second],\n    [0, second, chroma],\n    [second, 0, chroma],\n    [chroma, 0, second],\n  ][Math.floor(sector) % 6];\n  const match = light - chroma / 2;\n  return {\n    r: (red + match) * 255,\n    g: (green + match) * 255,\n    b: (blue + match) * 255,\n  };\n}\n\nfunction parseColor(input, label) {\n  if (input == null || String(input).trim() === '')\n    throw new Error(`${label} is required`);\n  const text = String(input).trim().toLowerCase();\n  const named = NAMED[text];\n  const hex =\n    named ?? (/^#?[0-9a-f]{3,8}$/.test(text) ? text.replace('#', '') : null);\n  if (hex != null) {\n    const digits = hex.replace('#', '');\n    if (![3, 4, 6, 8].includes(digits.length))\n      throw new Error(`${label}: hex colors need 3, 4, 6 or 8 digits`);\n    const full =\n      digits.length <= 4\n        ? [...digits].map((char) => char + char).join('')\n        : digits;\n    return {\n      r: parseInt(full.slice(0, 2), 16),\n      g: parseInt(full.slice(2, 4), 16),\n      b: parseInt(full.slice(4, 6), 16),\n      alpha: full.length === 8 ? parseInt(full.slice(6, 8), 16) / 255 : 1,\n    };\n  }\n  const functional = /^(rgba?|hsla?)\\(([^)]*)\\)$/.exec(text);\n  if (!functional)\n    throw new Error(\n      `${label}: unsupported color '${input}' (use #hex, rgb(), hsl() or a basic name)`\n    );\n  const parts = functional[2].split(/[\\s,/]+/).filter(Boolean);\n  if (parts.length < 3 || parts.length > 4)\n    throw new Error(`${label}: expected 3 or 4 components`);\n  const alphaText = parts[3];\n  const alpha =\n    alphaText == null\n      ? 1\n      : clamp(\n          alphaText.endsWith('%')\n            ? parseFloat(alphaText) / 100\n            : parseFloat(alphaText),\n          0,\n          1\n        );\n  if (functional[1].startsWith('rgb')) {\n    return {\n      r: channel(parts[0], 'red'),\n      g: channel(parts[1], 'green'),\n      b: channel(parts[2], 'blue'),\n      alpha,\n    };\n  }\n  const hue = parseFloat(parts[0]);\n  const saturation = parseFloat(parts[1]);\n  const lightness = parseFloat(parts[2]);\n  if (\n    ![hue, saturation, lightness].every(Number.isFinite) ||\n    saturation < 0 ||\n    saturation > 100 ||\n    lightness < 0 ||\n    lightness > 100\n  ) {\n    throw new Error(`${label}: invalid hsl() values`);\n  }\n  return { ...hslToRgb(hue, saturation, lightness), alpha };\n}\n\nfunction toHsl({ r, g, b }) {\n  const red = r / 255;\n  const green = g / 255;\n  const blue = b / 255;\n  const high = Math.max(red, green, blue);\n  const low = Math.min(red, green, blue);\n  const lightness = (high + low) / 2;\n  const delta = high - low;\n  let hue = 0;\n  let saturation = 0;\n  if (delta !== 0) {\n    saturation = delta / (1 - Math.abs(2 * lightness - 1));\n    if (high === red) hue = 60 * (((green - blue) / delta) % 6);\n    else if (high === green) hue = 60 * ((blue - red) / delta + 2);\n    else hue = 60 * ((red - green) / delta + 4);\n  }\n  return {\n    h: Math.round((hue + 360) % 360),\n    s: Math.round(saturation * 1000) / 10,\n    l: Math.round(lightness * 1000) / 10,\n  };\n}\n\nconst linear = (value) => {\n  const scaled = value / 255;\n  return scaled <= 0.04045 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;\n};\nconst luminance = ({ r, g, b }) =>\n  0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);\n\nfunction describe(color) {\n  const rounded = {\n    r: Math.round(color.r),\n    g: Math.round(color.g),\n    b: Math.round(color.b),\n  };\n  const hex =\n    '#' +\n    [rounded.r, rounded.g, rounded.b]\n      .map((part) => part.toString(16).padStart(2, '0'))\n      .join('');\n  const hsl = toHsl(rounded);\n  return {\n    hex,\n    rgb: rounded,\n    rgbString: `rgb(${rounded.r}, ${rounded.g}, ${rounded.b})`,\n    hsl,\n    hslString: `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`,\n    alpha: Math.round(color.alpha * 1000) / 1000,\n    relativeLuminance: Number(luminance(rounded).toFixed(4)),\n  };\n}\n\nconst foreground = parseColor(color, 'color');\nconst result = describe(foreground);\nif (background != null && String(background).trim() !== '') {\n  const backdrop = parseColor(background, 'background');\n  const first = luminance(describe(foreground).rgb);\n  const second = luminance(describe(backdrop).rgb);\n  const ratio =\n    (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);\n  result.contrast = {\n    background: describe(backdrop).hex,\n    ratio: Math.floor(ratio * 100) / 100,\n    AA: {\n      normalText: ratio >= 4.5,\n      largeText: ratio >= 3,\n      uiComponents: ratio >= 3,\n    },\n    AAA: { normalText: ratio >= 7, largeText: ratio >= 4.5 },\n    note:\n      foreground.alpha < 1 || backdrop.alpha < 1\n        ? 'alpha is ignored in the contrast calculation'\n        : null,\n  };\n}\nreturn result;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "6429b9ba-3e0d-4279-8407-3d53fb30b931",
+    "name": "cidrCalc",
+    "description": "Calculates IPv4 or IPv6 network details from CIDR notation and optionally checks whether an address is inside the range. IPv4: netmask, wildcard, broadcast, first and last host and usable host count (/31 follows RFC 3021 and /32 is a single host; neither has a broadcast address). IPv6: first and last address in RFC 5952 compressed form plus the expanded network. Address counts are strings because IPv6 ranges exceed safe integers. Returns: { version, cidr, prefixLength, network, totalAddresses, inputIsNetworkAddress, netmask?, wildcardMask?, broadcast?, firstHost?, lastHost?, usableHosts?, firstAddress?, lastAddress?, expandedNetwork?, contains?: { address, inRange } }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "cidr",
+        "description": "Network in CIDR notation, e.g. '10.0.0.0/8' or '2001:db8::/32' (no prefix means a single host)",
+        "required": true,
+        "type": "STRING",
+        "testValue": "192.168.1.0/24"
+      },
+      {
+        "name": "contains",
+        "description": "Address to test for membership (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "192.168.1.42"
+      }
+    ],
+    "code": "function parseIpv4(text) {\n  const parts = text.split('.');\n  if (parts.length !== 4) return null;\n  let value = 0n;\n  for (const part of parts) {\n    if (\n      !/^\\d{1,3}$/.test(part) ||\n      Number(part) > 255 ||\n      (part.length > 1 && part.startsWith('0'))\n    )\n      return null;\n    value = (value << 8n) | BigInt(part);\n  }\n  return value;\n}\n\nfunction parseIpv6(input) {\n  let text = input.toLowerCase();\n  const zone = text.indexOf('%');\n  if (zone >= 0) text = text.slice(0, zone);\n  let tail = [];\n  const lastColon = text.lastIndexOf(':');\n  if (text.slice(lastColon + 1).includes('.')) {\n    const embedded = parseIpv4(text.slice(lastColon + 1));\n    if (embedded == null) return null;\n    tail = [(embedded >> 16n).toString(16), (embedded & 0xffffn).toString(16)];\n    text = text.slice(0, lastColon + 1) + 'x';\n  }\n  const halves = text.split('::');\n  if (halves.length > 2) return null;\n  const split = (half) => (half === '' ? [] : half.split(':'));\n  const head = split(halves[0]).flatMap((group) =>\n    group === 'x' ? tail : [group]\n  );\n  const rest =\n    halves.length === 2\n      ? split(halves[1]).flatMap((group) => (group === 'x' ? tail : [group]))\n      : [];\n  const missing = 8 - head.length - rest.length;\n  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;\n  const groups = [\n    ...head,\n    ...new Array(halves.length === 2 ? missing : 0).fill('0'),\n    ...rest,\n  ];\n  let value = 0n;\n  for (const group of groups) {\n    if (!/^[0-9a-f]{1,4}$/.test(group)) return null;\n    value = (value << 16n) | BigInt('0x' + group);\n  }\n  return value;\n}\n\nfunction formatIpv4(value) {\n  return [24n, 16n, 8n, 0n]\n    .map((shift) => String((value >> shift) & 255n))\n    .join('.');\n}\n\nfunction formatIpv6(value) {\n  const groups = [];\n  for (let shift = 112n; shift >= 0n; shift -= 16n)\n    groups.push(((value >> shift) & 0xffffn).toString(16));\n  let bestStart = -1;\n  let bestLength = 0;\n  for (let index = 0; index < 8;) {\n    if (groups[index] !== '0') {\n      index++;\n      continue;\n    }\n    let end = index;\n    while (end < 8 && groups[end] === '0') end++;\n    if (end - index > bestLength && end - index >= 2) {\n      bestStart = index;\n      bestLength = end - index;\n    }\n    index = end;\n  }\n  if (bestStart < 0) return groups.join(':');\n  return (\n    groups.slice(0, bestStart).join(':') +\n    '::' +\n    groups.slice(bestStart + bestLength).join(':')\n  );\n}\n\nfunction expandIpv6(value) {\n  const groups = [];\n  for (let shift = 112n; shift >= 0n; shift -= 16n)\n    groups.push(((value >> shift) & 0xffffn).toString(16).padStart(4, '0'));\n  return groups.join(':');\n}\n\nfunction parseAddress(text, label) {\n  const trimmed = String(text).trim();\n  const v4 = parseIpv4(trimmed);\n  if (v4 != null) return { version: 4, value: v4, bits: 32n };\n  const v6 = trimmed.includes(':') ? parseIpv6(trimmed) : null;\n  if (v6 != null) return { version: 6, value: v6, bits: 128n };\n  throw new Error(`${label} is not a valid IPv4 or IPv6 address: ${text}`);\n}\n\nif (cidr == null || String(cidr).trim() === '')\n  throw new Error('cidr is required (e.g. 192.168.1.0/24 or 2001:db8::/32)');\nconst [addressText, prefixText, extra] = String(cidr).trim().split('/');\nif (extra != null) throw new Error('cidr has more than one /');\nconst address = parseAddress(addressText, 'cidr');\nconst prefix = prefixText == null ? Number(address.bits) : Number(prefixText);\nif (prefixText != null && !/^\\d{1,3}$/.test(prefixText))\n  throw new Error(`invalid prefix length '${prefixText}'`);\nif (!Number.isInteger(prefix) || prefix < 0 || BigInt(prefix) > address.bits) {\n  throw new Error(\n    `prefix length must be 0..${address.bits} for IPv${address.version}`\n  );\n}\n\nconst hostBits = address.bits - BigInt(prefix);\nconst allOnes = (1n << address.bits) - 1n;\nconst hostMask = (1n << hostBits) - 1n;\nconst networkMask = allOnes ^ hostMask;\nconst network = address.value & networkMask;\nconst last = network | hostMask;\nconst total = 1n << hostBits;\nconst format = address.version === 4 ? formatIpv4 : formatIpv6;\n\nconst result = {\n  version: address.version,\n  cidr: `${format(network)}/${prefix}`,\n  prefixLength: prefix,\n  network: format(network),\n  totalAddresses: total.toString(),\n  inputIsNetworkAddress: address.value === network,\n};\n\nif (address.version === 4) {\n  const usable = prefix >= 31 ? total : total - 2n;\n  Object.assign(result, {\n    netmask: formatIpv4(networkMask),\n    wildcardMask: formatIpv4(hostMask),\n    broadcast: prefix >= 31 ? null : formatIpv4(last),\n    firstHost: formatIpv4(prefix >= 31 ? network : network + 1n),\n    lastHost: formatIpv4(prefix >= 31 ? last : last - 1n),\n    usableHosts: usable.toString(),\n  });\n} else {\n  Object.assign(result, {\n    firstAddress: formatIpv6(network),\n    lastAddress: formatIpv6(last),\n    expandedNetwork: expandIpv6(network),\n  });\n}\n\nif (contains != null && String(contains).trim() !== '') {\n  const candidate = parseAddress(contains, 'contains');\n  result.contains = {\n    address: String(contains).trim(),\n    inRange:\n      candidate.version === address.version &&\n      (candidate.value & networkMask) === network,\n  };\n}\nreturn result;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "debbd718-11e1-4908-a4bb-abe053fc4a21",
+    "name": "validateChecksum",
+    "description": "Validates the check digits of a Luhn number (payment cards, IMEI), IBAN, ISBN-10, ISBN-13 or EAN-13. Validation only: it never generates numbers and does not prove that an account or card exists. Spaces and hyphens are ignored. type auto detects IBAN (two letters first), ISBN-10 (10 characters), ISBN-13 (978/979 + 10 digits), EAN-13 (13 digits) and otherwise Luhn. IBAN checks the country length and mod-97. Returns: { type, detected, normalized, valid, reason, details }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "value",
+        "description": "Number to check, e.g. 'GB82 WEST 1234 5698 7654 32' or '978-0-306-40615-7'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "79927398713"
+      },
+      {
+        "name": "type",
+        "description": "'auto' (default), 'luhn', 'iban', 'isbn10', 'isbn13' or 'ean13'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "auto"
+      }
+    ],
+    "code": "const TYPES = ['auto', 'luhn', 'iban', 'isbn10', 'isbn13', 'ean13'];\nconst IBAN_LENGTHS = Object.fromEntries(\n  (\n    'AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG22 BH22 BI27 BR29 BY28 CH21 CR22 CY28 CZ24 DE22 DJ27 DK18 ' +\n    'DO28 EE20 EG29 ES24 FI18 FK18 FO18 FR27 GB22 GE22 GI23 GL18 GR27 GT28 HR21 HU28 IE22 IL23 IQ23 IS26 IT27 JO30 ' +\n    'KW30 KZ20 LB28 LC32 LI21 LT20 LU20 LV21 LY25 MC27 MD24 ME22 MK19 MN20 MR27 MT31 MU30 NI28 NL18 NO15 OM23 PK24 ' +\n    'PL28 PS29 PT25 QA29 RO24 RS22 RU33 SA24 SC31 SD18 SE24 SI19 SK24 SM27 SO23 ST25 SV28 TL23 TN24 TR26 UA29 VA22 ' +\n    'VG24 XK20 YE30'\n  )\n    .split(' ')\n    .map((entry) => [entry.slice(0, 2), Number(entry.slice(2))])\n);\n\nfunction luhn(digits) {\n  if (!/^\\d{2,32}$/.test(digits))\n    return { valid: false, reason: 'Luhn input must be 2 to 32 digits' };\n  let sum = 0;\n  [...digits].reverse().forEach((char, index) => {\n    let digit = Number(char);\n    if (index % 2 === 1) {\n      digit *= 2;\n      if (digit > 9) digit -= 9;\n    }\n    sum += digit;\n  });\n  return sum % 10 === 0\n    ? { valid: true }\n    : { valid: false, reason: 'Luhn checksum does not match' };\n}\n\nfunction iban(text) {\n  if (!/^[A-Z]{2}\\d{2}[A-Z0-9]{8,30}$/.test(text))\n    return {\n      valid: false,\n      reason:\n        'IBAN must be a country code, 2 check digits and 8 to 30 letters or digits',\n    };\n  const country = text.slice(0, 2);\n  const expected = IBAN_LENGTHS[country];\n  if (expected == null)\n    return {\n      valid: false,\n      reason: `unknown IBAN country code ${country}`,\n      details: { country },\n    };\n  if (text.length !== expected)\n    return {\n      valid: false,\n      reason: `${country} IBANs have ${expected} characters, got ${text.length}`,\n      details: { country },\n    };\n  const rearranged = text.slice(4) + text.slice(0, 4);\n  let remainder = 0;\n  for (const char of rearranged) {\n    const chunk = /\\d/.test(char) ? char : String(char.charCodeAt(0) - 55);\n    for (const digit of chunk)\n      remainder = (remainder * 10 + Number(digit)) % 97;\n  }\n  const details = {\n    country,\n    checkDigits: text.slice(2, 4),\n    bban: text.slice(4),\n  };\n  return remainder === 1\n    ? { valid: true, details }\n    : { valid: false, reason: 'IBAN mod-97 check failed', details };\n}\n\nfunction isbn10(text) {\n  if (!/^\\d{9}[\\dX]$/.test(text))\n    return {\n      valid: false,\n      reason: 'ISBN-10 must be 9 digits followed by a digit or X',\n    };\n  const sum = [...text].reduce(\n    (total, char, index) =>\n      total + (char === 'X' ? 10 : Number(char)) * (10 - index),\n    0\n  );\n  return sum % 11 === 0\n    ? { valid: true }\n    : { valid: false, reason: 'ISBN-10 checksum does not match' };\n}\n\nfunction ean13(text, label) {\n  if (!/^\\d{13}$/.test(text))\n    return { valid: false, reason: `${label} must be 13 digits` };\n  const sum = [...text.slice(0, 12)].reduce(\n    (total, char, index) => total + Number(char) * (index % 2 === 0 ? 1 : 3),\n    0\n  );\n  const check = (10 - (sum % 10)) % 10;\n  return check === Number(text[12])\n    ? { valid: true }\n    : { valid: false, reason: `${label} check digit should be ${check}` };\n}\n\nfunction isbn13(text) {\n  if (!/^97[89]/.test(text))\n    return { valid: false, reason: 'ISBN-13 must start with 978 or 979' };\n  return ean13(text, 'ISBN-13');\n}\n\nfunction detect(text) {\n  if (/^[A-Z]{2}\\d{2}/.test(text)) return 'iban';\n  if (/^\\d{9}[\\dX]$/.test(text)) return 'isbn10';\n  if (/^97[89]\\d{10}$/.test(text)) return 'isbn13';\n  if (/^\\d{13}$/.test(text)) return 'ean13';\n  if (/^\\d+$/.test(text)) return 'luhn';\n  throw new Error('could not detect the checksum type; set type explicitly');\n}\n\nif (value == null || String(value).trim() === '')\n  throw new Error('value is required');\nconst chosen =\n  type == null || type === ''\n    ? 'auto'\n    : String(type).toLowerCase().replace(/[-_ ]/g, '');\nif (!TYPES.includes(chosen))\n  throw new Error(`type must be one of: ${TYPES.join(', ')}`);\nconst normalized = String(value).toUpperCase().replace(/[\\s-]/g, '');\nif (normalized.length > 64)\n  throw new Error('value is limited to 64 characters');\nconst resolved = chosen === 'auto' ? detect(normalized) : chosen;\n\nconst checks = {\n  luhn,\n  iban,\n  isbn10,\n  isbn13,\n  ean13: (text) => ean13(text, 'EAN-13'),\n};\nconst outcome = checks[resolved](normalized);\nreturn {\n  type: resolved,\n  detected: chosen === 'auto',\n  normalized,\n  valid: outcome.valid,\n  reason: outcome.valid ? null : outcome.reason,\n  details: outcome.details ?? null,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "d4e76ec3-5beb-4da5-a937-7096aa950b6e",
+    "name": "geoDistance",
+    "description": "Computes the great-circle distance between two coordinates with the haversine formula, plus the initial and final bearing and the geographic midpoint. Uses a spherical Earth with mean radius 6371.0088 km, so results can differ from ellipsoidal (WGS84) distances by up to about 0.5%. Returns: { distance, unit, distanceKm, initialBearing, finalBearing, compassDirection, midpoint: { lat, lon } }. Bearings are degrees clockwise from true north.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "lat1",
+        "description": "Start latitude in decimal degrees",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "37.5665"
+      },
+      {
+        "name": "lon1",
+        "description": "Start longitude in decimal degrees",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "126.978"
+      },
+      {
+        "name": "lat2",
+        "description": "End latitude in decimal degrees",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "35.1796"
+      },
+      {
+        "name": "lon2",
+        "description": "End longitude in decimal degrees",
+        "required": true,
+        "type": "NUMBER",
+        "testValue": "129.0756"
+      },
+      {
+        "name": "unit",
+        "description": "'km' (default), 'm', 'mi' or 'nmi'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "km"
+      }
+    ],
+    "code": "const EARTH_RADIUS_KM = 6371.0088;\nconst UNIT_KM = { km: 1, m: 0.001, mi: 1.609344, nmi: 1.852 };\nconst COMPASS = [\n  'N',\n  'NNE',\n  'NE',\n  'ENE',\n  'E',\n  'ESE',\n  'SE',\n  'SSE',\n  'S',\n  'SSW',\n  'SW',\n  'WSW',\n  'W',\n  'WNW',\n  'NW',\n  'NNW',\n];\n\nfunction coordinate(value, label, limit) {\n  const number = Number(value);\n  if (\n    value == null ||\n    value === '' ||\n    !Number.isFinite(number) ||\n    Math.abs(number) > limit\n  ) {\n    throw new Error(`${label} must be a number between -${limit} and ${limit}`);\n  }\n  return number;\n}\n\nconst radians = (angleDegrees) => (angleDegrees * Math.PI) / 180;\nconst degrees = (angle) => (angle * 180) / Math.PI;\nconst normalizeBearing = (angle) => (angle + 360) % 360;\nconst round = (number, places) => Number(number.toFixed(places));\n\nfunction bearing(fromLat, fromLon, toLat, toLon) {\n  const deltaLon = radians(toLon - fromLon);\n  const east = Math.sin(deltaLon) * Math.cos(radians(toLat));\n  const north =\n    Math.cos(radians(fromLat)) * Math.sin(radians(toLat)) -\n    Math.sin(radians(fromLat)) * Math.cos(radians(toLat)) * Math.cos(deltaLon);\n  return normalizeBearing(degrees(Math.atan2(east, north)));\n}\n\nconst startLat = coordinate(lat1, 'lat1', 90);\nconst startLon = coordinate(lon1, 'lon1', 180);\nconst endLat = coordinate(lat2, 'lat2', 90);\nconst endLon = coordinate(lon2, 'lon2', 180);\nconst chosenUnit =\n  unit == null || unit === '' ? 'km' : String(unit).toLowerCase();\nif (!(chosenUnit in UNIT_KM))\n  throw new Error(`unit must be one of: ${Object.keys(UNIT_KM).join(', ')}`);\n\nconst phi1 = radians(startLat);\nconst phi2 = radians(endLat);\nconst deltaPhi = radians(endLat - startLat);\nconst deltaLambda = radians(endLon - startLon);\nconst haversine = Math.min(\n  1,\n  Math.sin(deltaPhi / 2) ** 2 +\n    Math.cos(phi1) * Math.cos(phi2) * Math.sin(deltaLambda / 2) ** 2\n);\nconst centralAngle =\n  2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));\nconst distanceKm = EARTH_RADIUS_KM * centralAngle;\n\nconst bx = Math.cos(phi2) * Math.cos(deltaLambda);\nconst by = Math.cos(phi2) * Math.sin(deltaLambda);\nconst midLat = Math.atan2(\n  Math.sin(phi1) + Math.sin(phi2),\n  Math.sqrt((Math.cos(phi1) + bx) ** 2 + by ** 2)\n);\nconst midLon = radians(startLon) + Math.atan2(by, Math.cos(phi1) + bx);\n\nconst samePoint = distanceKm === 0;\nconst initial = samePoint ? null : bearing(startLat, startLon, endLat, endLon);\nconst final = samePoint\n  ? null\n  : normalizeBearing(bearing(endLat, endLon, startLat, startLon) + 180);\n\nreturn {\n  distance: round(distanceKm / UNIT_KM[chosenUnit], 3),\n  unit: chosenUnit,\n  distanceKm: round(distanceKm, 3),\n  initialBearing: initial == null ? null : round(initial, 2),\n  finalBearing: final == null ? null : round(final, 2),\n  compassDirection:\n    initial == null ? null : COMPASS[Math.round(initial / 22.5) % 16],\n  midpoint: {\n    lat: round(degrees(midLat), 6),\n    lon: round(((degrees(midLon) + 540) % 360) - 180, 6),\n  },\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util",
+      "geo"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "ebc97cb8-6e69-4a41-ae0b-d5d81159bb1e",
+    "name": "generateId",
+    "description": "Generates identifiers: UUID v7 (time-ordered), ULID, nanoid, UUID v4, or a name-based UUID v5. Random parts come from crypto.getRandomValues; nanoid uses unbiased mask sampling over the alphabet. UUID v5 is deterministic (SHA-1 of namespace + name per RFC 9562) and needs both namespace and name. timestamp fixes the time part of UUID v7 and ULID (default now). ULIDs are not monotonic within the same millisecond. Returns: { type, ids: [string], timestamp? (v7/ulid), deterministic? (v5) }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "type",
+        "description": "'uuidv7' (default), 'ulid', 'nanoid', 'uuidv4' or 'uuidv5'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "uuidv7"
+      },
+      {
+        "name": "count",
+        "description": "How many IDs to generate, 1-100 (default 1; v5 always returns one)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "3"
+      },
+      {
+        "name": "size",
+        "description": "nanoid length, 2-256 (default 21)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "21"
+      },
+      {
+        "name": "alphabet",
+        "description": "nanoid alphabet of unique characters (default URL-safe A-Za-z0-9_-)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "0123456789abcdef"
+      },
+      {
+        "name": "namespace",
+        "description": "UUID v5 namespace: 'dns', 'url', 'oid', 'x500' or a UUID",
+        "required": false,
+        "type": "STRING",
+        "testValue": "dns"
+      },
+      {
+        "name": "name",
+        "description": "UUID v5 name, e.g. a domain or URL",
+        "required": false,
+        "type": "STRING",
+        "testValue": "www.example.com"
+      },
+      {
+        "name": "timestamp",
+        "description": "ISO 8601 time for the UUID v7 / ULID time part (default now)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "2026-01-15T12:00:00Z"
+      }
+    ],
+    "code": "const TYPES = ['uuidv7', 'ulid', 'nanoid', 'uuidv4', 'uuidv5'];\nconst CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';\nconst NANOID_ALPHABET =\n  'useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict';\nconst NAMESPACES = {\n  dns: '6ba7b810-9dad-11d1-80b4-00c04fd430c8',\n  url: '6ba7b811-9dad-11d1-80b4-00c04fd430c8',\n  oid: '6ba7b812-9dad-11d1-80b4-00c04fd430c8',\n  x500: '6ba7b814-9dad-11d1-80b4-00c04fd430c8',\n};\n\nfunction randomBytes(length) {\n  const bytes = new Uint8Array(length);\n  crypto.getRandomValues(bytes);\n  return bytes;\n}\n\nfunction formatUuid(bytes) {\n  const hex = Array.from(bytes, (byte) =>\n    byte.toString(16).padStart(2, '0')\n  ).join('');\n  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;\n}\n\nfunction stamp(bytes, version) {\n  bytes[6] = (bytes[6] & 0x0f) | (version << 4);\n  bytes[8] = (bytes[8] & 0x3f) | 0x80;\n  return bytes;\n}\n\nfunction writeTimestamp(bytes, millis) {\n  let remaining = millis;\n  for (let index = 5; index >= 0; index--) {\n    bytes[index] = remaining % 256;\n    remaining = Math.floor(remaining / 256);\n  }\n}\n\nfunction uuidV7(millis) {\n  const bytes = randomBytes(16);\n  writeTimestamp(bytes, millis);\n  return formatUuid(stamp(bytes, 7));\n}\n\nfunction ulid(millis) {\n  let time = '';\n  let remaining = millis;\n  for (let index = 0; index < 10; index++) {\n    time = CROCKFORD[remaining % 32] + time;\n    remaining = Math.floor(remaining / 32);\n  }\n  const random = randomBytes(10);\n  let bits = 0n;\n  for (const byte of random) bits = (bits << 8n) | BigInt(byte);\n  let tail = '';\n  for (let index = 0; index < 16; index++) {\n    tail = CROCKFORD[Number(bits & 31n)] + tail;\n    bits >>= 5n;\n  }\n  return time + tail;\n}\n\nfunction nanoid(alphabet, length) {\n  const mask = (2 << Math.floor(Math.log2(alphabet.length - 1))) - 1;\n  const step = Math.ceil((1.6 * mask * length) / alphabet.length);\n  let id = '';\n  while (id.length < length) {\n    for (const byte of randomBytes(step)) {\n      const index = byte & mask;\n      if (index < alphabet.length) {\n        id += alphabet[index];\n        if (id.length === length) break;\n      }\n    }\n  }\n  return id;\n}\n\nfunction sha1(bytes) {\n  const words = [];\n  const bitLength = bytes.length * 8;\n  const padded = new Uint8Array(((bytes.length + 9 + 63) >> 6) << 6);\n  padded.set(bytes);\n  padded[bytes.length] = 0x80;\n  const view = new DataView(padded.buffer);\n  view.setUint32(padded.length - 8, Math.floor(bitLength / 2 ** 32));\n  view.setUint32(padded.length - 4, bitLength >>> 0);\n  const state = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];\n  const rotate = (value, shift) => (value << shift) | (value >>> (32 - shift));\n  for (let offset = 0; offset < padded.length; offset += 64) {\n    for (let index = 0; index < 80; index++) {\n      words[index] =\n        index < 16\n          ? view.getUint32(offset + index * 4)\n          : rotate(\n              words[index - 3] ^\n                words[index - 8] ^\n                words[index - 14] ^\n                words[index - 16],\n              1\n            );\n    }\n    let [first, second, third, fourth, fifth] = state;\n    for (let index = 0; index < 80; index++) {\n      let mixed;\n      let constant;\n      if (index < 20) {\n        mixed = (second & third) | (~second & fourth);\n        constant = 0x5a827999;\n      } else if (index < 40) {\n        mixed = second ^ third ^ fourth;\n        constant = 0x6ed9eba1;\n      } else if (index < 60) {\n        mixed = (second & third) | (second & fourth) | (third & fourth);\n        constant = 0x8f1bbcdc;\n      } else {\n        mixed = second ^ third ^ fourth;\n        constant = 0xca62c1d6;\n      }\n      const next =\n        (rotate(first, 5) + mixed + fifth + constant + words[index]) | 0;\n      fifth = fourth;\n      fourth = third;\n      third = rotate(second, 30);\n      second = first;\n      first = next;\n    }\n    [first, second, third, fourth, fifth].forEach((word, index) => {\n      state[index] = (state[index] + word) | 0;\n    });\n  }\n  const out = new Uint8Array(20);\n  const outView = new DataView(out.buffer);\n  state.forEach((word, index) => outView.setUint32(index * 4, word >>> 0));\n  return out;\n}\n\nfunction uuidV5(namespaceText, nameText) {\n  const namespaceUuid =\n    NAMESPACES[String(namespaceText).toLowerCase()] ??\n    String(namespaceText).toLowerCase();\n  if (\n    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(\n      namespaceUuid\n    )\n  ) {\n    throw new Error(\"namespace must be 'dns', 'url', 'oid', 'x500' or a UUID\");\n  }\n  const namespaceBytes = Uint8Array.from(\n    namespaceUuid.replace(/-/g, '').match(/../g),\n    (pair) => parseInt(pair, 16)\n  );\n  const nameBytes = new TextEncoder().encode(nameText);\n  const input = new Uint8Array(16 + nameBytes.length);\n  input.set(namespaceBytes);\n  input.set(nameBytes, 16);\n  return formatUuid(stamp(sha1(input).slice(0, 16), 5));\n}\n\nconst kind =\n  type == null || type === '' ? 'uuidv7' : String(type).toLowerCase();\nif (!TYPES.includes(kind))\n  throw new Error(`type must be one of: ${TYPES.join(', ')}`);\nconst howMany = count == null ? 1 : Number(count);\nif (!Number.isInteger(howMany) || howMany < 1 || howMany > 100)\n  throw new Error('count must be 1..100');\n\nlet millis = Date.now();\nif (timestamp != null && String(timestamp).trim() !== '') {\n  millis = new Date(String(timestamp)).getTime();\n  if (Number.isNaN(millis) || millis < 0 || millis > 281474976710655)\n    throw new Error('timestamp must be an ISO 8601 date-time after 1970');\n}\n\nconst generators = {\n  uuidv7: () => uuidV7(millis),\n  ulid: () => ulid(millis),\n  uuidv4: () => formatUuid(stamp(randomBytes(16), 4)),\n};\nlet generate = generators[kind];\nif (kind === 'nanoid') {\n  const characters =\n    alphabet == null || alphabet === '' ? NANOID_ALPHABET : String(alphabet);\n  if (\n    new Set(characters).size !== characters.length ||\n    characters.length < 2 ||\n    characters.length > 256\n  ) {\n    throw new Error('alphabet must have 2 to 256 unique characters');\n  }\n  const length = size == null ? 21 : Number(size);\n  if (!Number.isInteger(length) || length < 2 || length > 256)\n    throw new Error('size must be 2..256');\n  generate = () => nanoid(characters, length);\n} else if (kind === 'uuidv5') {\n  if (namespace == null || String(namespace).trim() === '')\n    throw new Error(\n      'uuidv5 requires namespace (dns, url, oid, x500 or a UUID)'\n    );\n  if (name == null || String(name) === '')\n    throw new Error('uuidv5 requires name');\n  const id = uuidV5(namespace, String(name));\n  return { type: kind, ids: [id], deterministic: true };\n}\n\nconst ids = Array.from({ length: howMany }, generate);\nconst result = { type: kind, ids };\nif (kind === 'uuidv7' || kind === 'ulid')\n  result.timestamp = new Date(millis).toISOString();\nreturn result;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "CRYPTO",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "tool-safety-helpers/v1#crypto",
+          "tool-safety-helpers/v1#encoding"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "CRYPTO"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "41560756-2170-4b3b-92eb-078b7248efab",
+    "name": "randomPick",
+    "description": "Picks random items from a list (with or without replacement), shuffles a list, or rolls dice in NdM+K notation such as 2d6+1 or d%. Uses crypto.getRandomValues with rejection sampling, so every outcome is equally likely; not reproducible and not suitable for regulated draws that need an audit trail. Up to 10,000 items, 100 dice and 1000 sides. Returns for pick: { mode, count, replacement, poolSize, picked }. For shuffle: { mode, shuffled }. For dice: { mode, notation, rolls, modifier, total, min, max }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "items",
+        "description": "Items to pick from or shuffle, e.g. ['alice', 'bob', 'carol']",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[\"red\", \"green\", \"blue\", \"yellow\"]"
+      },
+      {
+        "name": "count",
+        "description": "Number of items to pick (default 1)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2"
+      },
+      {
+        "name": "replacement",
+        "description": "Allow the same item more than once (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      },
+      {
+        "name": "mode",
+        "description": "'pick', 'shuffle' or 'dice' (default 'pick', or 'dice' when only dice is given)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "pick"
+      },
+      {
+        "name": "dice",
+        "description": "Dice notation for dice mode, e.g. '2d6', '1d20+5', '3d8-2', 'd%'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "2d6+1"
+      }
+    ],
+    "code": "const MODES = ['pick', 'shuffle', 'dice'];\nconst TWO_POW_32 = 2 ** 32;\n\nfunction randomInt(bound) {\n  if (bound < 1 || bound > TWO_POW_32)\n    throw new Error('random bound out of range');\n  const limit = TWO_POW_32 - (TWO_POW_32 % bound);\n  const bytes = new Uint8Array(4);\n  while (true) {\n    crypto.getRandomValues(bytes);\n    const sample =\n      ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;\n    if (sample < limit) return sample % bound;\n  }\n}\n\nfunction shuffle(list) {\n  const copy = list.slice();\n  for (let index = copy.length - 1; index > 0; index--) {\n    const swap = randomInt(index + 1);\n    [copy[index], copy[swap]] = [copy[swap], copy[index]];\n  }\n  return copy;\n}\n\nfunction asArray(value) {\n  let list = value;\n  if (typeof list === 'string') {\n    try {\n      list = JSON.parse(list);\n    } catch {\n      list = list\n        .split(',')\n        .map((item) => item.trim())\n        .filter(Boolean);\n    }\n  }\n  if (list == null || typeof list !== 'object' || list.length === undefined)\n    throw new Error('items must be an array');\n  return Array.from(list);\n}\n\nfunction rollDice(notation) {\n  const match = /^(\\d*)d(\\d+|%)([+-]\\d+)?$/i.exec(\n    String(notation).replace(/\\s+/g, '')\n  );\n  if (!match)\n    throw new Error(\n      `invalid dice notation '${notation}' (expected NdM, NdM+K or NdM-K, e.g. 2d6+1)`\n    );\n  const diceCount = match[1] === '' ? 1 : Number(match[1]);\n  const sides = match[2] === '%' ? 100 : Number(match[2]);\n  const modifier = match[3] == null ? 0 : Number(match[3]);\n  if (diceCount < 1 || diceCount > 100)\n    throw new Error('dice count must be 1..100');\n  if (sides < 2 || sides > 1000) throw new Error('dice sides must be 2..1000');\n  const rolls = Array.from({ length: diceCount }, () => randomInt(sides) + 1);\n  const sum = rolls.reduce((total, roll) => total + roll, 0);\n  return {\n    mode: 'dice',\n    notation: `${diceCount}d${sides}${modifier > 0 ? '+' + modifier : modifier < 0 ? modifier : ''}`,\n    rolls,\n    modifier,\n    total: sum + modifier,\n    min: diceCount + modifier,\n    max: diceCount * sides + modifier,\n  };\n}\n\nconst hasDice = dice != null && String(dice).trim() !== '';\nconst chosen =\n  mode == null || mode === ''\n    ? hasDice\n      ? 'dice'\n      : 'pick'\n    : String(mode).toLowerCase();\nif (!MODES.includes(chosen))\n  throw new Error(`mode must be one of: ${MODES.join(', ')}`);\nif (chosen === 'dice') {\n  if (!hasDice) throw new Error('dice mode needs dice notation such as 2d6');\n  return rollDice(dice);\n}\n\nif (items == null) throw new Error('items is required for pick and shuffle');\nconst list = asArray(items);\nif (list.length === 0) throw new Error('items must not be empty');\nif (list.length > 10_000) throw new Error('items is limited to 10,000 entries');\nif (chosen === 'shuffle') return { mode: 'shuffle', shuffled: shuffle(list) };\n\nconst howMany = count == null ? 1 : Number(count);\nconst withReplacement = replacement == null ? false : Boolean(replacement);\nif (!Number.isInteger(howMany) || howMany < 1 || howMany > 10_000)\n  throw new Error('count must be 1..10000');\nif (!withReplacement && howMany > list.length) {\n  throw new Error(\n    `cannot pick ${howMany} distinct items from ${list.length}; set replacement to true`\n  );\n}\nconst picked = withReplacement\n  ? Array.from({ length: howMany }, () => list[randomInt(list.length)])\n  : shuffle(list).slice(0, howMany);\nreturn {\n  mode: 'pick',\n  count: howMany,\n  replacement: withReplacement,\n  poolSize: list.length,\n  picked,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "CRYPTO",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "tool-safety-helpers/v1#crypto"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "CRYPTO"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "014e088d-0ab9-408f-87dd-52b8a0bdfe2d",
+    "name": "redactPii",
+    "description": "Masks personal data in text and returns the redacted text with counts by type: email addresses, phone numbers (international, Korean and North American formats), payment card numbers (13-19 digits passing Luhn), IPv4 addresses and Korean resident registration numbers. mask 'label' replaces each match with a tag such as [EMAIL]; 'partial' keeps a hint (j***@example.com, ***-****-5678, 900101-1******). Pattern-based, so it can miss unusual formats and flag look-alike numbers; review before sharing sensitive text. Findings report positions only, never the original values. Returns: { redacted, counts: { email, krRrn, creditCard, ipv4, phone }, total, findings: [{ type, start, end }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "text",
+        "description": "Text to redact",
+        "required": true,
+        "type": "STRING",
+        "testValue": "Mail jane.doe@example.com or call 010-1234-5678 from 192.168.0.12"
+      },
+      {
+        "name": "types",
+        "description": "Subset of types to redact: email, phone, creditCard, ipv4, krRrn (default all)",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[\"email\", \"phone\", \"ipv4\"]"
+      },
+      {
+        "name": "mask",
+        "description": "'label' (default) or 'partial'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "label"
+      }
+    ],
+    "code": "const DETECTORS = [\n  {\n    type: 'email',\n    label: '[EMAIL]',\n    pattern:\n      /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}/g,\n    partial: (match) => match[0] + '***' + match.slice(match.indexOf('@')),\n  },\n  {\n    type: 'krRrn',\n    label: '[KR_RRN]',\n    pattern:\n      /(?<!\\d)\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])-?[1-8]\\d{6}(?!\\d)/g,\n    partial: (match) => match.slice(0, match.length - 6) + '******',\n  },\n  {\n    type: 'creditCard',\n    label: '[CREDIT_CARD]',\n    pattern: /(?<!\\d)(?:\\d[ -]?){12,18}\\d(?!\\d)/g,\n    narrow: (match) => luhnSpan(match),\n    partial: (match) => keepLastDigits(match, 4),\n  },\n  {\n    type: 'ipv4',\n    label: '[IPV4]',\n    pattern:\n      /(?<![\\d.])(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}(?!\\.?\\d)/g,\n    partial: (match) => match.split('.').slice(0, 2).join('.') + '.*.*',\n  },\n  {\n    type: 'phone',\n    label: '[PHONE]',\n    pattern: new RegExp(\n      [\n        String.raw`\\+\\d{1,3}[-.\\s]?\\(?\\d{1,4}\\)?(?:[-.\\s]?\\d{2,4}){2,3}`,\n        String.raw`(?<!\\d)01[016789][-.\\s]?\\d{3,4}[-.\\s]?\\d{4}(?!\\d)`,\n        String.raw`(?<!\\d)0(?:2|[3-6][1-5])[-.\\s]?\\d{3,4}[-.\\s]?\\d{4}(?!\\d)`,\n        String.raw`(?<![\\d-])\\(?[2-9]\\d{2}\\)?[-.\\s]?\\d{3}[-.\\s]\\d{4}(?!\\d)`,\n      ].join('|'),\n      'g'\n    ),\n    accept: (match) => match.replace(/\\D/g, '').length >= 9,\n    partial: (match) => keepLastDigits(match, 4),\n  },\n];\n\nfunction luhn(digits) {\n  if (digits.length < 13 || digits.length > 19) return false;\n  let sum = 0;\n  for (let index = 0; index < digits.length; index++) {\n    let digit = Number(digits[digits.length - 1 - index]);\n    if (index % 2 === 1) {\n      digit *= 2;\n      if (digit > 9) digit -= 9;\n    }\n    sum += digit;\n  }\n  return sum % 10 === 0;\n}\n\nfunction luhnSpan(candidate) {\n  const isDigit = (index) =>\n    index >= 0 && index < candidate.length && /\\d/.test(candidate[index]);\n  const starts = [];\n  const ends = [];\n  for (let index = 0; index < candidate.length; index++) {\n    if (!isDigit(index)) continue;\n    if (!isDigit(index - 1)) starts.push(index);\n    if (!isDigit(index + 1)) ends.push(index + 1);\n  }\n  let longest = null;\n  for (const start of starts) {\n    for (const end of ends) {\n      if (\n        end <= start ||\n        (longest && end - start <= longest.end - longest.start)\n      )\n        continue;\n      if (luhn(candidate.slice(start, end).replace(/\\D/g, '')))\n        longest = { start, end };\n    }\n  }\n  return longest;\n}\n\nfunction keepLastDigits(text, keep) {\n  let seen = 0;\n  const total = text.replace(/\\D/g, '').length;\n  return text.replace(/\\d/g, (digit) => (++seen > total - keep ? digit : '*'));\n}\n\nif (text == null) throw new Error('text is required');\nconst source = String(text);\nif (source.length > 1_000_000)\n  throw new Error('text is limited to 1,000,000 characters');\nconst style = mask == null || mask === '' ? 'label' : String(mask);\nif (style !== 'label' && style !== 'partial')\n  throw new Error(\"mask must be 'label' or 'partial'\");\n\nlet wanted = DETECTORS.map((detector) => detector.type);\nif (types != null && types !== '') {\n  const requested =\n    typeof types === 'string'\n      ? types.split(',').map((item) => item.trim())\n      : Array.from(types, String);\n  const unknown = requested.filter((type) => !wanted.includes(type));\n  if (unknown.length)\n    throw new Error(\n      `unknown types: ${unknown.join(', ')} (allowed: ${wanted.join(', ')})`\n    );\n  if (requested.length) wanted = requested;\n}\n\nconst claimed = [];\nconst overlaps = (start, end) =>\n  claimed.some((span) => start < span.end && end > span.start);\nfor (const detector of DETECTORS) {\n  if (!wanted.includes(detector.type)) continue;\n  for (const found of source.matchAll(detector.pattern)) {\n    const within = detector.narrow\n      ? detector.narrow(found[0])\n      : { start: 0, end: found[0].length };\n    if (within == null) continue;\n    const value = found[0].slice(within.start, within.end);\n    const start = found.index + within.start;\n    const end = found.index + within.end;\n    if (detector.accept && !detector.accept(value)) continue;\n    if (overlaps(start, end)) continue;\n    claimed.push({ start, end, detector, value });\n  }\n}\nclaimed.sort((left, right) => left.start - right.start);\n\nlet redacted = '';\nlet cursor = 0;\nconst counts = Object.fromEntries(wanted.map((type) => [type, 0]));\nfor (const span of claimed) {\n  redacted += source.slice(cursor, span.start);\n  redacted +=\n    style === 'label' ? span.detector.label : span.detector.partial(span.value);\n  cursor = span.end;\n  counts[span.detector.type]++;\n}\nredacted += source.slice(cursor);\n\nreturn {\n  redacted,\n  counts,\n  total: claimed.length,\n  findings: claimed.map((span) => ({\n    type: span.detector.type,\n    start: span.start,\n    end: span.end,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "SECURITY",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "SECURITY"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "dcd150fb-859e-48c1-829b-20d0d516e878",
+    "name": "passwordStrength",
+    "description": "Estimates password strength from character-class entropy with penalties for common passwords (including leetspeak), repeated characters, sequences, keyboard runs, years and short length. An offline heuristic, not a breach check; the result never contains the password, but the password still passes through tool arguments and logs. Verdict by adjusted entropy: below 28 bits very weak, below 36 weak, below 60 fair, below 80 strong, otherwise very strong. Returns: { length, characterClasses: { lowercase, uppercase, digits, symbols, other }, poolSize, entropyBits, adjustedEntropyBits, penalties: [{ type, detail }], verdict, score (0-4), suggestions }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "password",
+        "description": "Password to evaluate",
+        "required": true,
+        "type": "STRING",
+        "testValue": "Tr0ub4dor&3"
+      }
+    ],
+    "code": "const COMMON = new Set(\n  (\n    'password passw0rd p@ssword 123456 1234567 12345678 123456789 1234567890 qwerty qwertyuiop ' +\n    'abc123 111111 000000 letmein welcome monkey dragon master iloveyou sunshine princess football baseball ' +\n    'shadow superman batman trustno1 admin administrator login secret starwars whatever freedom hello ' +\n    'charlie donald michael jordan mustang access flower hunter killer computer internet samsung google ' +\n    'qazwsx zxcvbnm asdfgh 1q2w3e4r 1qaz2wsx changeme default guest test root toor'\n  ).split(' ')\n);\nconst KEYBOARD_ROWS = [\n  'qwertyuiop',\n  'asdfghjkl',\n  'zxcvbnm',\n  '1qaz2wsx3edc4rfv',\n  'qazwsxedcrfv',\n];\nconst LEET = {\n  0: 'o',\n  1: 'l',\n  3: 'e',\n  4: 'a',\n  5: 's',\n  7: 't',\n  '@': 'a',\n  $: 's',\n  '!': 'i',\n};\nconst VERDICTS = [\n  { below: 28, verdict: 'very weak', score: 0 },\n  { below: 36, verdict: 'weak', score: 1 },\n  { below: 60, verdict: 'fair', score: 2 },\n  { below: 80, verdict: 'strong', score: 3 },\n  { below: Infinity, verdict: 'very strong', score: 4 },\n];\n\nif (password == null || String(password) === '')\n  throw new Error('password is required');\nconst secret = String(password);\nconst characters = [...secret];\nif (characters.length > 256)\n  throw new Error('password is limited to 256 characters');\n\nconst classes = {\n  lowercase: characters.some((char) => /[a-z]/.test(char)),\n  uppercase: characters.some((char) => /[A-Z]/.test(char)),\n  digits: characters.some((char) => /\\d/.test(char)),\n  symbols: characters.some((char) =>\n    /[\\x20-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7e]/.test(char)\n  ),\n  other: characters.some((char) => !/[\\x20-\\x7e]/.test(char)),\n};\nconst poolSize =\n  (classes.lowercase ? 26 : 0) +\n  (classes.uppercase ? 26 : 0) +\n  (classes.digits ? 10 : 0) +\n  (classes.symbols ? 33 : 0) +\n  (classes.other ? 100 : 0);\nconst bitsPerChar = Math.log2(poolSize);\nconst naiveBits = characters.length * bitsPerChar;\n\nconst lower = secret.toLowerCase();\nconst unleet = [...lower].map((char) => LEET[char] ?? char).join('');\nconst penalties = [];\nconst weakChars = new Array(characters.length).fill(false);\nconst markWeak = (start, length) => {\n  for (\n    let index = start;\n    index < start + length && index < weakChars.length;\n    index++\n  )\n    weakChars[index] = true;\n};\n\nif (COMMON.has(lower) || COMMON.has(unleet)) {\n  penalties.push({\n    type: 'common-password',\n    detail: 'appears in common password lists',\n  });\n  markWeak(0, characters.length);\n}\nfor (const word of COMMON) {\n  if (word.length < 4 || lower === word || unleet === word) continue;\n  const position = lower.includes(word)\n    ? lower.indexOf(word)\n    : unleet.indexOf(word);\n  if (position >= 0) {\n    penalties.push({\n      type: 'common-word',\n      detail: `contains a common password fragment (${word.length} characters)`,\n    });\n    markWeak(position, word.length);\n  }\n}\n\nfor (let index = 0; index < characters.length;) {\n  let end = index + 1;\n  while (end < characters.length && characters[end] === characters[index])\n    end++;\n  if (end - index >= 3) {\n    penalties.push({\n      type: 'repeated',\n      detail: `${end - index} repeated characters`,\n    });\n    markWeak(index + 1, end - index - 1);\n  }\n  index = end;\n}\n\nconst codes = characters.map((char) => char.toLowerCase().codePointAt(0));\nfor (let index = 0; index < codes.length - 2;) {\n  const step = codes[index + 1] - codes[index];\n  let end = index + 1;\n  if (Math.abs(step) === 1)\n    while (end < codes.length && codes[end] - codes[end - 1] === step) end++;\n  if (end - index >= 3) {\n    penalties.push({\n      type: 'sequence',\n      detail: `${end - index}-character ${step > 0 ? 'ascending' : 'descending'} sequence`,\n    });\n    markWeak(index + 1, end - index - 1);\n    index = end;\n  } else {\n    index++;\n  }\n}\n\nfor (const row of KEYBOARD_ROWS) {\n  for (let length = Math.min(row.length, lower.length); length >= 4; length--) {\n    const hit = [...Array(row.length - length + 1).keys()]\n      .map((start) => row.slice(start, start + length))\n      .find(\n        (fragment) =>\n          lower.includes(fragment) ||\n          lower.includes([...fragment].reverse().join(''))\n      );\n    if (hit) {\n      penalties.push({\n        type: 'keyboard-pattern',\n        detail: `${length}-key keyboard run`,\n      });\n      const position = lower.includes(hit)\n        ? lower.indexOf(hit)\n        : lower.indexOf([...hit].reverse().join(''));\n      markWeak(position + 1, length - 1);\n      break;\n    }\n  }\n}\n\nconst yearMatch = /(19|20)\\d{2}/.exec(secret);\nif (yearMatch) {\n  penalties.push({ type: 'year', detail: 'contains a year-like number' });\n  markWeak(yearMatch.index + 1, 3);\n}\n\nconst weakCount = weakChars.filter(Boolean).length;\nconst commonWhole = penalties.some(\n  (penalty) => penalty.type === 'common-password'\n);\nconst adjustedBits = commonWhole\n  ? Math.log2(COMMON.size)\n  : Math.max(0, naiveBits - weakCount * bitsPerChar + weakCount * 1.5);\nif (characters.length < 8)\n  penalties.push({ type: 'short', detail: 'fewer than 8 characters' });\nconst lengthCapped =\n  characters.length < 8 ? Math.min(adjustedBits, 27.9) : adjustedBits;\nconst rating = VERDICTS.find((level) => lengthCapped < level.below);\n\nconst suggestions = [];\nif (characters.length < 12)\n  suggestions.push(\n    'use at least 12 characters; a passphrase of several unrelated words works well'\n  );\nif (Object.values(classes).filter(Boolean).length < 3)\n  suggestions.push('mix upper and lower case letters, digits and symbols');\nif (penalties.some((penalty) => penalty.type !== 'short'))\n  suggestions.push(\n    'avoid common words, keyboard runs, repeats, sequences and years'\n  );\n\nreturn {\n  length: characters.length,\n  characterClasses: classes,\n  poolSize,\n  entropyBits: Number(naiveBits.toFixed(1)),\n  adjustedEntropyBits: Number(lengthCapped.toFixed(1)),\n  penalties,\n  verdict: rating.verdict,\n  score: rating.score,\n  suggestions,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "SECURITY",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "SECURITY"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  }
+]

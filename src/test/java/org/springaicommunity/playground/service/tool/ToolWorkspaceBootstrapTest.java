@@ -44,6 +44,15 @@ class ToolWorkspaceBootstrapTest {
     }
 
     @Test
+    void seedsTheFilesTheBuiltInToolsReadByDefault(@TempDir Path tempDir) {
+        new ToolWorkspaceBootstrap(new ToolWorkspace(buildOptions(tempDir.toString()), tempDir)).seed();
+
+        assertThat(List.of("data.json", "sample.pdf", "sample.docx", "sample.xlsx", "sample.png", "sample.zip",
+                "sample.eml", "sample.ipynb", "uploads/data.csv")).allSatisfy(
+                        sample -> assertThat(tempDir.resolve(sample)).isRegularFile().isNotEmptyFile());
+    }
+
+    @Test
     void doesNotOverwriteExistingFiles(@TempDir Path tempDir) throws Exception {
         Files.writeString(tempDir.resolve("README.md"), "user-edited content");
         ToolWorkspaceBootstrap bootstrap = new ToolWorkspaceBootstrap(

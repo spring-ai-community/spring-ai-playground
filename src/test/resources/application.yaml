@@ -58,6 +58,56 @@ spring:
             - java.lang.ClassLoader
             - java.util.ServiceLoader
             - java.util.spi.*
+            - java.lang.ProcessHandle
+            - java.lang.Module
+            - java.lang.ModuleLayer
+            - java.lang.management.*
+            - java.lang.foreign.*
+            - java.lang.instrument.*
+            - java.lang.module.*
+            - java.lang.ref.*
+            - java.util.Formatter
+            - java.util.Timer
+            - java.util.ResourceBundle
+            - java.util.PropertyResourceBundle
+            - java.util.ListResourceBundle
+            - java.util.logging.*
+            - java.util.prefs.*
+            - java.util.jar.*
+            - java.util.zip.ZipFile
+            - java.util.concurrent.Executors
+            - java.util.concurrent.ForkJoinPool
+            - java.util.concurrent.ThreadPoolExecutor
+            - java.util.concurrent.ScheduledThreadPoolExecutor
+            - java.lang.Integer
+            - java.lang.Long
+            - java.lang.Boolean
+            - java.lang.IO
+            - java.lang.Package
+            - java.lang.SecurityManager
+            - java.lang.StackWalker
+            - java.lang.annotation.*
+            - java.lang.constant.*
+            - java.lang.runtime.*
+            - java.lang.classfile.*
+            - java.text.spi.*
+            - java.time.zone.ZoneRulesProvider
+            - java.util.Locale
+            - java.util.TimeZone
+            - java.util.SimpleTimeZone
+            - java.util.Scanner
+            - java.util.concurrent.Executor
+            - java.util.concurrent.CompletableFuture
+            - java.util.concurrent.ForkJoinTask
+            - java.util.concurrent.RecursiveAction
+            - java.util.concurrent.RecursiveTask
+            - java.util.concurrent.CountedCompleter
+            - java.util.concurrent.ForkJoinWorkerThread
+            - java.util.concurrent.SubmissionPublisher
+            - java.util.concurrent.StructuredTaskScope
+            - java.util.concurrent.atomic.AtomicIntegerFieldUpdater
+            - java.util.concurrent.atomic.AtomicLongFieldUpdater
+            - java.util.concurrent.atomic.AtomicReferenceFieldUpdater
           allow-classes:
             # Completely safe core packages — strongly recommended to allow entirely
             - java.lang.*                  # String, StringBuilder, System.getProperty, etc. (basic utilities)

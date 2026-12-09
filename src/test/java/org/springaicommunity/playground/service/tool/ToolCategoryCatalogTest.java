@@ -30,10 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ToolCategoryCatalogTest {
 
     @Test
-    void loadsAllThirteenCategoryIdsInOrder() throws Exception {
+    void loadsAllFifteenCategoryIdsInOrder() throws Exception {
         ToolCategoryCatalog catalog = new ToolCategoryCatalog();
         List<CategoryDef> defs = catalog.categories();
-        assertEquals(13, defs.size());
+        assertEquals(15, defs.size());
         assertEquals("TEXT",   defs.get(0).id());
         assertEquals("DATA",   defs.get(1).id());
         assertEquals("CUSTOM", defs.get(defs.size() - 1).id(),
@@ -45,7 +45,7 @@ class ToolCategoryCatalogTest {
         ToolCategoryCatalog catalog = new ToolCategoryCatalog();
         Set<String> expected = Set.of(
                 "TEXT", "DATA", "DATETIME", "MATH", "ENCODING", "CRYPTO", "SECURITY", "FILE",
-                "WEB", "PRODUCTIVITY", "MESSAGING", "AI", "CUSTOM");
+                "WEB", "VISUALIZATION", "PRODUCTIVITY", "MESSAGING", "AI", "AGENT", "CUSTOM");
         assertEquals(expected, catalog.categoryIds());
     }
 

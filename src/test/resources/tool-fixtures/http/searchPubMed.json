@@ -1,0 +1,96 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://eutils\\.ncbi\\.nlm\\.nih\\.gov/entrez/eutils/esearch\\.fcgi\\?term=crispr\\+sickle\\+cell&retmax=5&sort=relevance&db=pubmed&retmode=json&tool=spring-ai-playground$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "header": {
+          "type": "esearch",
+          "version": "0.3"
+        },
+        "esearchresult": {
+          "count": "512",
+          "retmax": "2",
+          "retstart": "0",
+          "idlist": [
+            "33283989",
+            "37646679"
+          ],
+          "translationset": [],
+          "querytranslation": "crispr[All Fields] AND sickle cell[All Fields]"
+        }
+      }
+    },
+    {
+      "pattern": "^https://eutils\\.ncbi\\.nlm\\.nih\\.gov/entrez/eutils/esummary\\.fcgi\\?id=33283989(%2C|,)37646679&db=pubmed&retmode=json&tool=spring-ai-playground$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "header": {
+          "type": "esummary",
+          "version": "0.3"
+        },
+        "result": {
+          "uids": [
+            "33283989",
+            "37646679"
+          ],
+          "33283989": {
+            "uid": "33283989",
+            "pubdate": "2021 Jan 21",
+            "source": "N Engl J Med",
+            "fulljournalname": "The New England journal of medicine",
+            "title": "CRISPR-Cas9 Gene Editing for Sickle Cell Disease and β-Thalassemia.",
+            "authors": [
+              {
+                "name": "Frangoul H",
+                "authtype": "Author"
+              },
+              {
+                "name": "Altshuler D",
+                "authtype": "Author"
+              }
+            ],
+            "pubtype": [
+              "Journal Article"
+            ],
+            "articleids": [
+              {
+                "idtype": "pubmed",
+                "value": "33283989"
+              },
+              {
+                "idtype": "doi",
+                "value": "10.1056/NEJMoa2031054"
+              }
+            ]
+          },
+          "37646679": {
+            "uid": "37646679",
+            "pubdate": "2023 Aug",
+            "source": "Blood",
+            "fulljournalname": "Blood",
+            "title": "Exagamglogene autotemcel for severe sickle cell disease.",
+            "authors": [
+              {
+                "name": "Locatelli F",
+                "authtype": "Author"
+              }
+            ],
+            "pubtype": [
+              "Journal Article",
+              "Review"
+            ],
+            "articleids": [
+              {
+                "idtype": "pubmed",
+                "value": "37646679"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

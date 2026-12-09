@@ -1,0 +1,54 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://apis\\.data\\.go\\.kr/1471000/MdcinPrductPrmsnInfoService02/getMdcinPrductItem02\\?serviceKey=[^&]+&type=json&pageNo=1&numOfRows=5&item_name=%ED%83%80%EC%9D%B4%EB%A0%88%EB%86%80$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "header": {
+          "resultCode": "00",
+          "resultMsg": "NORMAL SERVICE."
+        },
+        "body": {
+          "pageNo": 1,
+          "totalCount": 2,
+          "numOfRows": 5,
+          "items": [
+            {
+              "ITEM_SEQ": "198500286",
+              "ITEM_NAME": "타이레놀정500밀리그람(아세트아미노펜)",
+              "ENTP_NAME": "(주)한국얀센",
+              "ITEM_PERMIT_DATE": "19850906",
+              "INDUTY_TYPE": "의약품",
+              "PRDLST_STDR_CODE": "198500286",
+              "SPCLTY_PBLC": "일반의약품",
+              "CLASS_NAME": "[01140]해열.진통.소염제",
+              "STORAGE_METHOD": "기밀용기, 실온(1~30℃)보관",
+              "PACK_UNIT": "10정/PTP",
+              "VALID_TERM": "제조일로부터 36 개월",
+              "CANCEL_DATE": null,
+              "CANCEL_NAME": "정상",
+              "CHART": "흰색의 장방형 필름코팅정"
+            },
+            {
+              "ITEM_SEQ": "200200617",
+              "ITEM_NAME": "타이레놀8시간이알서방정(아세트아미노펜)",
+              "ENTP_NAME": "(주)한국얀센",
+              "ITEM_PERMIT_DATE": "20020517",
+              "INDUTY_TYPE": "의약품",
+              "PRDLST_STDR_CODE": "200200617",
+              "SPCLTY_PBLC": "일반의약품",
+              "CLASS_NAME": "[01140]해열.진통.소염제",
+              "STORAGE_METHOD": "기밀용기, 실온(1~30℃)보관",
+              "PACK_UNIT": "6정/PTP",
+              "VALID_TERM": "제조일로부터 36 개월",
+              "CANCEL_DATE": null,
+              "CANCEL_NAME": "정상",
+              "CHART": "흰색의 장방형 서방성 필름코팅정"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://clinicaltrials\\.gov/api/v2/studies\\?query\\.cond=sickle\\+cell\\+disease&filter\\.overallStatus=RECRUITING&pageSize=5&countTotal=true&format=json&fields=",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "totalCount": 162,
+        "studies": [
+          {
+            "protocolSection": {
+              "identificationModule": {
+                "nctId": "NCT05572294",
+                "briefTitle": "Mindfulness and Yoga Therapy for Acute Pain in Sickle Cell Disease"
+              },
+              "statusModule": {
+                "overallStatus": "RECRUITING",
+                "startDateStruct": {
+                  "date": "2022-11-10"
+                },
+                "primaryCompletionDateStruct": {
+                  "date": "2026-12-31"
+                }
+              },
+              "sponsorCollaboratorsModule": {
+                "leadSponsor": {
+                  "name": "University of Texas Southwestern Medical Center"
+                }
+              },
+              "conditionsModule": {
+                "conditions": [
+                  "Sickle Cell Disease"
+                ]
+              },
+              "designModule": {
+                "studyType": "INTERVENTIONAL",
+                "phases": [
+                  "NA"
+                ],
+                "enrollmentInfo": {
+                  "count": 39
+                }
+              },
+              "armsInterventionsModule": {
+                "interventions": [
+                  {
+                    "name": "Yoga therapy"
+                  }
+                ]
+              },
+              "contactsLocationsModule": {
+                "locations": [
+                  {
+                    "country": "United States"
+                  },
+                  {
+                    "country": "United States"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "nextPageToken": "ZVNj7o2Elu8o3lpoWsOt"
+      }
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://itunes\\.apple\\.com/search\\?term=BLACKPINK&country=kr&media=music&entity=song&limit=5$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "resultCount": 2,
+        "results": [
+          {
+            "wrapperType": "track",
+            "kind": "song",
+            "artistId": 1141774019,
+            "collectionId": 1736268216,
+            "trackId": 1736268224,
+            "artistName": "BLACKPINK",
+            "collectionName": "BORN PINK",
+            "trackName": "Shut Down",
+            "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview/shutdown.m4a",
+            "artistViewUrl": "https://music.apple.com/kr/artist/blackpink/1141774019",
+            "trackViewUrl": "https://music.apple.com/kr/album/shut-down/1736268216?i=1736268224",
+            "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music/bornpink/100x100bb.jpg",
+            "releaseDate": "2022-09-16T12:00:00Z",
+            "trackTimeMillis": 175889,
+            "country": "KOR",
+            "currency": "KRW",
+            "primaryGenreName": "K-Pop"
+          },
+          {
+            "wrapperType": "track",
+            "kind": "song",
+            "artistId": 1141774019,
+            "collectionId": 1736268216,
+            "trackId": 1736268217,
+            "artistName": "BLACKPINK",
+            "collectionName": "BORN PINK",
+            "trackName": "Pink Venom",
+            "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview/pinkvenom.m4a",
+            "artistViewUrl": "https://music.apple.com/kr/artist/blackpink/1141774019",
+            "trackViewUrl": "https://music.apple.com/kr/album/pink-venom/1736268216?i=1736268217",
+            "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music/bornpink/100x100bb.jpg",
+            "releaseDate": "2022-08-19T12:00:00Z",
+            "trackTimeMillis": 186964,
+            "country": "KOR",
+            "currency": "KRW",
+            "primaryGenreName": "K-Pop"
+          }
+        ]
+      }
+    }
+  ]
+}

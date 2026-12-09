@@ -1,0 +1,72 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai/pulls\\?state=open&sort=created&direction=desc&per_page=5&page=1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "url": "https://api.github.com/repos/spring-projects/spring-ai/pulls/4521",
+          "html_url": "https://github.com/spring-projects/spring-ai/pull/4521",
+          "number": 4521,
+          "state": "open",
+          "title": "Add streaming support to the Bedrock Converse tool calling path",
+          "user": {
+            "login": "bedrock-contrib",
+            "id": 7711,
+            "type": "User"
+          },
+          "labels": [
+            {
+              "id": 11,
+              "name": "bedrock"
+            },
+            {
+              "id": 12,
+              "name": "tool calling"
+            }
+          ],
+          "draft": false,
+          "created_at": "2026-11-14T07:31:00Z",
+          "updated_at": "2026-11-14T19:02:47Z",
+          "closed_at": null,
+          "merged_at": null,
+          "head": {
+            "label": "bedrock-contrib:converse-stream-tools",
+            "ref": "converse-stream-tools"
+          },
+          "base": {
+            "label": "spring-projects:main",
+            "ref": "main"
+          }
+        },
+        {
+          "url": "https://api.github.com/repos/spring-projects/spring-ai/pulls/4517",
+          "html_url": "https://github.com/spring-projects/spring-ai/pull/4517",
+          "number": 4517,
+          "state": "open",
+          "title": "Document the chat memory advisor ordering",
+          "user": {
+            "login": "docs-writer",
+            "id": 9922,
+            "type": "User"
+          },
+          "labels": [],
+          "draft": true,
+          "created_at": "2026-11-12T13:44:10Z",
+          "updated_at": "2026-11-13T09:12:30Z",
+          "closed_at": null,
+          "merged_at": null,
+          "head": {
+            "label": "docs-writer:memory-docs",
+            "ref": "memory-docs"
+          },
+          "base": {
+            "label": "spring-projects:main",
+            "ref": "main"
+          }
+        }
+      ]
+    }
+  ]
+}

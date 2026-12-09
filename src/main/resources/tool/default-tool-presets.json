@@ -2,7 +2,7 @@
   {
     "id": "starter-5",
     "displayName": "Starter 5",
-    "description": "Minimal cross-locale essentials — no setup, agent-friendly first impression.",
+    "description": "Minimal cross-locale essentials: no setup, no API keys, an agent-friendly first impression.",
     "isDefault": true,
     "tools": [
       "getCurrentTime",
@@ -13,9 +13,52 @@
     ]
   },
   {
+    "id": "coding-agent",
+    "displayName": "Coding Agent",
+    "description": "The file workflow of Claude Code and Codex: find, read, write, edit and patch files, fetch a page, keep notes, and ask you a question. Every file write or edit asks for approval first, except notes in the memories folder; writes stay in the working directory.",
+    "isDefault": false,
+    "tools": [
+      "getCurrentTime",
+      "listAllowedDirectories",
+      "directoryTree",
+      "findFiles",
+      "searchInFiles",
+      "readTextFile",
+      "readMultipleFiles",
+      "sliceFile",
+      "writeTextFile",
+      "editTextFile",
+      "multiEditTextFile",
+      "applyPatch",
+      "fetchAsMarkdown",
+      "memoryView",
+      "memoryWrite",
+      "askUserChoice",
+      "sequentialThinking"
+    ]
+  },
+  {
+    "id": "research",
+    "displayName": "Research",
+    "description": "Keyless reference research: read web pages and feeds, search encyclopedias, papers and PubMed, resolve DOIs, plus getCurrentTime and evalExpression.",
+    "isDefault": false,
+    "tools": [
+      "getCurrentTime",
+      "evalExpression",
+      "fetchAsMarkdown",
+      "readFeed",
+      "searchWikipedia",
+      "queryWikidata",
+      "searchScholarlyWorks",
+      "searchArxiv",
+      "searchPubMed",
+      "resolveDoi"
+    ]
+  },
+  {
     "id": "dev-essentials",
     "displayName": "Dev Essentials",
-    "description": "Local dev utilities (uuid, hash, base64, jwtDecode, regexExtract) plus getCurrentTime and evalExpression from Starter 5.",
+    "description": "Local dev utilities (uuid, hash, base64, jwtDecode, regexExtract) and keyless package, CVE, end-of-life and GitHub lookups, plus getCurrentTime and evalExpression.",
     "isDefault": false,
     "tools": [
       "getCurrentTime",
@@ -24,46 +67,62 @@
       "hash",
       "base64",
       "jwtDecode",
-      "regexExtract"
+      "regexExtract",
+      "getPackageInfo",
+      "checkPackageVulns",
+      "getCve",
+      "getProductEol",
+      "getGithubRepo",
+      "getGithubLatestRelease",
+      "searchStackOverflow"
     ]
   },
   {
     "id": "korea-toolkit",
     "displayName": "Korea Toolkit (free)",
-    "description": "Free Korean services (Upbit, Bithumb, iTunes K-pop, K-beauty search) plus getCurrentTime and evalExpression. No API key required.",
+    "description": "Free Korean services (Upbit, Bithumb, iTunes K-pop, K-beauty search) and Hangul helpers (romanization, numbers in Korean words, business number check), plus getCurrentTime and evalExpression. No API key required.",
     "isDefault": false,
     "tools": [
       "getCurrentTime",
       "evalExpression",
       "getUpbitTicker",
+      "getUpbitCandles",
       "getBithumbTicker",
       "searchKpopOnItunes",
-      "searchKBeautyProducts"
+      "searchKBeautyProducts",
+      "romanizeKorean",
+      "numberToKoreanWords",
+      "validateKrBusinessNumber"
     ]
   },
   {
     "id": "file-toolkit",
     "displayName": "File Toolkit",
-    "description": "Filesystem read pipeline (discover roots, read, list, grep, search, slice, sort, find, cut) plus getCurrentTime and evalExpression. Reads anywhere under your home directory; call listAllowedDirectories to see the roots, or set spring.ai.playground.tool-studio.fs.base-path to relocate the working directory.",
+    "description": "Read-only file pipeline: discover roots, list, tree, find, grep, search, slice, sort and cut text files, and read PDF, Office and spreadsheet documents, plus getCurrentTime and evalExpression. Reads anywhere under your home directory; call listAllowedDirectories to see the roots, or set spring.ai.playground.tool-studio.fs.base-path to relocate the working directory.",
     "isDefault": false,
     "tools": [
       "getCurrentTime",
       "evalExpression",
       "listAllowedDirectories",
-      "readTextFile",
       "listDir",
+      "directoryTree",
+      "findFiles",
+      "readTextFile",
+      "readMultipleFiles",
       "grepFile",
       "searchInFiles",
-      "findFiles",
       "sliceFile",
       "sortFile",
-      "cutFileFields"
+      "cutFileFields",
+      "extractDocumentText",
+      "readPdfPages",
+      "readSpreadsheet"
     ]
   },
   {
     "id": "everything",
     "displayName": "Everything",
-    "description": "Expose every default tool — no curation. Heavy MCP catalog.",
+    "description": "Expose every default tool with no curation. Heavy MCP catalog.",
     "isDefault": false,
     "tools": []
   }

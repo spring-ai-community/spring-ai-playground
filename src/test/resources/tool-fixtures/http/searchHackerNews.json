@@ -1,0 +1,36 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://hn\\.algolia\\.com/api/v1/search\\?query=spring(\\+|%20)ai&hitsPerPage=5&tags=story$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "hits": [
+          {
+            "objectID": "39871234",
+            "title": "Spring AI 1.0 released",
+            "url": "https://spring.io/blog/2025/05/20/spring-ai-1-0-GA-released",
+            "points": 212,
+            "author": "pjmlp",
+            "num_comments": 98,
+            "created_at": "2025-05-20T14:02:11Z"
+          },
+          {
+            "objectID": "41022876",
+            "title": "Building MCP servers with Spring AI",
+            "url": "https://example.com/spring-ai-mcp",
+            "points": 64,
+            "author": "jdoe",
+            "num_comments": 17,
+            "created_at": "2025-07-01T09:15:42Z"
+          }
+        ],
+        "nbHits": 2,
+        "page": 0,
+        "nbPages": 1,
+        "hitsPerPage": 5,
+        "query": "spring ai"
+      }
+    }
+  ]
+}

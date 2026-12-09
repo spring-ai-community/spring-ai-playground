@@ -1,0 +1,10 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://spring\\.io/robots\\.txt$",
+      "status": 200,
+      "contentType": "text/plain; charset=utf-8",
+      "body": "# robots.txt for spring.io\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /search?\n\nUser-agent: GPTBot\nDisallow: /\n\nSitemap: https://spring.io/sitemap-index.xml\n"
+    }
+  ]
+}

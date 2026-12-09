@@ -1,0 +1,82 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://endoflife\\.date/api/v1/products/python$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "schema_version": "1.2.0",
+        "generated_at": "2026-11-14T22:04:11+00:00",
+        "last_modified": "2026-11-10T08:00:00+00:00",
+        "result": {
+          "name": "python",
+          "aliases": [],
+          "label": "Python",
+          "category": "lang",
+          "tags": [
+            "lang",
+            "python-software-foundation"
+          ],
+          "links": {
+            "icon": "https://cdn.jsdelivr.net/npm/simple-icons/icons/python.svg",
+            "html": "https://endoflife.date/python",
+            "releasePolicy": "https://devguide.python.org/versions/"
+          },
+          "releases": [
+            {
+              "name": "3.14",
+              "codename": null,
+              "label": "3.14",
+              "releaseDate": "2025-10-07",
+              "isLts": false,
+              "isEoas": false,
+              "eoasFrom": "2027-10-01",
+              "isEol": false,
+              "eolFrom": "2030-10-31",
+              "isMaintained": true,
+              "latest": {
+                "name": "3.14.0",
+                "date": "2025-10-07",
+                "link": "https://www.python.org/downloads/release/python-3140/"
+              }
+            },
+            {
+              "name": "3.13",
+              "codename": null,
+              "label": "3.13",
+              "releaseDate": "2024-10-07",
+              "isLts": false,
+              "isEoas": false,
+              "eoasFrom": "2026-10-01",
+              "isEol": false,
+              "eolFrom": "2029-10-31",
+              "isMaintained": true,
+              "latest": {
+                "name": "3.13.9",
+                "date": "2025-10-14",
+                "link": "https://www.python.org/downloads/release/python-3139/"
+              }
+            },
+            {
+              "name": "3.8",
+              "codename": null,
+              "label": "3.8",
+              "releaseDate": "2019-10-14",
+              "isLts": false,
+              "isEoas": true,
+              "eoasFrom": "2021-05-03",
+              "isEol": true,
+              "eolFrom": "2024-10-07",
+              "isMaintained": false,
+              "latest": {
+                "name": "3.8.20",
+                "date": "2024-09-06",
+                "link": "https://www.python.org/downloads/release/python-3820/"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

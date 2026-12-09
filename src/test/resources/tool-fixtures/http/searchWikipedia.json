@@ -1,0 +1,29 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://en\\.wikipedia\\.org/api/rest_v1/page/summary/Spring_Framework$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "type": "standard",
+        "title": "Spring Framework",
+        "displaytitle": "Spring Framework",
+        "description": "Application framework for Java",
+        "extract": "The Spring Framework is an application framework and inversion of control container for the Java platform.",
+        "thumbnail": {
+          "source": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/44/Spring_Framework_Logo_2018.svg/320px-Spring_Framework_Logo_2018.svg.png",
+          "width": 320,
+          "height": 83
+        },
+        "content_urls": {
+          "desktop": {
+            "page": "https://en.wikipedia.org/wiki/Spring_Framework"
+          },
+          "mobile": {
+            "page": "https://en.m.wikipedia.org/wiki/Spring_Framework"
+          }
+        }
+      }
+    }
+  ]
+}

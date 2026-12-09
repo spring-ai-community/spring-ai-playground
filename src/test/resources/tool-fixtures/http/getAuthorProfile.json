@@ -1,0 +1,84 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.openalex\\.org/authors\\?search=Yoshua\\+Bengio&per_page=5$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "meta": {
+          "count": 3,
+          "db_response_time_ms": 41,
+          "page": 1,
+          "per_page": 5
+        },
+        "results": [
+          {
+            "id": "https://openalex.org/A5086198262",
+            "orcid": "https://orcid.org/0000-0002-9322-3515",
+            "display_name": "Yoshua Bengio",
+            "works_count": 1342,
+            "cited_by_count": 912345,
+            "summary_stats": {
+              "2yr_mean_citedness": 18.2,
+              "h_index": 245,
+              "i10_index": 1010
+            },
+            "last_known_institutions": [
+              {
+                "id": "https://openalex.org/I70931966",
+                "display_name": "Université de Montréal",
+                "country_code": "CA"
+              },
+              {
+                "id": "https://openalex.org/I4210158294",
+                "display_name": "Mila - Quebec Artificial Intelligence Institute",
+                "country_code": "CA"
+              }
+            ],
+            "topics": [
+              {
+                "id": "https://openalex.org/T10028",
+                "display_name": "Topic Modeling"
+              },
+              {
+                "id": "https://openalex.org/T11273",
+                "display_name": "Advanced Graph Neural Networks"
+              }
+            ],
+            "counts_by_year": [
+              {
+                "year": 2024,
+                "works_count": 98,
+                "cited_by_count": 151220
+              },
+              {
+                "year": 2025,
+                "works_count": 87,
+                "cited_by_count": 160402
+              },
+              {
+                "year": 2023,
+                "works_count": 105,
+                "cited_by_count": 139870
+              }
+            ]
+          },
+          {
+            "id": "https://openalex.org/A5112233445",
+            "orcid": null,
+            "display_name": "Y. Bengio",
+            "works_count": 12,
+            "cited_by_count": 340,
+            "summary_stats": {
+              "h_index": 6,
+              "i10_index": 4
+            },
+            "last_known_institutions": [],
+            "topics": [],
+            "counts_by_year": []
+          }
+        ]
+      }
+    }
+  ]
+}

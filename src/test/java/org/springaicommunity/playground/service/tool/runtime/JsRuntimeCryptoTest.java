@@ -22,6 +22,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -81,6 +83,44 @@ class JsRuntimeCryptoTest {
     }
 
     @Test
+    void getRandomValuesFillsWholeElementsOfWideTypedArrays() {
+        Value allWide = context.eval("js", """
+                const words = crypto.getRandomValues(new Uint32Array(64));
+                const shorts = crypto.getRandomValues(new Uint16Array(64));
+                const bigs = crypto.getRandomValues(new BigUint64Array(8));
+                words.some(value => value > 0xFFFF) && shorts.some(value => value > 0xFF)
+                    && bigs.some(value => value > 0xFFFFFFFFn);
+                """);
+        assertThat(allWide.asBoolean()).as("wide typed arrays must receive full-width random values").isTrue();
+    }
+
+    @Test
+    void getRandomValuesCountsBytesNotElementsForTheQuota() {
+        assertThatThrownBy(() -> context.eval("js", "crypto.getRandomValues(new Uint32Array(16385))"))
+                .hasMessageContaining("array too large (max 65536 bytes)");
+        Value filledLength = context.eval("js", "crypto.getRandomValues(new Uint32Array(16384)).length");
+        assertThat(filledLength.asInt()).isEqualTo(16384);
+    }
+
+    @Test
+    void getRandomValuesRejectsFloatArrays() {
+        assertThatThrownBy(() -> context.eval("js", "crypto.getRandomValues(new Float64Array(4))"))
+                .hasMessageContaining("argument must be an integer typed array, got Float64Array");
+    }
+
+    @Test
+    void getRandomValuesFillsSignedTypedArraysWithinTheirRange() {
+        Value withinRange = context.eval("js", """
+                const shorts = crypto.getRandomValues(new Int16Array(256));
+                const words = crypto.getRandomValues(new Int32Array(256));
+                const bigs = crypto.getRandomValues(new BigInt64Array(64));
+                shorts.some(value => value < 0) && shorts.every(value => value >= -32768 && value <= 32767)
+                    && words.some(value => value < 0) && bigs.some(value => value < 0n);
+                """);
+        assertThat(withinRange.asBoolean()).as("signed typed arrays must receive both signs").isTrue();
+    }
+
+    @Test
     void getRandomValuesRejectsTooLarge() {
         assertThrows(RuntimeException.class, () -> context.eval("js",
                 "crypto.getRandomValues(new Uint8Array(65537))"));
@@ -121,7 +161,7 @@ class JsRuntimeCryptoTest {
     @Test
     void digestRejectsUnsupportedAlgorithm() {
         assertThrows(RuntimeException.class, () -> context.eval("js",
-                "crypto.subtle.digest('MD5', new Uint8Array(0))"));
+                "crypto.subtle.digest('SHA-224', new Uint8Array(0))"));
     }
 
     @Test

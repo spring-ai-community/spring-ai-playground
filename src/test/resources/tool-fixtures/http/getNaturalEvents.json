@@ -1,0 +1,98 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://eonet\\.gsfc\\.nasa\\.gov/api/v3/events\\?status=open&days=30&limit=10&category=wildfires$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "title": "EONET Events",
+        "description": "Natural events from EONET.",
+        "link": "https://eonet.gsfc.nasa.gov/api/v3/events",
+        "events": [
+          {
+            "id": "EONET_15012",
+            "title": "Canyon Fire, Ventura, California",
+            "description": null,
+            "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_15012",
+            "closed": null,
+            "categories": [
+              {
+                "id": "wildfires",
+                "title": "Wildfires"
+              }
+            ],
+            "sources": [
+              {
+                "id": "IRWIN",
+                "url": "https://irwin.doi.gov/observer/incidents/abc"
+              }
+            ],
+            "geometry": [
+              {
+                "magnitudeValue": 1520.0,
+                "magnitudeUnit": "acres",
+                "date": "2026-11-12T18:30:00Z",
+                "type": "Point",
+                "coordinates": [
+                  -118.86,
+                  34.41
+                ]
+              }
+            ]
+          },
+          {
+            "id": "EONET_15009",
+            "title": "Wildfire in New South Wales, Australia",
+            "description": null,
+            "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_15009",
+            "closed": null,
+            "categories": [
+              {
+                "id": "wildfires",
+                "title": "Wildfires"
+              }
+            ],
+            "sources": [
+              {
+                "id": "PDC",
+                "url": "https://emops.pdc.org/emops/?hazard_id=123"
+              }
+            ],
+            "geometry": [
+              {
+                "magnitudeValue": null,
+                "magnitudeUnit": null,
+                "date": "2026-11-10T00:00:00Z",
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [
+                      150.1,
+                      -33.1
+                    ],
+                    [
+                      150.3,
+                      -33.1
+                    ],
+                    [
+                      150.3,
+                      -33.3
+                    ],
+                    [
+                      150.1,
+                      -33.3
+                    ],
+                    [
+                      150.1,
+                      -33.1
+                    ]
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

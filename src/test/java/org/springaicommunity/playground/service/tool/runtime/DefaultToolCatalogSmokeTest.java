@@ -26,11 +26,14 @@ import org.springaicommunity.playground.SpringAiPlaygroundOptions.NetworkPolicy;
 import org.springaicommunity.playground.service.tool.policy.EffectivePolicyResolver.EffectivePolicy;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionParams;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionResult;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -56,29 +59,15 @@ class DefaultToolCatalogSmokeTest {
     Path workspace;
 
     static {
-        try {
-            for (String fname : List.of("/tool/default-tool-specs.json",
-                    "/tool/default-tool-specs-builtin.json",
-                    "/tool/default-tool-specs-builtin-fs.json",
-                    "/tool/default-tool-specs-builtin-helpers.json",
-                    "/tool/default-tool-specs-kr.json",
-                    "/tool/default-tool-specs-network.json")) {
-                try (InputStream in = DefaultToolCatalogSmokeTest.class.getResourceAsStream(fname)) {
-                    if (in == null) continue;
-                    allSpecs.addAll(MAPPER.readValue(in, new TypeReference<List<Map<String, Object>>>() {}));
-                }
-            }
-            executor = new JsToolExecutor(30L,
-                    new JsSandbox(true, true, false, false, 5_000_000L,
-                            Set.of("java.lang.System", "java.lang.Runtime", "java.lang.ProcessBuilder",
-                                    "java.lang.Process", "java.lang.Class", "java.lang.invoke.*",
-                                    "java.lang.reflect.*"),
-                            Set.of("java.lang.*", "java.math.*", "java.time.*", "java.util.*", "java.text.*"),
-                            Map.of()),
-                    Path.of(System.getProperty("java.io.tmpdir")));
-        } catch (IOException e) {
-            throw new IllegalStateException("failed to load tool catalog", e);
-        }
+        allSpecs.addAll(DefaultToolSpecFixtures.allSpecs());
+        executor = new JsToolExecutor(30L,
+                new JsSandbox(true, true, false, false, 5_000_000L,
+                        Set.of("java.lang.System", "java.lang.Runtime", "java.lang.ProcessBuilder",
+                                "java.lang.Process", "java.lang.Class", "java.lang.invoke.*",
+                                "java.lang.reflect.*"),
+                        Set.of("java.lang.*", "java.math.*", "java.time.*", "java.util.*", "java.text.*"),
+                        Map.of()),
+                Path.of(System.getProperty("java.io.tmpdir")));
     }
 
     @TestFactory
@@ -92,6 +81,39 @@ class DefaultToolCatalogSmokeTest {
                             .as("tool %s — error: %s", spec.get("name"), result.error())
                             .isTrue();
                 }));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> toolsThatOnlyReadFilesPassOnTheSamplesANewInstallIsGiven() {
+        return allSpecs.stream()
+                .filter(this::isLocal)
+                .filter(this::onlyReadsFiles)
+                .map(spec -> DynamicTest.dynamicTest((String) spec.get("name"), () -> {
+                    seedShippedSamples();
+                    JsExecutionResult result = runFromTestValues(spec, permissiveLocalPolicy());
+                    assertThat(result.isOk())
+                            .as("tool %s on a new install: %s", spec.get("name"), result.error())
+                            .isTrue();
+                }));
+    }
+
+    private boolean onlyReadsFiles(Map<String, Object> spec) {
+        Map<?, ?> sandbox = (Map<?, ?>) spec.get("sandboxOverrides");
+        return sandbox != null && Boolean.TRUE.equals(sandbox.get("fileRead"))
+                && !Boolean.TRUE.equals(sandbox.get("fileWrite"));
+    }
+
+    private void seedShippedSamples() throws IOException {
+        String root = "tool/workspace-samples/";
+        for (Resource sample : new PathMatchingResourcePatternResolver().getResources("classpath*:" + root + "**")) {
+            if (!sample.isReadable()) continue;
+            String location = sample.getURL().toString();
+            Path target = workspace.resolve(location.substring(location.lastIndexOf(root) + root.length()));
+            Files.createDirectories(target.getParent());
+            try (InputStream content = sample.getInputStream()) {
+                Files.copy(content, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
     }
 
     @TestFactory
@@ -123,18 +145,18 @@ class DefaultToolCatalogSmokeTest {
                     assertThat(result.isOk())
                             .as("tool %s network call failed: %s", spec.get("name"), result.error())
                             .isTrue();
+                    assertThat(reportsFailure(result.result()))
+                            .as("tool %s returned a failure result: %s", spec.get("name"), result.result())
+                            .isFalse();
                 }));
     }
 
+    private static boolean reportsFailure(Object result) {
+        return result instanceof Map<?, ?> map && Boolean.FALSE.equals(map.get("success"));
+    }
+
     private void seedWorkspaceFiles() throws IOException {
-        Files.writeString(workspace.resolve("README.md"),
-                "# README\n\nSample workspace seeded by smoke test.\n\n## TODO\n- one\n- two\n\n## FIXME\nplaceholder\n\nL8\nL9\nL10\nL11\nL12\n");
-        Files.writeString(workspace.resolve("data.csv"),
-                "id,name,score\n1,alice,87\n2,bob,93\n3,carol,72\n");
-        Files.writeString(workspace.resolve("report.md"), "# old title\n\nSample body for edit smoke test.\n");
-        Files.writeString(workspace.resolve("draft.md"), "draft content\n");
-        Files.createDirectories(workspace.resolve("uploads"));
-        Files.writeString(workspace.resolve("uploads").resolve("data.csv"), "id,name\n1,alice\n2,bob\n");
+        ToolWorkspaceSeeds.seed(workspace);
     }
 
     private boolean isLocal(Map<String, Object> spec) {
@@ -176,6 +198,7 @@ class DefaultToolCatalogSmokeTest {
     private JsExecutionResult runFromTestValues(Map<String, Object> spec, EffectivePolicy policy) {
         Map<String, Object> mergeParams = new LinkedHashMap<>();
         LinkedHashSet<String> declaredNames = new LinkedHashSet<>();
+        LinkedHashSet<String> staticVariableNames = new LinkedHashSet<>();
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> params = (List<Map<String, Object>>) spec.getOrDefault("params", List.of());
         for (Map<String, Object> p : params) {
@@ -192,13 +215,15 @@ class DefaultToolCatalogSmokeTest {
                 for (Map.Entry<?, ?> e : map.entrySet()) {
                     String key = (String) e.getKey();
                     if (key != null && !key.isBlank()) declaredNames.add(key);
+                    staticVariableNames.add(key);
                     mergeParams.put(key, e.getValue());
                 }
             }
         }
         Path fsBase = isFsBackedTool(spec) ? workspace : null;
         return executor.execute(
-                new JsExecutionParams(mergeParams, (String) spec.get("code"), declaredNames), policy, fsBase);
+                new JsExecutionParams(mergeParams, (String) spec.get("code"), declaredNames, staticVariableNames),
+                policy, fsBase);
     }
 
     private boolean isFsBackedTool(Map<String, Object> spec) {

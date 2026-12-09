@@ -21,7 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.ai.mcp.server.protocol=SSE", "spring.ai.mcp.client.type=ASYNC",
+        properties = {"server.address=127.0.0.1", "spring.ai.mcp.server.protocol=SSE", "spring.ai.mcp.client.type=ASYNC",
                 "vaadin.productionMode=true"})
 @Import(McpLoopbackClientTestSupport.LoopbackServerFixtures.class)
 class McpLoopbackSseClientTest extends McpLoopbackClientTestSupport {

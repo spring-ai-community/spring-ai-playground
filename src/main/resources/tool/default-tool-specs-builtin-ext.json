@@ -1,0 +1,1092 @@
+[
+  {
+    "toolId": "73d86882-26cb-49b8-aa8c-8cc634a7523f",
+    "name": "extractDocumentText",
+    "description": "Extracts the plain text of a document file: PDF, Word (.docx/.doc), Excel, PowerPoint, HWP (v5), OpenDocument, EPUB, RTF, HTML and e-mail files. Long documents are paged with `startChar` and `maxChars` (default 20,000 characters, at most 200,000 per call); call again with `nextStartChar` to continue. Scanned pages without a text layer return no text (no OCR). Input files are limited to 32 MB. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).\n\nReturns: { path, contentType, text, startChar, endChar, truncated, nextStartChar }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The document to read, including its extension, e.g. `report.pdf` or `minutes.docx`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.docx"
+      },
+      {
+        "name": "startChar",
+        "description": "Character offset to start from (default 0). Use `nextStartChar` from the previous call to read the next page.",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "0"
+      },
+      {
+        "name": "maxChars",
+        "description": "Maximum characters to return (default 20000, at most 200000).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2000"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nconst paging = {};\nif (startChar != null) {\n  if (!Number.isInteger(startChar) || startChar < 0)\n    throw new Error('startChar must be a non-negative integer');\n  paging.startChar = startChar;\n}\nif (maxChars != null) {\n  if (!Number.isInteger(maxChars) || maxChars < 1)\n    throw new Error('maxChars must be a positive integer');\n  paging.maxChars = Math.min(maxChars, 200000);\n}\n\nconst result = safety.doc.extractText(path, paging);\nreturn {\n  path,\n  contentType: result.contentType,\n  text: result.text,\n  startChar: result.startChar,\n  endChar: result.endChar,\n  truncated: result.truncated,\n  nextStartChar: result.nextStartChar,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.doc/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "574f5b93-d625-411d-a141-d1297218ecde",
+    "name": "readPdfPages",
+    "description": "Reads the text of a page range from a PDF file, 20 pages by default and at most 50 pages per call, together with the page count and document info. Pages are numbered from 1; call again with `nextPage` to continue. Password-protected PDFs are rejected, and scanned pages without a text layer return no text (no OCR). Input files are limited to 32 MB. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).\n\nReturns: { path, title, author, totalPages, startPage, endPage, text, truncated, nextPage }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The PDF file to read, e.g. `papers/attention.pdf`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.pdf"
+      },
+      {
+        "name": "startPage",
+        "description": "First page to read, 1-based (default 1).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1"
+      },
+      {
+        "name": "endPage",
+        "description": "Last page to read, inclusive (default startPage + 19, at most startPage + 49).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nif (startPage != null && (!Number.isInteger(startPage) || startPage < 1))\n  throw new Error('startPage must be a positive integer');\nif (endPage != null && (!Number.isInteger(endPage) || endPage < 1))\n  throw new Error('endPage must be a positive integer');\nconst info = safety.doc.pdfInfo(path);\nconst pages = safety.doc.pdfText(path, startPage ?? 1, endPage ?? null);\nreturn {\n  path,\n  title: info.title,\n  author: info.author,\n  totalPages: pages.totalPages,\n  startPage: pages.startPage,\n  endPage: pages.endPage,\n  text: pages.text,\n  truncated: pages.truncated,\n  nextPage: pages.nextPage,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.doc/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "2a2df706-4639-4411-a437-4977c34826c0",
+    "name": "readSpreadsheet",
+    "description": "Reads rows from an Excel workbook (.xlsx or .xls) and lists its sheet names. Cells come back typed: numbers, booleans, text, and dates as ISO strings; formulas return their cached result. Picks the first sheet unless `sheet` or `sheetIndex` is given, returns up to `maxRows` rows (default 100, at most 5,000), and with `header: true` turns rows into objects keyed by the first row. Input files are limited to 32 MB. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).\n\nReturns: { path, sheetNames, sheet, totalRows, columns, rows | records, truncated }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The workbook to read, e.g. `budget.xlsx`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.xlsx"
+      },
+      {
+        "name": "sheet",
+        "description": "Sheet name to read (default: the first sheet).",
+        "required": false,
+        "type": "STRING",
+        "testValue": "Sales"
+      },
+      {
+        "name": "sheetIndex",
+        "description": "0-based sheet index, used when `sheet` is not given.",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": ""
+      },
+      {
+        "name": "maxRows",
+        "description": "Maximum rows to return (default 100, at most 5000).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "50"
+      },
+      {
+        "name": "header",
+        "description": "When true, use the first row as column names and return `records` instead of `rows`.",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nif (sheetIndex != null && (!Number.isInteger(sheetIndex) || sheetIndex < 0))\n  throw new Error('sheetIndex must be a non-negative integer');\nif (maxRows != null && (!Number.isInteger(maxRows) || maxRows < 1))\n  throw new Error('maxRows must be a positive integer');\nconst selector = sheet != null && sheet !== '' ? sheet : (sheetIndex ?? null);\nconst limit = maxRows == null ? 100 : maxRows + (header === true ? 1 : 0);\nconst result = safety.doc.spreadsheet(path, selector, Math.min(limit, 5000));\nconst rows = Array.from(result.rows, (row) => Array.from(row));\nconst output = {\n  path,\n  sheetNames: Array.from(result.sheetNames),\n  sheet: result.sheet,\n  totalRows: result.totalRows,\n  columns: result.columns,\n  truncated: result.truncated,\n};\nif (header === true && rows.length > 0) {\n  const names = rows[0].map((name, index) =>\n    name == null || name === '' ? 'column' + (index + 1) : String(name)\n  );\n  output.records = rows\n    .slice(1)\n    .map((row) =>\n      Object.fromEntries(names.map((name, index) => [name, row[index] ?? null]))\n    );\n} else {\n  output.rows = rows;\n}\nreturn output;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.doc/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "c09350fe-7912-4523-a74c-914da19e8e74",
+    "name": "getDocumentMetadata",
+    "description": "Reads the metadata of a document file without returning its text: content type, title, author, subject, creation and modification dates, page and word counts where the format records them, embedded attachments, and the raw property list. Works on PDF, Office, HWP (v5), OpenDocument, EPUB, e-mail and most other formats Apache Tika recognizes. Input files are limited to 32 MB. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).\n\nReturns: { path, size, contentType, title, author, subject, created, modified, language, pageCount, wordCount, attachments: [{ name, contentType }], properties }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The document to inspect, e.g. `contract.pdf`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.pdf"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nconst stat = safety.fs.stat(path);\nconst meta = safety.doc.metadata(path);\nreturn {\n  path,\n  size: stat.size,\n  contentType: meta.contentType,\n  title: meta.title,\n  author: meta.author,\n  subject: meta.subject,\n  created: meta.created,\n  modified: meta.modified,\n  language: meta.language,\n  pageCount: meta.pageCount,\n  wordCount: meta.wordCount,\n  attachments: Array.from(meta.attachments, (item) => ({\n    name: item.name,\n    contentType: item.contentType,\n  })),\n  properties: meta.properties,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1",
+          "safety.doc/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "1ac0df99-88f5-483b-932f-b4e2918372c2",
+    "name": "readEmailFile",
+    "description": "Reads a saved e-mail message (.eml or Outlook .msg) and returns its headers, plain-text body and the names of its attachments (attachment contents are not extracted). Long bodies are paged with `startChar` and `maxChars` (default 20,000 characters). Input files are limited to 32 MB. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).\n\nReturns: { path, subject, from, to, cc, bcc, date, body, truncated, nextStartChar, attachments: [{ name, contentType }] }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The message file, e.g. `inbox/invoice.eml`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.eml"
+      },
+      {
+        "name": "startChar",
+        "description": "Body character offset to start from (default 0).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "0"
+      },
+      {
+        "name": "maxChars",
+        "description": "Maximum body characters to return (default 20000, at most 200000).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5000"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nconst paging = {};\nif (startChar != null) {\n  if (!Number.isInteger(startChar) || startChar < 0)\n    throw new Error('startChar must be a non-negative integer');\n  paging.startChar = startChar;\n}\nif (maxChars != null) {\n  if (!Number.isInteger(maxChars) || maxChars < 1)\n    throw new Error('maxChars must be a positive integer');\n  paging.maxChars = Math.min(maxChars, 200000);\n}\n\nconst mail = safety.doc.email(path, paging);\nreturn {\n  path,\n  subject: mail.subject,\n  from: mail.from,\n  to: Array.from(mail.to),\n  cc: Array.from(mail.cc),\n  bcc: Array.from(mail.bcc),\n  date: mail.date,\n  body: mail.body,\n  truncated: mail.truncated,\n  nextStartChar: mail.nextStartChar,\n  attachments: Array.from(mail.attachments, (item) => ({\n    name: item.name,\n    contentType: item.contentType,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.doc/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "4d4cdac1-0db3-44bd-a094-5a1fa890f74e",
+    "name": "hashFile",
+    "description": "Computes a checksum of a file's bytes: SHA-256 (default), SHA-384 or SHA-512, plus SHA-1 and MD5 for comparing against published legacy checksums (not for security). Files up to 2 GB. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).\n\nReturns: { path, algorithm, hex, size }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The file to hash, e.g. `downloads/installer.dmg`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "README.md"
+      },
+      {
+        "name": "algorithm",
+        "description": "SHA-256 (default), SHA-384, SHA-512, SHA-1 or MD5.",
+        "required": false,
+        "type": "STRING",
+        "testValue": "SHA-256"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nconst names = {\n  'SHA-256': 'SHA-256',\n  'SHA-384': 'SHA-384',\n  'SHA-512': 'SHA-512',\n  'SHA-1': 'SHA-1',\n  MD5: 'MD5',\n};\nconst requested =\n  algorithm == null || algorithm === ''\n    ? 'SHA-256'\n    : String(algorithm)\n        .toUpperCase()\n        .replace(/^SHA(\\d)/, 'SHA-$1');\nconst name = names[requested];\nif (!name)\n  throw new Error(\n    'algorithm must be one of SHA-256, SHA-384, SHA-512, SHA-1, MD5'\n  );\nconst stat = safety.fs.stat(path);\nif (stat.directory) throw new Error('path is a directory: ' + path);\nreturn {\n  path,\n  algorithm: name,\n  hex: safety.fs.hash(path, name),\n  size: stat.size,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "123ae4b1-1406-4c59-adcb-5b8bd5ba7d71",
+    "name": "getImageMetadata",
+    "description": "Reads an image file's format, pixel size and EXIF details (camera make and model, capture time, exposure, orientation) without decoding the whole picture. If the photo carries GPS coordinates they are returned as `gps`; GPS position is personal data, so treat it with care. Supports JPEG, PNG, GIF, BMP, WebP, HEIF and TIFF metadata; files are limited to 32 MB. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).\n\nReturns: { path, format, mimeType, width, height, exif: { make, model, software, orientation, dateTimeOriginal, exposureTime, fNumber, iso, focalLength, lensModel } | null, gps: { latitude, longitude, altitude, timestamp } | null }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The image file, e.g. `photos/IMG_0012.jpg`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.png"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nconst meta = safety.image.metadata(path);\nreturn {\n  path,\n  format: meta.format,\n  mimeType: meta.mimeType,\n  width: meta.width,\n  height: meta.height,\n  exif: meta.exif,\n  gps: meta.gps,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.image/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "f70d18fa-4c6e-44b8-815d-db5c9f8623ca",
+    "name": "resizeImage",
+    "description": "Writes a smaller copy of an image so that its longer side is at most `maxSide` pixels, keeping the aspect ratio (images already small enough keep their size). Output format follows `format` or the destination extension: png, jpeg, gif or bmp; transparency becomes white in jpeg and bmp. EXIF metadata is not copied. Source images are limited to 32 MB and 40 megapixels. Writes stay inside the working directory.\n\nReturns: { path, format, width, height, originalWidth, originalHeight, bytes }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The source image, e.g. `photos/large.jpg`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.png"
+      },
+      {
+        "name": "dest",
+        "description": "Where to write the resized copy, including the extension, e.g. `thumbs/large.jpg`. Relative to the working directory, the only writable location; absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "thumbs/sample-small.png"
+      },
+      {
+        "name": "maxSide",
+        "description": "Maximum width or height in pixels (1 to 8192).",
+        "required": true,
+        "type": "INTEGER",
+        "testValue": "32"
+      },
+      {
+        "name": "format",
+        "description": "Output format: png, jpeg, gif or bmp (default: from the dest extension).",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nif (typeof dest !== 'string' || dest.trim() === '')\n  throw new Error('dest required');\nif (!Number.isInteger(maxSide) || maxSide < 1 || maxSide > 8192)\n  throw new Error('maxSide must be an integer between 1 and 8192');\nconst result = safety.image.resize(\n  path,\n  dest,\n  maxSide,\n  format == null || format === '' ? null : format\n);\nreturn {\n  path: result.path,\n  format: result.format,\n  width: result.width,\n  height: result.height,\n  originalWidth: result.originalWidth,\n  originalHeight: result.originalHeight,\n  bytes: result.bytes,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.image/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to write a resized image file. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "507f6d4e-d96a-4f30-adac-45f2758630f2",
+    "name": "listArchiveEntries",
+    "description": "Lists the entries of an archive file without extracting it: zip, tar, tar.gz, tar.bz2, tar.xz, 7z and RAR (RAR4; RAR5 is not supported). Returns up to `maxEntries` entries (default 200) with sizes and dates, plus totals for the whole archive. Archives are limited to 512 MB. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).\n\nReturns: { path, format, totalEntries, totalSize, entries: [{ name, size, compressedSize, directory, link, modified }], truncated }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The archive file, e.g. `downloads/source.zip`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.zip"
+      },
+      {
+        "name": "maxEntries",
+        "description": "Maximum entries to return (default 200, at most 10000).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "100"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nif (maxEntries != null && (!Number.isInteger(maxEntries) || maxEntries < 1))\n  throw new Error('maxEntries must be a positive integer');\nconst limit = Math.min(maxEntries ?? 200, 10000);\nconst listing = safety.archive.list(path);\nconst entries = Array.from(listing.entries)\n  .slice(0, limit)\n  .map((entry) => ({\n    name: entry.name,\n    size: entry.size,\n    compressedSize: entry.compressedSize,\n    directory: entry.directory,\n    link: entry.link,\n    modified: entry.modified,\n  }));\nreturn {\n  path,\n  format: listing.format,\n  totalEntries: listing.totalEntries,\n  totalSize: listing.totalSize,\n  entries,\n  truncated: entries.length < listing.totalEntries,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.archive/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "94b366a0-37b3-4982-9b0a-132f13be368a",
+    "name": "extractArchive",
+    "description": "Extracts an archive (zip, tar, tar.gz, tar.bz2, tar.xz, 7z or RAR4) into a directory inside the working directory. Symbolic links are skipped. Extraction fails, and removes the files it created, when an entry has an absolute path or a `..` path that lands outside the destination, when a file already exists and `overwrite` is not true, or above 10,000 entries, 512 MB of output or a 100:1 compression ratio.\n\nReturns: { destination, format, files, bytes, skippedLinks }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The archive file, e.g. `downloads/data.zip`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.zip"
+      },
+      {
+        "name": "destDir",
+        "description": "Directory to extract into, e.g. `data`. Created if missing. Relative to the working directory, the only writable location; absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "unzipped"
+      },
+      {
+        "name": "overwrite",
+        "description": "Replace files that already exist (default false).",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nif (typeof destDir !== 'string' || destDir.trim() === '')\n  throw new Error('destDir required');\nconst result = safety.archive.extract(path, destDir, {\n  overwrite: overwrite === true,\n});\nreturn {\n  destination: result.destination,\n  format: result.format,\n  files: result.files,\n  bytes: result.bytes,\n  skippedLinks: Array.from(result.skippedLinks),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.archive/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to extract an archive into the working directory. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "ad2f3281-4c23-4a69-b87c-cb68716a84ef",
+    "name": "createZipArchive",
+    "description": "Creates a zip file from files and directories (directories are added recursively under their own name; symbolic links are skipped). Inputs are limited to 10,000 entries and 512 MB in total. The zip is written inside the working directory and replaces an existing file at `dest`.\n\nReturns: { path, entries, bytes, size }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "paths",
+        "description": "Files or directories to include, e.g. `[\"report.md\", \"data\"]`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[\"README.md\", \"data.csv\"]"
+      },
+      {
+        "name": "dest",
+        "description": "The zip file to write, ending in .zip, e.g. `exports/report.zip`. Relative to the working directory, the only writable location; absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "bundle.zip"
+      }
+    ],
+    "code": "if (!Array.isArray(paths) || paths.length === 0)\n  throw new Error('paths must be a non-empty array of file paths');\nif (paths.some((item) => typeof item !== 'string' || item.trim() === ''))\n  throw new Error('paths must contain only non-empty strings');\nif (typeof dest !== 'string' || dest.trim() === '')\n  throw new Error('dest required');\nconst result = safety.archive.zip(paths, dest);\nreturn {\n  path: result.path,\n  entries: result.entries,\n  bytes: result.bytes,\n  size: result.size,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.archive/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to create a zip archive. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "d30094ab-0d2c-4417-8f7f-453e70416846",
+    "name": "writeSpreadsheet",
+    "description": "Writes an Excel workbook (.xlsx) with one or more sheets. Each sheet is `{ name, rows, header }` where `rows` is an array of row arrays; each cell is a string, number, boolean or null: numbers and booleans become typed cells, null leaves a cell empty, and strings are written as text (values starting with `=` stay text, never formulas). An array or object in a cell is refused, so do not wrap the rows in another array. `header: true` bolds and freezes the first row. Up to 50 sheets and 200,000 cells. Replaces an existing file at `path`.\n\nReturns: { path, sheets, rows }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The workbook to write, ending in .xlsx, e.g. `reports/summary.xlsx`. Relative to the working directory, the only writable location; absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "scores.xlsx"
+      },
+      {
+        "name": "sheets",
+        "description": "Array of sheets: `[{ \"name\": \"Scores\", \"header\": true, \"rows\": [[\"name\", \"score\"], [\"kim\", 91]] }]`. Sheet names are 1-31 characters without \\ / ? * [ ] :.",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[{\"name\": \"Scores\", \"header\": true, \"rows\": [[\"name\", \"score\"], [\"김민수\", 91], [\"lee\", 78.5]]}]"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\nif (!Array.isArray(sheets) || sheets.length === 0)\n  throw new Error('sheets must be a non-empty array of { name, rows }');\nfor (const sheet of sheets) {\n  if (\n    sheet == null ||\n    typeof sheet.name !== 'string' ||\n    !Array.isArray(sheet.rows)\n  ) {\n    throw new Error('each sheet needs a string name and a rows array');\n  }\n  if (sheet.rows.some((row) => !Array.isArray(row)))\n    throw new Error('rows of sheet ' + sheet.name + ' must be arrays');\n}\nconst result = safety.doc.writeSpreadsheet(\n  path,\n  sheets.map((sheet) => ({\n    name: sheet.name,\n    rows: sheet.rows,\n    header: sheet.header === true,\n  }))\n);\nreturn {\n  path: result.path,\n  sheets: Array.from(result.sheets),\n  rows: result.rows,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.doc/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to write a spreadsheet file. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "dd18ac19-7e33-4ee3-a97d-06f7b161c231",
+    "name": "writeWordDocument",
+    "description": "Writes a Word document (.docx) from a list of blocks: `{ type: 'heading', text, level }` (levels 1-6), `{ type: 'paragraph', text }` (newlines become line breaks), `{ type: 'bullet' | 'numbered', items }` and `{ type: 'table', rows, header }` (the first row is bold unless header is false; each cell is a string, number, boolean or null). Up to 5,000 blocks. Replaces an existing file at `path`.\n\nReturns: { path, blocks }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The document to write, ending in .docx, e.g. `reports/weekly.docx`. Relative to the working directory, the only writable location; absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "weekly.docx"
+      },
+      {
+        "name": "blocks",
+        "description": "Array of blocks, e.g. `[{ \"type\": \"heading\", \"text\": \"Weekly report\" }, { \"type\": \"paragraph\", \"text\": \"All tasks on track.\" }]`.",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[{\"type\": \"heading\", \"text\": \"주간 보고\", \"level\": 1}, {\"type\": \"paragraph\", \"text\": \"All tasks are on track.\"}, {\"type\": \"bullet\", \"items\": [\"Ship v1\", \"Write docs\"]}, {\"type\": \"table\", \"rows\": [[\"task\", \"owner\"], [\"release\", \"kim\"]]}]"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\nif (!Array.isArray(blocks) || blocks.length === 0)\n  throw new Error('blocks must be a non-empty array');\nconst allowed = new Set([\n  'heading',\n  'paragraph',\n  'bullet',\n  'numbered',\n  'table',\n]);\nfor (const block of blocks) {\n  if (block == null || !allowed.has(block.type)) {\n    throw new Error(\n      'each block needs a type of heading, paragraph, bullet, numbered or table'\n    );\n  }\n}\nconst result = safety.doc.writeDocx(path, blocks);\nreturn { path: result.path, blocks: result.blocks };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "document"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.doc/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to write a Word document. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "abf3b127-983f-4a86-9ea1-bd45574ebb25",
+    "name": "createDirectory",
+    "description": "Creates a directory, including any missing parent directories, inside the working directory. Succeeds without changes when the directory already exists and fails when a file has that name. Relative to the working directory, the only writable location; absolute paths outside it and `../` escapes are rejected.\n\nReturns: { ok, path }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "The directory to create, e.g. `reports/2025/q4`. Relative to the working directory, the only writable location; absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "reports/2025"
+      }
+    ],
+    "code": "if (typeof path !== 'string' || path.trim() === '')\n  throw new Error('path required');\n\nreturn { ok: true, path: safety.fs.mkdirs(path) };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to create a directory. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "442c7972-b9b6-484f-af85-56fdbe2842f0",
+    "name": "fetchDocumentText",
+    "description": "Downloads a document from a public URL (PDF, Word, Excel, PowerPoint, HWP, OpenDocument, EPUB, RTF or HTML) and extracts its plain text, paged with `startChar` and `maxChars` (default 20,000 characters). Downloads are limited to 10 MB and go through the strict network guard; scanned pages without a text layer return no text (no OCR).\n\nReturns: { success, url, status, contentType, text, startChar, endChar, truncated, nextStartChar }, or { success: false, status, message } when the server answers with an error",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "The http(s) URL of the document, e.g. a PDF report link.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
+      },
+      {
+        "name": "startChar",
+        "description": "Character offset to start from (default 0).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "0"
+      },
+      {
+        "name": "maxChars",
+        "description": "Maximum characters to return (default 20000, at most 200000).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5000"
+      }
+    ],
+    "code": "if (typeof url !== 'string' || !/^https?:\\/\\//i.test(url.trim()))\n  throw new Error('url must start with http:// or https://');\n\nconst paging = {};\nif (startChar != null) {\n  if (!Number.isInteger(startChar) || startChar < 0)\n    throw new Error('startChar must be a non-negative integer');\n  paging.startChar = startChar;\n}\nif (maxChars != null) {\n  if (!Number.isInteger(maxChars) || maxChars < 1)\n    throw new Error('maxChars must be a positive integer');\n  paging.maxChars = Math.min(maxChars, 200000);\n}\n\nconst maxBytes = 10 * 1024 * 1024;\nconst resp = await fetch(url.trim(), {\n  headers: {\n    'User-Agent':\n      'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n  },\n  maxLength: maxBytes,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: 'download failed: HTTP ' + resp.status,\n  };\nif (resp.truncated)\n  return {\n    success: false,\n    status: resp.status,\n    message: 'document is larger than 10 MB',\n  };\nconst contentType = resp.headers.get('content-type');\nconst mediaType = contentType\n  ? contentType.split(';')[0].trim().toLowerCase()\n  : '';\nconst fileName = new URL(url.trim()).pathname.split('/').pop();\nconst hint =\n  mediaType && mediaType !== 'application/octet-stream' ? mediaType : fileName;\nconst result = safety.doc.extractTextFromBytes(\n  resp.arrayBuffer(),\n  hint,\n  paging\n);\nreturn {\n  success: true,\n  url: url.trim(),\n  status: resp.status,\n  contentType: result.contentType,\n  text: result.text,\n  startChar: result.startChar,\n  endChar: result.endChar,\n  truncated: result.truncated,\n  nextStartChar: result.nextStartChar,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "strict",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1",
+          "safety.doc/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "strict",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to download a document from the web and read its text. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  }
+]

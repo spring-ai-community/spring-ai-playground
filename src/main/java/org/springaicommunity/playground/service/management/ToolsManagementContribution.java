@@ -141,7 +141,7 @@ public class ToolsManagementContribution implements ManagementToolContribution {
             @Nullable @JsonPropertyDescription("Input parameters. Each one becomes a global variable in the code.") List<ParamSpec> params,
             @Nullable @JsonPropertyDescription("Fixed values, for example API keys as ${ENV_NAME} references.") List<VariableSpec> staticVariables,
             @JsonPropertyDescription("JavaScript body of the tool. Read the guide saip://guide/tool-authoring first.") String code,
-            @Nullable @JsonPropertyDescription("Category id: TEXT, DATA, DATETIME, MATH, ENCODING, CRYPTO, SECURITY, FILE, WEB, PRODUCTIVITY, MESSAGING, AI or CUSTOM.") String category,
+            @Nullable @JsonPropertyDescription("Category id: TEXT, DATA, DATETIME, MATH, ENCODING, CRYPTO, SECURITY, FILE, WEB, VISUALIZATION, PRODUCTIVITY, MESSAGING, AI, AGENT or CUSTOM.") String category,
             @Nullable @JsonPropertyDescription("Free tags, at most two are useful.") Set<String> tags,
             @Nullable @JsonPropertyDescription("Sandbox capabilities. Leave out for the locked default (risk L0). Ask for the least that works.") SandboxSpec sandbox,
             @Nullable @JsonPropertyDescription("Whether a person must approve every call of the tool. Leave out for the default: true when the risk level is above L0, false at L0. Setting false above L0 removes that safeguard and is stressed when a person approves publishing.") Boolean humanApproval) {

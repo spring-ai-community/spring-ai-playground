@@ -1,0 +1,29 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai/releases\\?per_page=5$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "tag_name": "v1.1.0",
+          "name": "v1.1.0",
+          "draft": false,
+          "prerelease": false,
+          "published_at": "2026-11-12T16:00:00Z",
+          "html_url": "https://github.com/spring-projects/spring-ai/releases/tag/v1.1.0",
+          "body": "## New Features\n* MCP annotations\n* Structured output improvements"
+        },
+        {
+          "tag_name": "v1.1.0-RC1",
+          "name": "v1.1.0-RC1",
+          "draft": false,
+          "prerelease": true,
+          "published_at": "2026-10-28T16:00:00Z",
+          "html_url": "https://github.com/spring-projects/spring-ai/releases/tag/v1.1.0-RC1",
+          "body": "Release candidate 1"
+        }
+      ]
+    }
+  ]
+}

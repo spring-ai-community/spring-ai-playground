@@ -35,7 +35,7 @@ import java.net.http.HttpResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = { "vaadin.productionMode=true",
+        properties = { "server.address=127.0.0.1", "vaadin.productionMode=true",
                 "spring.ai.playground.mcp-server.auth-token=test-token-123" })
 class McpServerAuthTokenFilterTest {
 

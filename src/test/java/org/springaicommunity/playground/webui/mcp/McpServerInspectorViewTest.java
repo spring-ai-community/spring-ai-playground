@@ -63,7 +63,7 @@ import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "vaadin.productionMode=true")
+        properties = { "server.address=127.0.0.1", "vaadin.productionMode=true" })
 @Import(McpLoopbackClientTestSupport.LoopbackServerFixtures.class)
 class McpServerInspectorViewTest extends SpringBrowserlessTest {
 

@@ -1,0 +1,52 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://apis\\.data\\.go\\.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty\\?sidoName=%EC%84%9C%EC%9A%B8&pageNo=1&numOfRows=20&returnType=json&serviceKey=[^&]+&ver=1\\.3$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "response": {
+          "header": {
+            "resultCode": "00",
+            "resultMsg": "NORMAL_CODE"
+          },
+          "body": {
+            "totalCount": 40,
+            "pageNo": 1,
+            "numOfRows": 20,
+            "items": [
+              {
+                "stationName": "중구",
+                "sidoName": "서울",
+                "dataTime": "2026-05-13 14:00",
+                "pm10Value": "38",
+                "pm25Value": "19",
+                "o3Value": "0.041",
+                "no2Value": "0.022",
+                "coValue": "0.4",
+                "so2Value": "0.003",
+                "khaiValue": "72",
+                "khaiGrade": "2",
+                "mangName": "도시대기"
+              },
+              {
+                "stationName": "종로구",
+                "sidoName": "서울",
+                "dataTime": "2026-05-13 14:00",
+                "pm10Value": "-",
+                "pm25Value": "21",
+                "o3Value": "0.039",
+                "no2Value": "0.025",
+                "coValue": "0.5",
+                "so2Value": "0.003",
+                "khaiValue": "-",
+                "khaiGrade": null,
+                "mangName": "도시대기"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

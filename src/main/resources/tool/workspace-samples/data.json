@@ -1,0 +1,10 @@
+{
+  "project": {
+    "name": "Spring AI Playground",
+    "owners": [
+      {"name": "alice", "role": "lead"},
+      {"name": "bob", "role": "reviewer"}
+    ],
+    "tags": ["sample", "workspace"]
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://hub\\.docker\\.com/v2/namespaces/library/repositories/nginx/tags\\?page=1&page_size=10$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "count": 1043,
+        "next": "https://hub.docker.com/v2/namespaces/library/repositories/nginx/tags?page=2&page_size=10",
+        "previous": null,
+        "results": [
+          {
+            "name": "latest",
+            "full_size": 72145012,
+            "last_updated": "2026-11-12T01:23:45.678901Z",
+            "digest": "sha256:5f44022eab9198d75939d9eaa5341bc077eca16fa51d4ef32d33f1bd4c8cbe7d",
+            "tag_status": "active",
+            "images": [
+              {
+                "architecture": "amd64",
+                "os": "linux",
+                "variant": null,
+                "size": 72145012,
+                "status": "active"
+              },
+              {
+                "architecture": "arm64",
+                "os": "linux",
+                "variant": "v8",
+                "size": 70210988,
+                "status": "active"
+              },
+              {
+                "architecture": "unknown",
+                "os": "unknown",
+                "size": 0,
+                "status": "active"
+              }
+            ]
+          },
+          {
+            "name": "1.29-alpine",
+            "full_size": 21458321,
+            "last_updated": "2026-11-11T19:02:11.123456Z",
+            "digest": "sha256:9a8c1e3b55c2a4e5d0f8b3a1c7e6d4f2b0a9c8e7d6f5a4b3c2d1e0f9a8b7c6d5",
+            "tag_status": "active",
+            "images": [
+              {
+                "architecture": "amd64",
+                "os": "linux",
+                "size": 21458321,
+                "status": "active"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

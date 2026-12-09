@@ -28,7 +28,7 @@ sandbox inside this app and, once published and exposed, other MCP clients can c
 | `params` | One entry per input. `name` must be a plain identifier, it becomes a global in the code. Set `type`, `required` and a `description` with an example value. Give every parameter a `testValue`. |
 | `staticVariables` | Fixed values, each with a `name` and a `value`, also globals. Secrets must be `${ENV_NAME}` references, never the secret. A secret held here needs no parameter of its own: callers never pass secrets. |
 | `code` | JavaScript body, see `saip://guide/tool-authoring/runtime`. |
-| `category`, `tags` | Optional. Category ids: TEXT, DATA, DATETIME, MATH, ENCODING, CRYPTO, SECURITY, FILE, WEB, PRODUCTIVITY, MESSAGING, AI, CUSTOM. |
+| `category`, `tags` | Optional. Category ids: TEXT, DATA, DATETIME, MATH, ENCODING, CRYPTO, SECURITY, FILE, WEB, VISUALIZATION, PRODUCTIVITY, MESSAGING, AI, AGENT, CUSTOM. |
 | `sandbox` | Omit it for the locked default. For network calls to hosts you know use ALLOWLIST with `hostsAllow`; STRICT only when the host comes from the caller. |
 | `humanApproval` | Whether a person approves every call. Omit it: the default is on for any risk level above L0 and off at L0. Set true at L0 for tools that send or change things. Setting false above L0 removes a safeguard, do it only when the user asked for it. |
 

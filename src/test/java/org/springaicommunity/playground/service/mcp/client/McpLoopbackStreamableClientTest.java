@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "vaadin.productionMode=true")
+        properties = { "server.address=127.0.0.1", "vaadin.productionMode=true" })
 @Import(McpLoopbackClientTestSupport.LoopbackServerFixtures.class)
 class McpLoopbackStreamableClientTest extends McpLoopbackClientTestSupport {
 

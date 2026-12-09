@@ -19,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.service.tool.runtime.DefaultToolSpecFixtures;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.tool.ToolSpec.CodeType;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,25 +69,12 @@ class DefaultToolSpecMcpExposureTest {
         Set<String> shippedNames = new HashSet<>();
         Set<String> shippedIds = new HashSet<>();
         ObjectMapper mapper = new ObjectMapper();
-        for (String fname : List.of(
-                "/tool/default-tool-specs.json",
-                "/tool/default-tool-specs-builtin.json",
-                "/tool/default-tool-specs-builtin-helpers.json",
-                "/tool/default-tool-specs-builtin-fs.json",
-                "/tool/default-tool-specs-network.json",
-                "/tool/default-tool-specs-kr.json")) {
-            try (InputStream in = DefaultToolSpecMcpExposureTest.class.getResourceAsStream(fname)) {
-                if (in == null) continue;
-                List<ToolSpec> batch = mapper.readValue(in,
-                        mapper.getTypeFactory().constructCollectionType(List.class, ToolSpec.class));
-                for (ToolSpec spec : batch) {
-                    if (spec.draft()) continue;
-                    toolSpecService.update(spec);
-                    registeredIds.add(spec.toolId());
-                    shippedNames.add(spec.name());
-                    shippedIds.add(spec.toolId());
-                }
-            }
+        for (ToolSpec spec : shippedSpecs()) {
+            if (spec.draft()) continue;
+            toolSpecService.update(spec);
+            registeredIds.add(spec.toolId());
+            shippedNames.add(spec.name());
+            shippedIds.add(spec.toolId());
         }
 
         toolSpecService.setToolMcpServerSetting(
@@ -121,7 +109,8 @@ class DefaultToolSpecMcpExposureTest {
         for (Resource r : resources) {
             if (r.getFilename() != null) names.add(r.getFilename());
         }
-        assertThat(names).containsExactlyInAnyOrder(
+        assertThat(names).containsExactlyInAnyOrderElementsOf(DefaultToolSpecFixtures.shippedFileNames());
+        assertThat(names).contains(
                 "default-tool-specs.json",
                 "default-tool-specs-builtin.json",
                 "default-tool-specs-builtin-helpers.json",
@@ -132,51 +121,27 @@ class DefaultToolSpecMcpExposureTest {
 
     @Test
     void globLoaderPicksUpEverySpecFile() throws Exception {
-        Map<String, Integer> expectedCounts = Map.of(
-                "/tool/default-tool-specs.json",                 29,
-                "/tool/default-tool-specs-builtin.json",         16,
-                "/tool/default-tool-specs-builtin-helpers.json", 10,
-                "/tool/default-tool-specs-builtin-fs.json",      18,
-                "/tool/default-tool-specs-network.json",         21,
-                "/tool/default-tool-specs-kr.json",              22
-        );
-        int expectedTotal = expectedCounts.values().stream().mapToInt(Integer::intValue).sum();
-
+        List<ToolSpec> shipped = shippedSpecs();
         Set<String> loadedIds = toolSpecPersistenceService.getDefaultToolIds();
         assertThat(loadedIds.size())
                 .as("glob must merge every default-tool-specs*.json file: expected %d, got %d",
-                        expectedTotal, loadedIds.size())
-                .isEqualTo(expectedTotal);
+                        shipped.size(), loadedIds.size())
+                .isEqualTo(shipped.size());
 
-        Set<String> mustBeLoaded = collectAllShippedNames();
-        Set<String> loadedNames = new HashSet<>();
-        ObjectMapper mapper = new ObjectMapper();
-        for (String fname : expectedCounts.keySet()) {
-            try (InputStream in = DefaultToolSpecMcpExposureTest.class.getResourceAsStream(fname)) {
-                List<ToolSpec> batch = mapper.readValue(in,
-                        mapper.getTypeFactory().constructCollectionType(List.class, ToolSpec.class));
-                for (ToolSpec s : batch) {
-                    if (loadedIds.contains(s.toolId())) loadedNames.add(s.name());
-                }
-            }
-        }
+        Set<String> mustBeLoaded = shipped.stream().map(ToolSpec::name).collect(Collectors.toSet());
+        Set<String> loadedNames = shipped.stream().filter(spec -> loadedIds.contains(spec.toolId()))
+                .map(ToolSpec::name).collect(Collectors.toSet());
         assertThat(loadedNames).containsAll(mustBeLoaded);
     }
 
-    private static Set<String> collectAllShippedNames() throws Exception {
-        Set<String> out = new HashSet<>();
+    private List<ToolSpec> shippedSpecs() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        for (String fname : List.of(
-                "/tool/default-tool-specs.json",
-                "/tool/default-tool-specs-builtin.json",
-                "/tool/default-tool-specs-builtin-helpers.json",
-                "/tool/default-tool-specs-builtin-fs.json",
-                "/tool/default-tool-specs-network.json",
-                "/tool/default-tool-specs-kr.json")) {
-            try (InputStream in = DefaultToolSpecMcpExposureTest.class.getResourceAsStream(fname)) {
-                List<ToolSpec> batch = mapper.readValue(in,
-                        mapper.getTypeFactory().constructCollectionType(List.class, ToolSpec.class));
-                for (ToolSpec s : batch) out.add(s.name());
+        List<ToolSpec> out = new ArrayList<>();
+        for (Resource resource : new PathMatchingResourcePatternResolver(injectedResourceLoader)
+                .getResources(DefaultToolSpecFixtures.SPEC_LOCATION)) {
+            try (InputStream in = resource.getInputStream()) {
+                out.addAll(mapper.readValue(in,
+                        mapper.getTypeFactory().constructCollectionType(List.class, ToolSpec.class)));
             }
         }
         return out;

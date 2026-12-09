@@ -1,0 +1,40 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://nominatim\\.openstreetmap\\.org/reverse\\?lat=37\\.5665&lon=126\\.978&format=jsonv2&addressdetails=1&zoom=18&accept-language=en$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "place_id": 241118742,
+        "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+        "osm_type": "way",
+        "osm_id": 1010384112,
+        "lat": "37.5664700",
+        "lon": "126.9779400",
+        "category": "highway",
+        "type": "pedestrian",
+        "place_rank": 26,
+        "importance": 0.0533,
+        "addresstype": "road",
+        "name": "Seoul Plaza",
+        "display_name": "Seoul Plaza, Taepyeongno 1-ga, Jung-gu, Seoul, 04524, South Korea",
+        "address": {
+          "road": "Seoul Plaza",
+          "quarter": "Taepyeongno 1-ga",
+          "borough": "Jung-gu",
+          "city": "Seoul",
+          "ISO3166-2-lvl4": "KR-11",
+          "postcode": "04524",
+          "country": "South Korea",
+          "country_code": "kr"
+        },
+        "boundingbox": [
+          "37.5658",
+          "37.5671",
+          "126.9772",
+          "126.9787"
+        ]
+      }
+    }
+  ]
+}

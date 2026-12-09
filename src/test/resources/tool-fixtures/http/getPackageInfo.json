@@ -1,0 +1,101 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.deps\\.dev/v3/systems/NPM/packages/lodash$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "packageKey": {
+          "system": "NPM",
+          "name": "lodash"
+        },
+        "versions": [
+          {
+            "versionKey": {
+              "system": "NPM",
+              "name": "lodash",
+              "version": "4.17.15"
+            },
+            "publishedAt": "2019-07-19T02:28:46Z",
+            "isDefault": false
+          },
+          {
+            "versionKey": {
+              "system": "NPM",
+              "name": "lodash",
+              "version": "4.17.20"
+            },
+            "publishedAt": "2020-08-13T16:53:54Z",
+            "isDefault": false
+          },
+          {
+            "versionKey": {
+              "system": "NPM",
+              "name": "lodash",
+              "version": "4.17.21"
+            },
+            "publishedAt": "2021-02-20T15:42:16Z",
+            "isDefault": true
+          }
+        ]
+      }
+    },
+    {
+      "pattern": "^https://api\\.deps\\.dev/v3/systems/NPM/packages/lodash/versions/4\\.17\\.15$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "versionKey": {
+          "system": "NPM",
+          "name": "lodash",
+          "version": "4.17.15"
+        },
+        "publishedAt": "2019-07-19T02:28:46Z",
+        "isDefault": false,
+        "licenses": [
+          "MIT"
+        ],
+        "advisoryKeys": [
+          {
+            "id": "GHSA-35jh-r3h4-6jhm"
+          },
+          {
+            "id": "GHSA-p6mc-m468-83gw"
+          },
+          {
+            "id": "GHSA-29mw-wpgm-hmr9"
+          }
+        ],
+        "links": [
+          {
+            "label": "HOMEPAGE",
+            "url": "https://lodash.com/"
+          },
+          {
+            "label": "ISSUE_TRACKER",
+            "url": "https://github.com/lodash/lodash/issues"
+          },
+          {
+            "label": "SOURCE_REPO",
+            "url": "git+https://github.com/lodash/lodash.git"
+          }
+        ],
+        "slsaProvenances": [],
+        "attestations": [],
+        "registries": [
+          "https://registry.npmjs.org/"
+        ],
+        "relatedProjects": [
+          {
+            "projectKey": {
+              "id": "github.com/lodash/lodash"
+            },
+            "relationProvenance": "UNVERIFIED_METADATA",
+            "relationType": "SOURCE_REPO"
+          }
+        ],
+        "isDeprecated": false
+      }
+    }
+  ]
+}

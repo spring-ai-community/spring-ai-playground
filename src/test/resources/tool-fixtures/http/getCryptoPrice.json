@@ -1,0 +1,19 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.coingecko\\.com/api/v3/simple/price\\?ids=bitcoin%2Cethereum&vs_currencies=usd%2Ckrw$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "bitcoin": {
+          "usd": 91234,
+          "krw": 128765432
+        },
+        "ethereum": {
+          "usd": 3123.45,
+          "krw": 4408123
+        }
+      }
+    }
+  ]
+}

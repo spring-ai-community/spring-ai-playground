@@ -1,0 +1,10 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://spring\\.io/projects/spring-ai$",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Spring AI</title>\n<meta property=\"og:title\" content=\"Spring AI\">\n<script>window.dataLayer = window.dataLayer || [];</script>\n<style>body { font-family: sans-serif; }</style>\n</head>\n<body>\n<header><nav><a href=\"/projects\">Projects</a> <a href=\"/guides\">Guides</a></nav></header>\n<main>\n<h1>Spring AI</h1>\n<p>Spring AI is an application framework for <strong>AI engineering</strong>. Its goal is to apply Spring ecosystem design principles such as portability and modular design to the AI domain.</p>\n<h2>Features</h2>\n<ul>\n<li>Portable API support across AI providers for Chat, text-to-image, and Embedding models.</li>\n<li>Structured Outputs: mapping of AI model output to POJOs.</li>\n<li>Support for all major <a href=\"/projects/spring-ai#vector-stores\">Vector Database providers</a>.</li>\n</ul>\n<h2>Getting started</h2>\n<pre>spring init --dependencies=spring-ai-starter-model-openai demo</pre>\n<table><tr><th>Release</th><th>Status</th></tr><tr><td>1.1.0</td><td>GA</td></tr><tr><td>2.0.0-M3</td><td>PRE</td></tr></table>\n</main>\n<footer><p>Copyright Broadcom</p></footer>\n</body>\n</html>\n"
+    }
+  ]
+}

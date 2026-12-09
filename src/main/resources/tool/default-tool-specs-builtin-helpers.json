@@ -27,7 +27,7 @@
         "testValue": "false"
       }
     ],
-    "code": "/**\n * Base64 encode / decode of UTF-8 text.\n *\n * - `mode='encode'` (default) — UTF-8 text → base64 string.\n * - `mode='decode'`           — base64 string → UTF-8 text.\n * - `urlSafe=true`            — emit/accept the URL-safe alphabet\n *                                (`-` `_` instead of `+` `/`, padding stripped).\n *\n * Uses host-injected btoa / atob and the standard TextEncoder / TextDecoder.\n */\n\nif (text == null) throw new Error('text required');\nconst m = (mode || 'encode').toLowerCase();\n\nif (m === 'encode') {\n  const bytes = new TextEncoder().encode(String(text));\n  // btoa expects a Latin-1 binary string — assemble it byte-by-byte.\n  let bin = '';\n  for (const b of bytes) bin += String.fromCharCode(b);\n  let b64 = btoa(bin);\n  if (urlSafe) b64 = b64.replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\n  return b64;\n}\n\nif (m === 'decode') {\n  let s = String(text);\n  if (urlSafe) {\n    s = s.replace(/-/g, '+').replace(/_/g, '/');\n    const pad = s.length % 4; if (pad) s += '='.repeat(4 - pad);\n  }\n  const bin = atob(s);\n  const bytes = new Uint8Array(bin.length);\n  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);\n  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);\n}\n\nthrow new Error('mode must be encode or decode');\n",
+    "code": "/**\n * Base64 encode / decode of UTF-8 text.\n *\n * - `mode='encode'` (default) — UTF-8 text → base64 string.\n * - `mode='decode'`           — base64 string → UTF-8 text.\n * - `urlSafe=true`            — emit/accept the URL-safe alphabet\n *                                (`-` `_` instead of `+` `/`, padding stripped).\n *\n * Uses host-injected btoa / atob and the standard TextEncoder / TextDecoder.\n */\n\nif (text == null) throw new Error('text required');\nconst m = (mode || 'encode').toLowerCase();\n\nif (m === 'encode') {\n  const bytes = new TextEncoder().encode(String(text));\n  // btoa expects a Latin-1 binary string — assemble it byte-by-byte.\n  let bin = '';\n  for (const b of bytes) bin += String.fromCharCode(b);\n  let b64 = btoa(bin);\n  if (urlSafe)\n    b64 = b64.replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\n  return b64;\n}\n\nif (m === 'decode') {\n  let s = String(text);\n  if (urlSafe) {\n    s = s.replace(/-/g, '+').replace(/_/g, '/');\n    const pad = s.length % 4;\n    if (pad) s += '='.repeat(4 - pad);\n  }\n  const bin = atob(s);\n  const bytes = new Uint8Array(bin.length);\n  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);\n  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);\n}\n\nthrow new Error('mode must be encode or decode');",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -90,7 +90,7 @@
         "testValue": "false"
       }
     ],
-    "code": "/**\n * Hex encode / decode of UTF-8 text.\n *\n * - `mode='encode'` (default) — UTF-8 text → lowercase hex string.\n * - `mode='decode'`           — hex string → UTF-8 text.\n * - `upperCase=true`          — emit uppercase hex when encoding.\n *\n * Whitespace inside the hex input is ignored on decode.\n * Uses host TextEncoder / TextDecoder.\n */\n\nif (text == null) throw new Error('text required');\nconst m = (mode || 'encode').toLowerCase();\n\nif (m === 'encode') {\n  const bytes = new TextEncoder().encode(String(text));\n  let out = '';\n  for (const b of bytes) out += b.toString(16).padStart(2, '0');\n  return upperCase ? out.toUpperCase() : out;\n}\n\nif (m === 'decode') {\n  const s = String(text).replace(/\\s+/g, '');\n  if (s.length % 2 !== 0)       throw new Error('hex length must be even');\n  if (!/^[0-9a-fA-F]*$/.test(s)) throw new Error('invalid hex character');\n  const bytes = new Uint8Array(s.length / 2);\n  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(s.substr(i * 2, 2), 16);\n  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);\n}\n\nthrow new Error('mode must be encode or decode');\n",
+    "code": "/**\n * Hex encode / decode of UTF-8 text.\n *\n * - `mode='encode'` (default) — UTF-8 text → lowercase hex string.\n * - `mode='decode'`           — hex string → UTF-8 text.\n * - `upperCase=true`          — emit uppercase hex when encoding.\n *\n * Whitespace inside the hex input is ignored on decode.\n * Uses host TextEncoder / TextDecoder.\n */\n\nif (text == null) throw new Error('text required');\nconst m = (mode || 'encode').toLowerCase();\n\nif (m === 'encode') {\n  const bytes = new TextEncoder().encode(String(text));\n  let out = '';\n  for (const b of bytes) out += b.toString(16).padStart(2, '0');\n  return upperCase ? out.toUpperCase() : out;\n}\n\nif (m === 'decode') {\n  const s = String(text).replace(/\\s+/g, '');\n  if (s.length % 2 !== 0) throw new Error('hex length must be even');\n  if (!/^[0-9a-fA-F]*$/.test(s)) throw new Error('invalid hex character');\n  const bytes = new Uint8Array(s.length / 2);\n  for (let i = 0; i < bytes.length; i++)\n    bytes[i] = parseInt(s.substr(i * 2, 2), 16);\n  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);\n}\n\nthrow new Error('mode must be encode or decode');",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -131,7 +131,7 @@
     "description": "Generates a cryptographically random UUID v4 string.",
     "staticVariables": [],
     "params": [],
-    "code": "/**\n * Generates a cryptographically random UUID v4.\n *\n * Uses the host-injected crypto.randomUUID() (no static seeding —\n * each call is unpredictable).\n */\n\nreturn crypto.randomUUID();\n",
+    "code": "/**\n * Generates a cryptographically random UUID v4.\n *\n * Uses the host-injected crypto.randomUUID() (no static seeding —\n * each call is unpredictable).\n */\n\nreturn crypto.randomUUID();",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -169,7 +169,7 @@
   {
     "toolId": "cbd82ade-2209-53af-9794-3fc54c141318",
     "name": "hash",
-    "description": "Computes the cryptographic hash of UTF-8 text. Algorithms: SHA-256 (default), SHA-384, SHA-512. Returns lowercase hex.",
+    "description": "Computes the hash of UTF-8 text. Algorithms: SHA-256 (default), SHA-384, SHA-512, SHA3-256, SHA3-512, plus SHA-1 and MD5 for compatibility with existing checksums only, not for security. Returns lowercase hex.",
     "staticVariables": [],
     "params": [
       {
@@ -181,16 +181,16 @@
       },
       {
         "name": "algorithm",
-        "description": "SHA-256 | SHA-384 | SHA-512",
+        "description": "SHA-256 | SHA-384 | SHA-512 | SHA3-256 | SHA3-512 | SHA-1 | MD5",
         "required": false,
         "type": "STRING",
         "testValue": "SHA-256"
       }
     ],
-    "code": "/**\n * Computes a cryptographic hash of UTF-8 text and returns lowercase hex.\n *\n * Supported algorithms:  SHA-256 (default), SHA-384, SHA-512.\n *\n * Uses the host-injected WebCrypto API (crypto.subtle.digest).\n */\n\nif (text == null) throw new Error('text required');\nconst alg = algorithm || 'SHA-256';\n\nconst bytes  = new TextEncoder().encode(String(text));\nconst digest = await crypto.subtle.digest(alg, bytes);\n\nconst arr = Array.isArray(digest) ? digest : Array.from(digest);\nreturn arr.map(b => (b & 0xff).toString(16).padStart(2, '0')).join('');\n",
+    "code": "/**\n * Computes a hash of UTF-8 text and returns lowercase hex.\n *\n * Supported algorithms:  SHA-256 (default), SHA-384, SHA-512, SHA3-256, SHA3-512,\n * plus SHA-1 and MD5 for compatibility with existing checksums only (not for security).\n *\n * Uses the host-injected WebCrypto API (crypto.subtle.digest).\n */\n\nif (text == null) throw new Error('text required');\nconst alg = algorithm || 'SHA-256';\nconst supported = [\n  'SHA-256',\n  'SHA-384',\n  'SHA-512',\n  'SHA3-256',\n  'SHA3-512',\n  'SHA-1',\n  'MD5',\n];\nif (!supported.includes(alg))\n  throw new Error('algorithm must be one of ' + supported.join(', '));\n\nconst bytes = new TextEncoder().encode(String(text));\nconst digest = await crypto.subtle.digest(alg, bytes);\n\nconst arr = Array.isArray(digest) ? digest : Array.from(digest);\nreturn arr.map((b) => (b & 0xff).toString(16).padStart(2, '0')).join('');",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
-    "updateTimestamp": 1768000000000,
+    "updateTimestamp": 1794700800000,
     "category": "CRYPTO",
     "tags": [
       "util"
@@ -203,7 +203,8 @@
         "ecmaVersion": "2024",
         "javaInterop": false,
         "helpers": [
-          "tool-safety-helpers/v1#crypto"
+          "tool-safety-helpers/v1#crypto",
+          "tool-safety-helpers/v1#encoding"
         ],
         "console": true
       },
@@ -250,7 +251,7 @@
         "testValue": "SHA-256"
       }
     ],
-    "code": "/**\n * Computes an HMAC over UTF-8 text using a shared secret. Returns lowercase hex.\n *\n * Supported HMAC hashes:  SHA-256 (default), SHA-384, SHA-512.\n *\n * Uses WebCrypto:  importKey('raw', …, HMAC) → sign('HMAC', key, data).\n */\n\nif (secret == null || secret === '') throw new Error('secret required');\nif (text   == null)                  throw new Error('text required');\nconst alg = algorithm || 'SHA-256';\n\nconst keyBytes = new TextEncoder().encode(String(secret));\nconst key = await crypto.subtle.importKey(\n  'raw', keyBytes, { name: 'HMAC', hash: alg }, false, ['sign']);\n\nconst sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(String(text)));\n\nconst arr = Array.isArray(sig) ? sig : Array.from(sig);\nreturn arr.map(b => (b & 0xff).toString(16).padStart(2, '0')).join('');\n",
+    "code": "/**\n * Computes an HMAC over UTF-8 text using a shared secret. Returns lowercase hex.\n *\n * Supported HMAC hashes:  SHA-256 (default), SHA-384, SHA-512.\n *\n * Uses WebCrypto:  importKey('raw', …, HMAC) → sign('HMAC', key, data).\n */\n\nif (secret == null || secret === '') throw new Error('secret required');\nif (text == null) throw new Error('text required');\nconst alg = algorithm || 'SHA-256';\n\nconst keyBytes = new TextEncoder().encode(String(secret));\nconst key = await crypto.subtle.importKey(\n  'raw',\n  keyBytes,\n  { name: 'HMAC', hash: alg },\n  false,\n  ['sign']\n);\n\nconst sig = await crypto.subtle.sign(\n  'HMAC',\n  key,\n  new TextEncoder().encode(String(text))\n);\n\nconst arr = Array.isArray(sig) ? sig : Array.from(sig);\nreturn arr.map((b) => (b & 0xff).toString(16).padStart(2, '0')).join('');",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -266,7 +267,8 @@
         "ecmaVersion": "2024",
         "javaInterop": false,
         "helpers": [
-          "tool-safety-helpers/v1#crypto"
+          "tool-safety-helpers/v1#crypto",
+          "tool-safety-helpers/v1#encoding"
         ],
         "console": true
       },
@@ -306,7 +308,7 @@
         "testValue": "hex"
       }
     ],
-    "code": "/**\n * Generates cryptographically secure random bytes.\n *\n * - `bytes`     — number of bytes (1..4096, default 16).\n * - `encoding`  — 'hex' (default), 'base64', or 'base64url'.\n *\n * Uses crypto.getRandomValues, which delegates to the OS CSPRNG.\n */\n\nconst n = bytes == null ? 16 : Number(bytes);\nif (!Number.isInteger(n) || n < 1 || n > 4096) throw new Error('bytes must be 1..4096');\n\nconst buf = new Uint8Array(n);\ncrypto.getRandomValues(buf);\n\nconst enc = (encoding || 'hex').toLowerCase();\nif (enc === 'hex') {\n  let out = '';\n  for (const b of buf) out += b.toString(16).padStart(2, '0');\n  return out;\n}\n\nlet bin = '';\nfor (const b of buf) bin += String.fromCharCode(b);\nlet b64 = btoa(bin);\nif (enc === 'base64url') b64 = b64.replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\nreturn b64;\n",
+    "code": "/**\n * Generates cryptographically secure random bytes.\n *\n * - `bytes`     — number of bytes (1..4096, default 16).\n * - `encoding`  — 'hex' (default), 'base64', or 'base64url'.\n *\n * Uses crypto.getRandomValues, which delegates to the OS CSPRNG.\n */\n\nconst n = bytes == null ? 16 : Number(bytes);\nif (!Number.isInteger(n) || n < 1 || n > 4096)\n  throw new Error('bytes must be 1..4096');\n\nconst buf = new Uint8Array(n);\ncrypto.getRandomValues(buf);\n\nconst enc = (encoding || 'hex').toLowerCase();\nif (enc === 'hex') {\n  let out = '';\n  for (const b of buf) out += b.toString(16).padStart(2, '0');\n  return out;\n}\n\nlet bin = '';\nfor (const b of buf) bin += String.fromCharCode(b);\nlet b64 = btoa(bin);\nif (enc === 'base64url')\n  b64 = b64.replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\nreturn b64;",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -322,7 +324,8 @@
         "ecmaVersion": "2024",
         "javaInterop": false,
         "helpers": [
-          "tool-safety-helpers/v1#crypto"
+          "tool-safety-helpers/v1#crypto",
+          "tool-safety-helpers/v1#encoding"
         ],
         "console": true
       },
@@ -383,7 +386,7 @@
         "testValue": "true"
       }
     ],
-    "code": "/**\n * Generates a strong random password from selected character classes.\n *\n * Guarantees one character from EACH enabled class, then fills the rest\n * uniformly from the union and shuffles cryptographically. Uses unbiased\n * rejection sampling — no modulo bias.\n *\n * Defaults: length 16, classes lower/upper/digits enabled, symbols off.\n * Uses host crypto.getRandomValues.\n */\n\nconst len = length == null ? 16 : Number(length);\nif (!Number.isInteger(len) || len < 4 || len > 256) throw new Error('length must be 4..256');\n\nconst lo = 'abcdefghijklmnopqrstuvwxyz';\nconst up = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';\nconst di = '0123456789';\nconst sy = '!@#$%^&*()-_=+[]{};:,.<>/?';\n\nconst useLo = includeLowercase !== false;\nconst useUp = includeUppercase !== false;\nconst useDi = includeDigits    !== false;\nconst useSy = includeSymbols    === true;\n\nlet pool = '';\nif (useLo) pool += lo;\nif (useUp) pool += up;\nif (useDi) pool += di;\nif (useSy) pool += sy;\nif (pool.length === 0) throw new Error('at least one character class required');\n\nconst required = [];\nif (useLo) required.push(lo);\nif (useUp) required.push(up);\nif (useDi) required.push(di);\nif (useSy) required.push(sy);\n\n// Unbiased pick via rejection sampling on the high-resolution random pool.\nfunction pick(alphabet) {\n  const buf = new Uint32Array(1);\n  const max = Math.floor(0xFFFFFFFF / alphabet.length) * alphabet.length;\n  do { crypto.getRandomValues(buf); } while (buf[0] >= max);\n  return alphabet[buf[0] % alphabet.length];\n}\n\nconst chars = required.map(pick);\nwhile (chars.length < len) chars.push(pick(pool));\n\n// Fisher-Yates shuffle, also with rejection-sampled randomness.\nfor (let i = chars.length - 1; i > 0; i--) {\n  const buf = new Uint32Array(1);\n  const max = Math.floor(0xFFFFFFFF / (i + 1)) * (i + 1);\n  do { crypto.getRandomValues(buf); } while (buf[0] >= max);\n  const j = buf[0] % (i + 1);\n  [chars[i], chars[j]] = [chars[j], chars[i]];\n}\nreturn chars.join('');\n",
+    "code": "/**\n * Generates a strong random password from selected character classes.\n *\n * Guarantees one character from EACH enabled class, then fills the rest\n * uniformly from the union and shuffles cryptographically. Uses unbiased\n * rejection sampling — no modulo bias.\n *\n * Defaults: length 16, classes lower/upper/digits enabled, symbols off.\n * Uses host crypto.getRandomValues.\n */\n\nconst len = length == null ? 16 : Number(length);\nif (!Number.isInteger(len) || len < 4 || len > 256)\n  throw new Error('length must be 4..256');\n\nconst lo = 'abcdefghijklmnopqrstuvwxyz';\nconst up = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';\nconst di = '0123456789';\nconst sy = '!@#$%^&*()-_=+[]{};:,.<>/?';\n\nconst useLo = includeLowercase !== false;\nconst useUp = includeUppercase !== false;\nconst useDi = includeDigits !== false;\nconst useSy = includeSymbols === true;\n\nlet pool = '';\nif (useLo) pool += lo;\nif (useUp) pool += up;\nif (useDi) pool += di;\nif (useSy) pool += sy;\nif (pool.length === 0) throw new Error('at least one character class required');\n\nconst required = [];\nif (useLo) required.push(lo);\nif (useUp) required.push(up);\nif (useDi) required.push(di);\nif (useSy) required.push(sy);\n\n// Unbiased pick via rejection sampling on the high-resolution random pool.\nfunction pick(alphabet) {\n  const buf = new Uint32Array(1);\n  const max = Math.floor(0xffffffff / alphabet.length) * alphabet.length;\n  do {\n    crypto.getRandomValues(buf);\n  } while (buf[0] >= max);\n  return alphabet[buf[0] % alphabet.length];\n}\n\nconst chars = required.map(pick);\nwhile (chars.length < len) chars.push(pick(pool));\n\n// Fisher-Yates shuffle, also with rejection-sampled randomness.\nfor (let i = chars.length - 1; i > 0; i--) {\n  const buf = new Uint32Array(1);\n  const max = Math.floor(0xffffffff / (i + 1)) * (i + 1);\n  do {\n    crypto.getRandomValues(buf);\n  } while (buf[0] >= max);\n  const j = buf[0] % (i + 1);\n  [chars[i], chars[j]] = [chars[j], chars[i]];\n}\nreturn chars.join('');",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -432,7 +435,7 @@
         "testValue": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
       }
     ],
-    "code": "/**\n * Decodes a JWT (header + payload) WITHOUT verifying the signature.\n *\n * Returns:  { header, payload, signaturePresent }\n *\n * Use this for inspection only. To validate authenticity, pass the token\n * through `jwtVerify` with the shared secret.\n *\n * Uses host-injected atob + standard TextDecoder.\n */\n\nif (token == null || token === '') throw new Error('token required');\nconst parts = String(token).split('.');\nif (parts.length < 2) throw new Error('not a JWT (expected at least 2 segments)');\n\nfunction b64urlDecode(s) {\n  s = s.replace(/-/g, '+').replace(/_/g, '/');\n  const pad = s.length % 4; if (pad) s += '='.repeat(4 - pad);\n  return new TextDecoder('utf-8', { fatal: false })\n    .decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));\n}\n\nconst header  = JSON.parse(b64urlDecode(parts[0]));\nconst payload = JSON.parse(b64urlDecode(parts[1]));\nreturn {\n  header,\n  payload,\n  signaturePresent: parts.length >= 3 && parts[2].length > 0,\n};\n",
+    "code": "/**\n * Decodes a JWT (header + payload) WITHOUT verifying the signature.\n *\n * Returns:  { header, payload, signaturePresent }\n *\n * Use this for inspection only. To validate authenticity, pass the token\n * through `jwtVerify` with the shared secret.\n *\n * Uses host-injected atob + standard TextDecoder.\n */\n\nif (token == null || token === '') throw new Error('token required');\nconst parts = String(token).split('.');\nif (parts.length < 2)\n  throw new Error('not a JWT (expected at least 2 segments)');\n\nfunction b64urlDecode(s) {\n  s = s.replace(/-/g, '+').replace(/_/g, '/');\n  const pad = s.length % 4;\n  if (pad) s += '='.repeat(4 - pad);\n  return new TextDecoder('utf-8', { fatal: false }).decode(\n    Uint8Array.from(atob(s), (c) => c.charCodeAt(0))\n  );\n}\n\nconst header = JSON.parse(b64urlDecode(parts[0]));\nconst payload = JSON.parse(b64urlDecode(parts[1]));\nreturn {\n  header,\n  payload,\n  signaturePresent: parts.length >= 3 && parts[2].length > 0,\n};",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -448,7 +451,7 @@
         "ecmaVersion": "2024",
         "javaInterop": false,
         "helpers": [
-          "tool-safety-helpers/v1#crypto"
+          "tool-safety-helpers/v1#encoding"
         ],
         "console": true
       },
@@ -470,7 +473,7 @@
   {
     "toolId": "75543325-3b10-584f-a3c4-9994f955df57",
     "name": "jwtVerify",
-    "description": "Verifies a HS256/HS384/HS512 JWT signature using a shared secret and returns the decoded payload on success. Also checks exp and nbf claims when present.",
+    "description": "Verifies a JWT signature and returns the decoded payload on success. HS256/HS384/HS512 use a shared secret; RS256/RS384/RS512, ES256/ES384/ES512 and EdDSA (Ed25519) use a public key given as JWK, JWKS (the token's kid selects the key) or PEM. The key type must match the token's alg, so a public key is refused for an HS token. Also checks exp and nbf claims when present.",
     "staticVariables": [],
     "params": [
       {
@@ -482,16 +485,16 @@
       },
       {
         "name": "secret",
-        "description": "Shared HMAC secret",
+        "description": "Shared HMAC secret for HS tokens, or the public key as JWK, JWKS or PEM for RS/ES/EdDSA tokens",
         "required": true,
         "type": "STRING",
         "testValue": "your-256-bit-secret"
       }
     ],
-    "code": "/**\n * Verifies a HS256/HS384/HS512 JWT signature with a shared secret and\n * returns the decoded payload, plus any structural validity issues.\n *\n * Return shape:\n *   { valid, algorithm, header, payload, reasons }\n *\n * `reasons` is empty on success; otherwise it lists every failed check\n * (bad signature, token expired, token not yet valid).\n *\n * Uses host WebCrypto + atob.  Constant-time-style equality (XOR-accumulate)\n * so the verifier doesn't leak signature bytes via timing.\n */\n\nif (token  == null || token  === '') throw new Error('token required');\nif (secret == null || secret === '') throw new Error('secret required');\n\nconst parts = String(token).split('.');\nif (parts.length !== 3) throw new Error('JWT must have 3 segments');\n\nfunction b64urlDecode(s) {\n  s = s.replace(/-/g, '+').replace(/_/g, '/');\n  const pad = s.length % 4; if (pad) s += '='.repeat(4 - pad);\n  return Uint8Array.from(atob(s), c => c.charCodeAt(0));\n}\nfunction b64urlDecodeJson(s) {\n  return JSON.parse(new TextDecoder().decode(b64urlDecode(s)));\n}\n\nconst header  = b64urlDecodeJson(parts[0]);\nconst payload = b64urlDecodeJson(parts[1]);\n\nconst alg = String(header.alg || '').toUpperCase();\nconst hashAlg = ({ HS256: 'SHA-256', HS384: 'SHA-384', HS512: 'SHA-512' })[alg];\nif (!hashAlg) throw new Error('unsupported alg: ' + alg);\n\nconst keyBytes = new TextEncoder().encode(String(secret));\nconst key = await crypto.subtle.importKey(\n  'raw', keyBytes, { name: 'HMAC', hash: hashAlg }, false, ['sign']);\n\nconst signingInput = new TextEncoder().encode(parts[0] + '.' + parts[1]);\nconst expected     = await crypto.subtle.sign('HMAC', key, signingInput);\n\n// Constant-time compare expected vs provided signature.\nconst expectedBytes = Array.isArray(expected) ? expected : Array.from(expected);\nconst actualBytes   = Array.from(b64urlDecode(parts[2]));\nlet acc = 0;\nconst len = Math.max(expectedBytes.length, actualBytes.length);\nfor (let idx = 0; idx < len; idx++) {\n  acc |= (expectedBytes[idx] || 0) ^ (actualBytes[idx] || 0);\n}\nconst sigOk = expectedBytes.length === actualBytes.length && acc === 0;\n\nconst now = Math.floor(Date.now() / 1000);\nconst reasons = [];\nif (!sigOk)                                                   reasons.push('bad signature');\nif (typeof payload.exp === 'number' && now >= payload.exp)    reasons.push('token expired');\nif (typeof payload.nbf === 'number' && now <  payload.nbf)    reasons.push('token not yet valid');\n\nreturn {\n  valid: reasons.length === 0,\n  algorithm: alg,\n  header,\n  payload,\n  reasons,\n};\n",
+    "code": "/**\n * Verifies a JWT signature and returns the decoded payload, plus any structural validity issues.\n *\n * HS256/HS384/HS512 tokens are checked with the shared secret on the host WebCrypto API.\n * RS256/384/512, ES256/384/512 and EdDSA tokens are checked through safety.jwt.verify with a\n * public key given as JWK, JWKS (the token's kid selects the key) or PEM.\n * Key text (PEM, JWK or JWKS) always goes through safety.jwt.verify, whatever alg the token claims,\n * so a public key is never used as an HMAC secret.\n *\n * Return shape:\n *   { valid, algorithm, header, payload, reasons }   (plus keyId for asymmetric tokens)\n *\n * `reasons` is empty on success; otherwise it lists every failed check\n * (bad signature, token expired, token not yet valid).\n *\n * Constant-time-style equality (XOR-accumulate) for HMAC\n * so the verifier doesn't leak signature bytes via timing.\n */\n\nif (token == null || token === '') throw new Error('token required');\nif (secret == null || secret === '') throw new Error('secret required');\n\nconst parts = String(token).split('.');\nif (parts.length !== 3) throw new Error('JWT must have 3 segments');\n\nfunction b64urlDecode(s) {\n  s = s.replace(/-/g, '+').replace(/_/g, '/');\n  const pad = s.length % 4;\n  if (pad) s += '='.repeat(4 - pad);\n  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));\n}\nfunction b64urlDecodeJson(s) {\n  return JSON.parse(new TextDecoder().decode(b64urlDecode(s)));\n}\n\nconst header = b64urlDecodeJson(parts[0]);\nconst alg = String(header.alg || '');\nconst ASYMMETRIC = [\n  'RS256',\n  'RS384',\n  'RS512',\n  'ES256',\n  'ES384',\n  'ES512',\n  'EdDSA',\n];\n\nfunction isKeyText(text) {\n  if (text.includes('-----BEGIN')) return true;\n  try {\n    const json = JSON.parse(text);\n    return json != null && (json.kty != null || Array.isArray(json.keys));\n  } catch {\n    return false;\n  }\n}\n\nif (ASYMMETRIC.includes(alg) || isKeyText(String(secret))) {\n  const verified = safety.jwt.verify(String(token), String(secret));\n  return {\n    valid: verified.valid,\n    algorithm: verified.algorithm,\n    keyId: verified.keyId,\n    header: verified.header,\n    payload: verified.payload,\n    reasons: Array.from(verified.reasons),\n  };\n}\n\nconst payload = b64urlDecodeJson(parts[1]);\nconst hashAlg = { HS256: 'SHA-256', HS384: 'SHA-384', HS512: 'SHA-512' }[\n  alg.toUpperCase()\n];\nif (!hashAlg) throw new Error('unsupported alg: ' + alg);\n\nconst keyBytes = new TextEncoder().encode(String(secret));\nconst key = await crypto.subtle.importKey(\n  'raw',\n  keyBytes,\n  { name: 'HMAC', hash: hashAlg },\n  false,\n  ['sign']\n);\n\nconst signingInput = new TextEncoder().encode(parts[0] + '.' + parts[1]);\nconst expected = await crypto.subtle.sign('HMAC', key, signingInput);\n\n// Constant-time compare expected vs provided signature.\nconst expectedBytes = Array.isArray(expected) ? expected : Array.from(expected);\nconst actualBytes = Array.from(b64urlDecode(parts[2]));\nlet acc = 0;\nconst len = Math.max(expectedBytes.length, actualBytes.length);\nfor (let idx = 0; idx < len; idx++) {\n  acc |= (expectedBytes[idx] || 0) ^ (actualBytes[idx] || 0);\n}\nconst sigOk = expectedBytes.length === actualBytes.length && acc === 0;\n\nconst now = Math.floor(Date.now() / 1000);\nconst reasons = [];\nif (!sigOk) reasons.push('bad signature');\nif (typeof payload.exp === 'number' && now >= payload.exp)\n  reasons.push('token expired');\nif (typeof payload.nbf === 'number' && now < payload.nbf)\n  reasons.push('token not yet valid');\n\nreturn {\n  valid: reasons.length === 0,\n  algorithm: alg.toUpperCase(),\n  header,\n  payload,\n  reasons,\n};",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
-    "updateTimestamp": 1768000000000,
+    "updateTimestamp": 1794700800000,
     "category": "CRYPTO",
     "tags": [
       "util"
@@ -504,7 +507,9 @@
         "ecmaVersion": "2024",
         "javaInterop": false,
         "helpers": [
-          "tool-safety-helpers/v1#crypto"
+          "tool-safety-helpers/v1#crypto",
+          "tool-safety-helpers/v1#encoding",
+          "safety.jwt/v1"
         ],
         "console": true
       },
@@ -551,7 +556,7 @@
         "testValue": ","
       }
     ],
-    "code": "/**\n * Parses RFC 4180 CSV via the host-bridged Apache Commons CSV parser\n * (`safety.parser.csv`).\n *\n * - `header=true`        — first row is the header; each subsequent row is\n *                          returned as an object keyed by header.\n * - `delimiter`          — single-character field separator (default ',').\n *\n * Always available — no Java interop or network needed.\n */\n\nif (text == null || text === '') return [];\nconst opts = { header: !!header };\nif (delimiter) opts.delimiter = String(delimiter);\nreturn safety.parser.csv(String(text), opts);\n",
+    "code": "/**\n * Parses RFC 4180 CSV via the host-bridged Apache Commons CSV parser\n * (`safety.parser.csv`).\n *\n * - `header=true`        — first row is the header; each subsequent row is\n *                          returned as an object keyed by header.\n * - `delimiter`          — single-character field separator (default ',').\n *\n * Always available — no Java interop or network needed.\n */\n\nif (text == null || text === '') return [];\nconst opts = { header: !!header };\nif (delimiter) opts.delimiter = String(delimiter);\nreturn safety.parser.csv(String(text), opts);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -567,7 +572,7 @@
         "ecmaVersion": "2024",
         "javaInterop": false,
         "helpers": [
-          "tool-safety-helpers/v1#parser"
+          "safety.parser/v1"
         ],
         "console": true
       },
@@ -583,6 +588,914 @@
         "fileRead": false,
         "fileWrite": false
       }
+    },
+    "draft": true
+  },
+  {
+    "toolId": "ee8e6ab6-0092-4a66-bb27-2652f7a2a0ae",
+    "name": "countTokens",
+    "description": "Counts the tokens in a text with the OpenAI tiktoken encodings cl100k_base (GPT-4, GPT-3.5) or o200k_base (GPT-4o and newer). Claude's tokenizer is not public, so the counts are OpenAI encodings and only an estimate for Claude or other models. Special tokens such as <|endoftext|> are counted as plain text. Text up to 2,000,000 characters.\n\nReturns: { encoding, tokens, characters }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "text",
+        "description": "Text to tokenize",
+        "required": true,
+        "type": "STRING",
+        "testValue": "안녕하세요, Spring AI Playground!"
+      },
+      {
+        "name": "encoding",
+        "description": "cl100k_base (default) | o200k_base",
+        "required": false,
+        "type": "STRING",
+        "testValue": "cl100k_base"
+      }
+    ],
+    "code": "/**\n * Counts tokens with the OpenAI tokenizers bundled in the host (jtokkit).\n *\n * Encodings: cl100k_base (GPT-4, GPT-3.5) and o200k_base (GPT-4o and newer).\n * Claude's tokenizer is not public, so these counts are only an estimate for Claude models.\n */\n\nif (typeof text !== 'string' || text === '')\n  throw new Error('text is required');\nconst encodingName = encoding || 'cl100k_base';\nif (!['cl100k_base', 'o200k_base'].includes(encodingName)) {\n  throw new Error('encoding must be cl100k_base or o200k_base');\n}\n\nconst counted = safety.text.countTokens(text, encodingName);\nreturn {\n  encoding: counted.encoding,\n  tokens: counted.tokens,\n  characters: counted.characters,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.text/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "1cc70ee8-8339-47a6-9c9b-572726f02b62",
+    "name": "markdownToHtml",
+    "description": "Converts CommonMark Markdown to an HTML fragment. Raw HTML in the input is escaped unless allowHtml is true, and unsafe URLs such as javascript: are always removed from Markdown links, but raw HTML let through by allowHtml is not sanitized. GitHub extensions (tables, task lists) are not rendered. Input up to 1,000,000 characters.\n\nReturns: { html, length }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "markdown",
+        "description": "Markdown text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "# Weekly report\n\n- **Done:** release notes\n- See [docs](https://spring-ai-community.github.io/spring-ai-playground/)"
+      },
+      {
+        "name": "allowHtml",
+        "description": "Pass raw HTML through instead of escaping it (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "/**\n * Renders CommonMark Markdown to an HTML fragment with the host CommonMark renderer.\n *\n * Raw HTML in the input is escaped unless allowHtml is true.\n * Unsafe URLs such as javascript: are always removed from Markdown links. Raw HTML let through by\n * allowHtml is not sanitized.\n */\n\nif (typeof markdown !== 'string') throw new Error('markdown is required');\n\nconst html = safety.text.markdownToHtml(markdown, {\n  allowHtml: allowHtml === true,\n});\nreturn { html, length: html.length };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.text/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "16dcdd45-9a50-429e-9294-75692513164d",
+    "name": "validateJsonSchema",
+    "description": "Validates a JSON document against a JSON Schema with full keyword support (drafts 2020-12, 2019-09, 7, 6, 4). schema and data are JSON text. References resolve only inside the schema; remote $ref URLs are refused. At most 100 errors are listed, each with a JSON Pointer path ('' is the document root).\n\nReturns: { valid, errorCount, errors: [{ path, keyword, message }] }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "schema",
+        "description": "JSON Schema as JSON text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "{\"type\":\"object\",\"required\":[\"name\",\"email\"],\"properties\":{\"name\":{\"type\":\"string\"},\"email\":{\"type\":\"string\",\"format\":\"email\"},\"age\":{\"type\":\"integer\",\"minimum\":0}}}"
+      },
+      {
+        "name": "data",
+        "description": "JSON document to validate, as JSON text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "{\"name\":\"Kim\",\"age\":-1}"
+      },
+      {
+        "name": "draft",
+        "description": "2020-12 (default) | 2019-09 | 7 | 6 | 4; a $schema keyword in the schema takes precedence",
+        "required": false,
+        "type": "STRING",
+        "testValue": "2020-12"
+      }
+    ],
+    "code": "/**\n * Validates a JSON document against a JSON Schema with the host validator\n * (networknt json-schema-validator, full keyword support).\n *\n * schema and data may be JSON text or already-parsed values.\n * Only references inside the schema (and the standard meta-schemas) resolve;\n * remote $ref URLs are refused.\n */\n\nfunction parseJson(value, label) {\n  if (typeof value !== 'string') return value;\n  try {\n    return JSON.parse(value);\n  } catch (e) {\n    throw new Error(label + ' is not valid JSON: ' + e.message);\n  }\n}\n\nif (schema == null || schema === '') throw new Error('schema is required');\nif (data === undefined) throw new Error('data is required');\n\nconst parsedSchema = parseJson(schema, 'schema');\nconst parsedData = parseJson(data, 'data');\nconst result = safety.json.validate(parsedSchema, parsedData, {\n  draft: draft || '2020-12',\n});\n\nreturn {\n  valid: result.valid,\n  errorCount: result.errorCount,\n  errors: Array.from(result.errors).map((error) => ({\n    path: error.path,\n    keyword: error.keyword,\n    message: error.message,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATA",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.json/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATA"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "cb8ae981-276b-4e60-82bb-4dd61dc8b1b3",
+    "name": "jwtSign",
+    "description": "Creates a signed JWT. Algorithms: HS256/HS384/HS512 with a shared secret (at least 32/48/64 bytes), RS256/RS384/RS512 with an RSA private key (2048 bits or more), ES256/ES384/ES512 with a P-256/P-384/P-521 private key, EdDSA with an Ed25519 private key. Private keys are given as JWK or PEM (PKCS#8, PKCS#1 or SEC1; encrypted PEM is not supported). The key passes through tool arguments and logs, so use test keys. typ is JWT and a JWK kid is copied into the header unless header overrides it.\n\nReturns: { token, algorithm, header, claims }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "claims",
+        "description": "JWT claims object (sub, iss, aud, custom fields)",
+        "required": true,
+        "type": "OBJECT",
+        "testValue": "{\"sub\":\"1234567890\",\"name\":\"John Doe\",\"admin\":true}"
+      },
+      {
+        "name": "key",
+        "description": "HMAC secret, or private key as JWK JSON or PEM",
+        "required": true,
+        "type": "STRING",
+        "testValue": "playground-demo-secret-0123456789abcdef"
+      },
+      {
+        "name": "algorithm",
+        "description": "HS256 (default) | HS384 | HS512 | RS256 | RS384 | RS512 | ES256 | ES384 | ES512 | EdDSA",
+        "required": false,
+        "type": "STRING",
+        "testValue": "HS256"
+      },
+      {
+        "name": "header",
+        "description": "Extra header fields such as kid (optional)",
+        "required": false,
+        "type": "OBJECT",
+        "testValue": "{\"kid\":\"demo-key\"}"
+      },
+      {
+        "name": "expiresInSeconds",
+        "description": "Adds iat (now) and exp (now + seconds) when set",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": ""
+      }
+    ],
+    "code": "/**\n * Creates a signed JWT (compact JWS) with the host JOSE library.\n *\n * Algorithms: HS256/384/512 (shared secret), RS256/384/512 (RSA), ES256/384/512 (P-256/P-384/P-521),\n * EdDSA (Ed25519). key is the HMAC secret, or a private key as JWK or PEM.\n * expiresInSeconds adds iat (now) and exp (now + expiresInSeconds).\n */\n\nif (claims == null || typeof claims !== 'object' || Array.isArray(claims)) {\n  throw new Error('claims must be an object');\n}\nif (typeof key !== 'string' || key === '') throw new Error('key is required');\n\nconst payload = { ...claims };\nif (expiresInSeconds != null) {\n  if (!Number.isInteger(expiresInSeconds) || expiresInSeconds <= 0) {\n    throw new Error('expiresInSeconds must be a positive integer');\n  }\n  const now = Math.floor(Date.now() / 1000);\n  payload.iat = now;\n  payload.exp = now + expiresInSeconds;\n}\n\nconst signed = safety.jwt.sign(\n  { header: header || {}, claims: payload },\n  key,\n  algorithm || 'HS256'\n);\nreturn {\n  token: signed.token,\n  algorithm: signed.algorithm,\n  header: signed.header,\n  claims: signed.claims,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "CRYPTO",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.jwt/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "CRYPTO"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "0085bdf9-107d-4944-9ee3-ff82047659d7",
+    "name": "totpCode",
+    "description": "Generates an RFC 6238 time-based one-time password from a Base32 secret, the same code an authenticator app shows. Defaults follow the RFC and common apps: SHA-1, 6 digits, 30-second period. time overrides the current Unix time, for checking codes or tests. The secret passes through tool arguments and logs, so do not use secrets that protect real accounts.\n\nReturns: { code, digits, period, algorithm, counter, validForSeconds }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "secret",
+        "description": "Base32 shared secret (spaces and padding ignored)",
+        "required": true,
+        "type": "STRING",
+        "testValue": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+      },
+      {
+        "name": "digits",
+        "description": "Code length 6 (default), 7 or 8",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "8"
+      },
+      {
+        "name": "period",
+        "description": "Time step in seconds, 1-300 (default 30)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "30"
+      },
+      {
+        "name": "algorithm",
+        "description": "SHA-1 (default) | SHA-256 | SHA-512",
+        "required": false,
+        "type": "STRING",
+        "testValue": "SHA-1"
+      },
+      {
+        "name": "time",
+        "description": "Unix time in seconds to compute the code for (default now)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "59"
+      }
+    ],
+    "code": "/**\n * Generates an RFC 6238 time-based one-time password (TOTP), the code shown by authenticator apps.\n *\n * secret is the Base32 shared secret from the enrollment QR code (otpauth://...&secret=...).\n * HMAC runs on the host WebCrypto API; SHA-1 is the RFC default and what most apps use.\n */\n\nconst ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';\nconst HASHES = { 'SHA-1': 'SHA-1', 'SHA-256': 'SHA-256', 'SHA-512': 'SHA-512' };\n\nfunction decodeBase32(input) {\n  const cleaned = String(input)\n    .toUpperCase()\n    .replace(/[\\s=-]/g, '');\n  if (cleaned === '') throw new Error('secret is required');\n  const bytes = [];\n  let buffer = 0;\n  let bits = 0;\n  for (const character of cleaned) {\n    const value = ALPHABET.indexOf(character);\n    if (value < 0) throw new Error('secret is not valid Base32: ' + character);\n    buffer = (buffer << 5) | value;\n    bits += 5;\n    if (bits >= 8) {\n      bits -= 8;\n      bytes.push((buffer >>> bits) & 0xff);\n    }\n  }\n  return new Uint8Array(bytes);\n}\n\nfunction counterBytes(counter) {\n  const bytes = new Uint8Array(8);\n  let remaining = counter;\n  for (let index = 7; index >= 0; index--) {\n    bytes[index] = remaining % 256;\n    remaining = Math.floor(remaining / 256);\n  }\n  return bytes;\n}\n\nconst hashName = HASHES[String(algorithm || 'SHA-1').toUpperCase()];\nif (!hashName) throw new Error('algorithm must be SHA-1, SHA-256 or SHA-512');\nconst codeDigits = digits == null ? 6 : digits;\nif (!Number.isInteger(codeDigits) || codeDigits < 6 || codeDigits > 8)\n  throw new Error('digits must be 6, 7 or 8');\nconst stepSeconds = period == null ? 30 : period;\nif (!Number.isInteger(stepSeconds) || stepSeconds < 1 || stepSeconds > 300) {\n  throw new Error('period must be an integer between 1 and 300');\n}\nconst unixSeconds = time == null ? Math.floor(Date.now() / 1000) : time;\nif (!Number.isInteger(unixSeconds) || unixSeconds < 0)\n  throw new Error('time must be a non-negative integer');\n\nconst counter = Math.floor(unixSeconds / stepSeconds);\nconst hmacKey = await crypto.subtle.importKey(\n  'raw',\n  decodeBase32(secret),\n  { name: 'HMAC', hash: hashName },\n  false,\n  ['sign']\n);\nconst mac = Array.from(\n  await crypto.subtle.sign('HMAC', hmacKey, counterBytes(counter))\n);\nconst offset = mac[mac.length - 1] & 0x0f;\nconst binary =\n  (mac[offset] & 0x7f) * 2 ** 24 +\n  (mac[offset + 1] << 16) +\n  (mac[offset + 2] << 8) +\n  mac[offset + 3];\nconst code = String(binary % 10 ** codeDigits).padStart(codeDigits, '0');\n\nreturn {\n  code,\n  digits: codeDigits,\n  period: stepSeconds,\n  algorithm: hashName,\n  counter,\n  validForSeconds: stepSeconds - (unixSeconds % stepSeconds),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "CRYPTO",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "tool-safety-helpers/v1#crypto"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "CRYPTO"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "fff71cbe-f281-4a84-98f9-063f7305d8e6",
+    "name": "passwordHash",
+    "description": "Hashes a password for storage with bcrypt or Argon2id, or verifies a password against a stored hash. bcrypt cost is the log2 work factor (4-15, default 10) and accepts at most 72 UTF-8 bytes; argon2id cost is the iteration count (1-10, default 2) with 19 MiB memory and parallelism 1. Verify mode accepts $2a$, $2b$, $2y$ bcrypt and $argon2id$ v=19 PHC strings with bcrypt cost 4-15 and argon2id memory up to 64 MiB. The password passes through tool arguments and logs, so use test passwords.\n\nReturns: hash mode { mode, algorithm, hash }; verify mode { mode, match }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "mode",
+        "description": "hash (default) | verify",
+        "required": false,
+        "type": "STRING",
+        "testValue": "hash"
+      },
+      {
+        "name": "password",
+        "description": "Password to hash or verify",
+        "required": true,
+        "type": "STRING",
+        "testValue": "correct horse battery staple"
+      },
+      {
+        "name": "algorithm",
+        "description": "bcrypt (default) | argon2id (hash mode)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "bcrypt"
+      },
+      {
+        "name": "cost",
+        "description": "bcrypt work factor 4-15 or argon2id iterations 1-10 (hash mode)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      },
+      {
+        "name": "hash",
+        "description": "Stored bcrypt or argon2id hash (verify mode)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      }
+    ],
+    "code": "/**\n * Hashes a password for storage, or checks a password against a stored hash,\n * with the host BouncyCastle bcrypt and Argon2id implementations.\n *\n * hash mode: bcrypt cost is the log2 work factor (4-15, default 10);\n *            argon2id cost is the iteration count (1-10, default 2) with 19 MiB memory.\n * verify mode: accepts $2a$/$2b$/$2y$ bcrypt and $argon2id$ v=19 PHC strings.\n */\n\nconst operation = mode || 'hash';\nif (typeof password !== 'string' || password === '')\n  throw new Error('password is required');\n\nif (operation === 'verify') {\n  if (typeof hash !== 'string' || hash === '')\n    throw new Error('hash is required in verify mode');\n  return {\n    mode: 'verify',\n    match: safety.crypto.passwordVerify(password, hash),\n  };\n}\nif (operation !== 'hash') throw new Error('mode must be hash or verify');\n\nconst chosen = algorithm || 'bcrypt';\nconst options = { algorithm: chosen };\nif (cost != null) options.cost = cost;\nreturn {\n  mode: 'hash',\n  algorithm: chosen,\n  hash: safety.crypto.passwordHash(password, options),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "CRYPTO",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.crypto/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "CRYPTO"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "47655ba0-5dfc-4dcc-87ca-c1177548fe14",
+    "name": "linearRegression",
+    "description": "Fits an ordinary least squares line y = slope * x + intercept to paired samples (2 to 100,000 points). slopePValue tests slope = 0 and needs at least 3 points; values that cannot be computed are null.\n\nReturns: { n, slope, intercept, r, rSquared, slopeStdErr, interceptStdErr, slopePValue, equation }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "xs",
+        "description": "Independent values",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[1, 2, 3, 4, 5]"
+      },
+      {
+        "name": "ys",
+        "description": "Dependent values, same length as xs",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[2.1, 3.9, 6.2, 7.8, 10.1]"
+      }
+    ],
+    "code": "/**\n * Fits an ordinary least squares line y = slope * x + intercept with the host commons-math3 library.\n */\n\nif (!Array.isArray(xs) || !Array.isArray(ys))\n  throw new Error('xs and ys must be arrays of numbers');\nif (xs.length !== ys.length)\n  throw new Error('xs and ys must have the same length');\n\nconst fit = safety.math.linearRegression(xs, ys);\nreturn {\n  n: fit.n,\n  slope: fit.slope,\n  intercept: fit.intercept,\n  r: fit.r,\n  rSquared: fit.rSquared,\n  slopeStdErr: fit.slopeStdErr,\n  interceptStdErr: fit.interceptStdErr,\n  slopePValue: fit.slopePValue,\n  equation: 'y = ' + fit.slope + ' * x + ' + fit.intercept,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.math/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "518109db-952a-42c1-b25b-046bb941d11b",
+    "name": "correlation",
+    "description": "Computes the Pearson (linear) or Spearman (rank) correlation coefficient of two paired samples (3 to 100,000 points) with a two-sided p-value from the t distribution (approximate for Spearman).\n\nReturns: { method, n, coefficient, pValue }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "xs",
+        "description": "First sample",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[1, 2, 3, 4, 5, 6]"
+      },
+      {
+        "name": "ys",
+        "description": "Second sample, same length as xs",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[2, 4, 5, 4, 5, 7]"
+      },
+      {
+        "name": "method",
+        "description": "pearson (default) | spearman",
+        "required": false,
+        "type": "STRING",
+        "testValue": "pearson"
+      }
+    ],
+    "code": "/**\n * Computes the Pearson or Spearman correlation coefficient of two paired samples\n * with the host commons-math3 library, plus a two-sided p-value from the t distribution.\n */\n\nif (!Array.isArray(xs) || !Array.isArray(ys))\n  throw new Error('xs and ys must be arrays of numbers');\nif (xs.length !== ys.length)\n  throw new Error('xs and ys must have the same length');\nconst chosen = method || 'pearson';\nif (!['pearson', 'spearman'].includes(chosen))\n  throw new Error('method must be pearson or spearman');\n\nconst result = safety.math.correlation(xs, ys, chosen);\nreturn {\n  method: result.method,\n  n: result.n,\n  coefficient: result.coefficient,\n  pValue: result.pValue,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.math/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "33ad2b3e-df87-4c40-ba3a-87308406ffc7",
+    "name": "percentiles",
+    "description": "Computes percentiles of a numeric sample (up to 100,000 values) with linear interpolation between closest ranks (R-7, the default of NumPy and Excel PERCENTILE.INC). Percentile ranks are 0-100; the default is the quartiles 25, 50, 75.\n\nReturns: { n, method, min, max, percentiles: [{ p, value }] }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "values",
+        "description": "Numeric sample",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[12, 15, 11, 19, 22, 18, 25, 30, 14, 16]"
+      },
+      {
+        "name": "percentiles",
+        "description": "Percentile ranks 0-100 (default [25, 50, 75])",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[10, 50, 90, 99]"
+      }
+    ],
+    "code": "/**\n * Computes percentiles of a numeric sample with linear interpolation between closest ranks\n * (R-7, the default of NumPy, Excel PERCENTILE.INC and R), using the host commons-math3 library.\n */\n\nif (!Array.isArray(values) || values.length === 0)\n  throw new Error('values must be a non-empty array of numbers');\nconst ranks =\n  Array.isArray(percentiles) && percentiles.length > 0\n    ? percentiles\n    : [25, 50, 75];\n\nconst result = safety.math.percentiles(values, ranks);\nreturn {\n  n: result.n,\n  method: result.method,\n  min: result.min,\n  max: result.max,\n  percentiles: Array.from(result.percentiles).map((row) => ({\n    p: row.p,\n    value: row.value,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.math/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "519f5b65-c9f1-435f-80f1-1c77bb297cf4",
+    "name": "tTest",
+    "description": "Runs a t-test with two-sided p-values: one-sample against mu when only sampleA and mu are given, Welch's two-sample test (unequal variances) when sampleB is given, or a paired test when paired is true. Each sample needs 2 to 100,000 values and non-zero variance.\n\nReturns: { test, t, df, pValue, meanA, nA, meanB, nB } (mu instead of meanB, nB for the one-sample test)",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "sampleA",
+        "description": "First sample",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[27.5, 21.0, 19.0, 23.6, 17.0, 17.9, 16.9, 20.1, 21.9, 22.6]"
+      },
+      {
+        "name": "sampleB",
+        "description": "Second sample (two-sample or paired test)",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[27.1, 22.0, 20.8, 23.4, 23.4, 23.5, 25.8, 22.0, 24.8, 20.2]"
+      },
+      {
+        "name": "mu",
+        "description": "Hypothesized mean for the one-sample test",
+        "required": false,
+        "type": "NUMBER",
+        "testValue": ""
+      },
+      {
+        "name": "paired",
+        "description": "Treat sampleA and sampleB as paired observations (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "/**\n * Runs a Student t-test with the host commons-math3 library.\n *\n * sampleA and mu: one-sample test against the mean mu.\n * sampleA and sampleB: Welch two-sample test (unequal variances), or a paired test when paired is true.\n * p-values are two-sided.\n */\n\nif (!Array.isArray(sampleA))\n  throw new Error('sampleA must be an array of numbers');\nconst hasSampleB = Array.isArray(sampleB) && sampleB.length > 0;\nif (!hasSampleB && typeof mu !== 'number')\n  throw new Error('provide sampleB or mu');\n\nconst result = hasSampleB\n  ? safety.math.tTest(sampleA, sampleB, { paired: paired === true })\n  : safety.math.tTest(sampleA, mu);\nconst output = {\n  test: result.test,\n  t: result.t,\n  df: result.df,\n  pValue: result.pValue,\n  meanA: result.meanA,\n  nA: result.nA,\n};\nif (hasSampleB) {\n  output.meanB = result.meanB;\n  output.nB = result.nB;\n} else {\n  output.mu = result.mu;\n}\nreturn output;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "MATH",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.math/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MATH"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "c631921c-ca3f-4d94-8e18-763019fe5630",
+    "name": "checkPasswordBreached",
+    "description": "Checks whether a password appears in the Have I Been Pwned Pwned Passwords breach corpus. Uses the k-anonymity range API: only the first 5 hex characters of the password's SHA-1 hash are sent to api.pwnedpasswords.com, padded responses are requested, and the match is done locally. No API key; free to use, attribution to Have I Been Pwned welcomed. The password itself still passes through tool arguments and logs, so do not check passwords that protect real accounts.\n\nReturns: { success, breached, count, hashPrefix, source }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "password",
+        "description": "Password to check",
+        "required": true,
+        "type": "STRING",
+        "testValue": "P@ssw0rd"
+      }
+    ],
+    "code": "/**\n * Checks whether a password appears in the Have I Been Pwned \"Pwned Passwords\" corpus\n * using the k-anonymity range API.\n *\n * Only the first 5 hex characters of the password's SHA-1 hash are sent:\n *   GET https://api.pwnedpasswords.com/range/{prefix}\n * The response lists matching hash suffixes with counts; the comparison happens locally.\n * Add-Padding asks the API to pad the response so its size does not reveal the prefix.\n */\n\nif (typeof password !== 'string' || password === '')\n  throw new Error('password is required');\n\nconst digest = await crypto.subtle.digest(\n  'SHA-1',\n  new TextEncoder().encode(password)\n);\nconst hex = Array.from(digest)\n  .map((value) => (value & 0xff).toString(16).padStart(2, '0'))\n  .join('')\n  .toUpperCase();\nconst prefix = hex.slice(0, 5);\nconst suffix = hex.slice(5);\n\nconst resp = await fetch('https://api.pwnedpasswords.com/range/' + prefix, {\n  headers: {\n    'Add-Padding': 'true',\n    'User-Agent':\n      'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n  },\n  maxLength: 200_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: 'Pwned Passwords request failed',\n  };\n\nlet count = 0;\nfor (const line of resp.text().split('\\n')) {\n  const [candidate, occurrences] = line.trim().split(':');\n  if (candidate === suffix) {\n    count = Number.parseInt(occurrences, 10) || 0;\n    break;\n  }\n}\n\nreturn {\n  success: true,\n  breached: count > 0,\n  count,\n  hashPrefix: prefix,\n  source: 'Have I Been Pwned - Pwned Passwords',\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "network"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.pwnedpasswords.com"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1",
+          "tool-safety-helpers/v1#crypto",
+          "tool-safety-helpers/v1#encoding"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.pwnedpasswords.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "04e017d9-640b-4f18-9929-e7ccf4e6f70a",
+    "name": "readFeed",
+    "description": "Fetches an RSS (0.9x, 1.0, 2.0) or Atom feed from any public URL and returns its entries with ISO-8601 dates. DOCTYPE declarations in the feed are refused; feeds up to 5 MB.\n\nReturns: { success, url, type, title, link, description, updated, itemCount, items: [{ title, link, published, summary, author }] }",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "Feed URL (http or https)",
+        "required": true,
+        "type": "STRING",
+        "testValue": "https://spring.io/blog.atom"
+      },
+      {
+        "name": "limit",
+        "description": "Maximum entries to return, 1-100 (default 20)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      }
+    ],
+    "code": "/**\n * Fetches an RSS (0.9x, 1.0, 2.0) or Atom feed and returns its entries as plain objects.\n *\n * Parsing uses the host Rome library through safety.parser.feed, with DOCTYPE declarations refused.\n * Runs in strict network mode, so private and loopback addresses are blocked.\n */\n\nif (typeof url !== 'string' || !/^https?:\\/\\//i.test(url))\n  throw new Error('url must be an http(s) URL');\nconst maxItems = limit == null ? 20 : limit;\nif (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 100)\n  throw new Error('limit must be between 1 and 100');\n\nconst resp = await fetch(url, {\n  headers: {\n    Accept:\n      'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8',\n    'User-Agent':\n      'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n  },\n  maxLength: 5_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: 'feed request failed',\n  };\n\nconst feed = safety.parser.feed(resp.text());\nconst items = Array.from(feed.items);\nreturn {\n  success: true,\n  url,\n  type: feed.type,\n  title: feed.title,\n  link: feed.link,\n  description: feed.description,\n  updated: feed.updated,\n  itemCount: items.length,\n  items: items.slice(0, maxItems).map((item) => ({\n    title: item.title,\n    link: item.link,\n    published: item.published,\n    summary: item.summary,\n    author: item.author,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "strict",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1",
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "strict",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to fetch an RSS or Atom feed. Allow '{toolName}' with {args}?"
     },
     "draft": true
   }

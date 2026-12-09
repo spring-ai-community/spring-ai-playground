@@ -1,0 +1,57 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://openlibrary\\.org/search\\.json\\?q=the\\+lord\\+of\\+the\\+rings&limit=5&fields=",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "numFound": 1074,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/works/OL27448W",
+            "title": "The Lord of the Rings",
+            "author_name": [
+              "J.R.R. Tolkien"
+            ],
+            "first_publish_year": 1954,
+            "edition_count": 248,
+            "isbn": [
+              "9780618640157",
+              "0618640150",
+              "9780261103252"
+            ],
+            "cover_i": 14625765,
+            "language": [
+              "eng",
+              "spa",
+              "fre"
+            ],
+            "subject": [
+              "Fiction",
+              "Middle Earth (Imaginary place)",
+              "Fantasy fiction"
+            ],
+            "number_of_pages_median": 1193
+          },
+          {
+            "key": "/works/OL14933414W",
+            "title": "The Fellowship of the Ring",
+            "author_name": [
+              "J.R.R. Tolkien"
+            ],
+            "first_publish_year": 1954,
+            "edition_count": 196,
+            "cover_i": 8474036,
+            "language": [
+              "eng"
+            ]
+          }
+        ],
+        "q": "the lord of the rings",
+        "offset": null
+      }
+    }
+  ]
+}

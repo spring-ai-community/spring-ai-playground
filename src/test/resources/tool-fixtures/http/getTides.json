@@ -1,0 +1,43 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.tidesandcurrents\\.noaa\\.gov/api/prod/datagetter\\?product=predictions&application=spring_ai_playground&station=9414290&begin_date=20261115&end_date=20261116&datum=MLLW&units=metric&time_zone=lst_ldt&interval=hilo&format=json$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "predictions": [
+          {
+            "t": "2026-11-15 02:31",
+            "v": "0.512",
+            "type": "L"
+          },
+          {
+            "t": "2026-11-15 08:47",
+            "v": "1.734",
+            "type": "H"
+          },
+          {
+            "t": "2026-11-15 15:02",
+            "v": "0.214",
+            "type": "L"
+          },
+          {
+            "t": "2026-11-15 21:38",
+            "v": "1.581",
+            "type": "H"
+          },
+          {
+            "t": "2026-11-16 03:12",
+            "v": "0.603",
+            "type": "L"
+          },
+          {
+            "t": "2026-11-16 09:20",
+            "v": "1.692",
+            "type": "H"
+          }
+        ]
+      }
+    }
+  ]
+}

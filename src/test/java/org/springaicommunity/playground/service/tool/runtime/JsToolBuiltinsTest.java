@@ -26,8 +26,8 @@ import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsEx
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionResult;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -75,20 +75,7 @@ class JsToolBuiltinsTest {
 
     @BeforeAll
     static void loadSpecs() throws IOException {
-        ObjectMapper mapper = new ObjectMapper();
-        specs = new java.util.ArrayList<>();
-        for (String fname : List.of("/tool/default-tool-specs.json",
-                "/tool/default-tool-specs-builtin.json",
-                "/tool/default-tool-specs-builtin-helpers.json",
-                "/tool/default-tool-specs-network.json",
-                "/tool/default-tool-specs-kr.json")) {
-            try (InputStream in = JsToolBuiltinsTest.class.getResourceAsStream(fname)) {
-                if (in == null) continue;
-                List<Map<String, Object>> batch = mapper.readValue(in,
-                        new TypeReference<List<Map<String, Object>>>() {});
-                specs.addAll(batch);
-            }
-        }
+        specs = new ArrayList<>(DefaultToolSpecFixtures.allSpecs());
         executor = new JsToolExecutor(30L,
                 new JsSandbox(true, false, false, false, 5_000_000L,
                         Set.of("java.lang.System", "java.lang.Runtime", "java.lang.ProcessBuilder",

@@ -1,0 +1,25 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.sunrise-sunset\\.org/json\\?lat=37\\.5665&lng=126\\.978&date=2026-05-13&formatted=0$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "results": {
+          "sunrise": "2026-05-12T20:23:58+00:00",
+          "sunset": "2026-05-13T10:28:46+00:00",
+          "solar_noon": "2026-05-13T03:26:22+00:00",
+          "day_length": 50688,
+          "civil_twilight_begin": "2026-05-12T19:55:21+00:00",
+          "civil_twilight_end": "2026-05-13T10:57:23+00:00",
+          "nautical_twilight_begin": "2026-05-12T19:21:26+00:00",
+          "nautical_twilight_end": "2026-05-13T11:31:18+00:00",
+          "astronomical_twilight_begin": "2026-05-12T18:45:01+00:00",
+          "astronomical_twilight_end": "2026-05-13T12:07:43+00:00"
+        },
+        "status": "OK",
+        "tzid": "UTC"
+      }
+    }
+  ]
+}

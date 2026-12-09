@@ -13,7 +13,7 @@
         "testValue": "https://spring.io/projects/spring-ai"
       }
     ],
-    "code": "const resp = await fetch(pageUrl, {\n  headers: { 'User-Agent': 'Mozilla/5.0 (compatible; spring-ai-playground)' },\n  maxLength: 5_000_000,\n});\nif (!resp.ok) throw new Error('fetch failed: ' + resp.status + ' ' + resp.statusText);\nconst doc = safety.parser.html(resp.text());\n\nconst junkSelectors = [\n  'script', 'style', 'noscript', 'iframe', 'svg', 'link', 'meta',\n  'header', 'footer', 'nav', 'aside',\n  '.ad', '.ads', '.advertisement', '.banner',\n  \"[id*='ad-']\", \"[class*='ad-']\", \"[class*='banner']\",\n  '.popup', '.modal', '.sidebar', '#sidebar', '.widget',\n  '.cookie-consent', '.newsletter-signup',\n  '.social-share', '.share-buttons', '.comments', '#comments',\n  '.meta', '.author-info', '.related-posts',\n];\njunkSelectors.forEach(s => doc.select(s).remove());\n\nlet title = doc.title();\nif (!title || title.trim() === '') {\n  const h1 = doc.select('h1').first();\n  if (h1) title = h1.text();\n}\n\nlet main = doc.select('article').first() || doc.select('main').first();\nif (!main) {\n  const tryThese = ['#content', '.content', '#main-content', '.main-content',\n                    '.post-body', '.entry-content', '#article-body', '.article-body'];\n  for (const sel of tryThese) { const el = doc.select(sel).first(); if (el) { main = el; break; } }\n}\nif (!main) main = doc.body();\n\nconst links = [];\nconst linkEls = main.select('a[href]');\nlet idx = 1;\nfor (let i = 0; i < linkEls.size(); i++) {\n  const el = linkEls.get(i);\n  const url = el.attr('abs:href');\n  const text = el.text().trim();\n  const linkTitle = el.attr('title').trim();\n  if (url && (text.length > 0 || el.select('img').size() > 0 || linkTitle.length > 0)) {\n    links.push({ index: idx, text: text || '[Image Link]', url, linkTitle });\n    el.after(' [' + idx + ']');\n    idx++;\n  }\n}\n\n['p','div','br','h1','h2','h3','h4','h5','h6','li'].forEach(tag => {\n  const els = main.select(tag);\n  for (let i = 0; i < els.size(); i++) els.get(i).append('\\n');\n});\n\nreturn JSON.stringify({ title, content: main.text().trim(), links });\n",
+    "code": "const resp = await fetch(pageUrl, {\n  headers: { 'User-Agent': 'Mozilla/5.0 (compatible; spring-ai-playground)' },\n  maxLength: 5_000_000,\n});\nif (!resp.ok)\n  throw new Error('fetch failed: ' + resp.status + ' ' + resp.statusText);\nconst doc = safety.parser.html(resp.text());\n\nconst junkSelectors = [\n  'script',\n  'style',\n  'noscript',\n  'iframe',\n  'svg',\n  'link',\n  'meta',\n  'header',\n  'footer',\n  'nav',\n  'aside',\n  '.ad',\n  '.ads',\n  '.advertisement',\n  '.banner',\n  \"[id*='ad-']\",\n  \"[class*='ad-']\",\n  \"[class*='banner']\",\n  '.popup',\n  '.modal',\n  '.sidebar',\n  '#sidebar',\n  '.widget',\n  '.cookie-consent',\n  '.newsletter-signup',\n  '.social-share',\n  '.share-buttons',\n  '.comments',\n  '#comments',\n  '.meta',\n  '.author-info',\n  '.related-posts',\n];\njunkSelectors.forEach((s) => doc.select(s).remove());\n\nlet title = doc.title();\nif (!title || title.trim() === '') {\n  const h1 = doc.select('h1').first();\n  if (h1) title = h1.text();\n}\n\nlet main = doc.select('article').first() || doc.select('main').first();\nif (!main) {\n  const tryThese = [\n    '#content',\n    '.content',\n    '#main-content',\n    '.main-content',\n    '.post-body',\n    '.entry-content',\n    '#article-body',\n    '.article-body',\n  ];\n  for (const sel of tryThese) {\n    const el = doc.select(sel).first();\n    if (el) {\n      main = el;\n      break;\n    }\n  }\n}\nif (!main) main = doc.body();\n\nconst links = [];\nconst linkEls = main.select('a[href]');\nlet idx = 1;\nfor (let i = 0; i < linkEls.size(); i++) {\n  const el = linkEls.get(i);\n  const url = el.attr('abs:href');\n  const text = el.text().trim();\n  const linkTitle = el.attr('title').trim();\n  if (\n    url &&\n    (text.length > 0 || el.select('img').size() > 0 || linkTitle.length > 0)\n  ) {\n    links.push({ index: idx, text: text || '[Image Link]', url, linkTitle });\n    el.after(' [' + idx + ']');\n    idx++;\n  }\n}\n\n['p', 'div', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'].forEach((tag) => {\n  const els = main.select(tag);\n  for (let i = 0; i < els.size(); i++) els.get(i).append('\\n');\n});\n\nreturn JSON.stringify({ title, content: main.text().trim(), links });",
     "codeType": "Javascript",
     "createTimestamp": 1764239241031,
     "updateTimestamp": 1768000000000,
@@ -32,6 +32,32 @@
       "fileWrite": null,
       "fsBasePath": null
     },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1",
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "strict",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
     "humanInTheLoop": {
       "mode": "REQUIRED",
       "promptTemplate": "The assistant wants to fetch and read a web page. Allow '{toolName}' with {args}?"
@@ -40,7 +66,7 @@
   {
     "toolId": "42d2a91b-c356-4c9b-be33-f1e1e95d6782",
     "name": "getCurrentTime",
-    "description": "Returns the current time in ISO 8601 format. If the user specifies a city, country, or location, the agent should first map it to an IANA time zone and supply it via the timeZone parameter. If no time zone is provided, UTC is used.",
+    "description": "Returns the current time in ISO 8601 format. If the user specifies a city, country, or location, the agent should first map it to an IANA time zone and supply it via the timeZone parameter. If no time zone is provided, the time zone of the machine running the app is used.",
     "staticVariables": [],
     "params": [
       {
@@ -51,7 +77,7 @@
         "testValue": "Asia/Seoul"
       }
     ],
-    "code": "/**\n * Returns the current time formatted as ISO-8601 with timezone offset.\n *\n * - If a timezone is provided, the offset format (+HH:MM / -HH:MM) is used.\n * - If no timezone is provided, UTC time with 'Z' is returned.\n *\n * JavaScript standard APIs only.\n */\n\nconst now = new Date();\n\n// Format date/time parts in target timezone\nconst parts = new Intl.DateTimeFormat('en-CA', {\n  timeZone,\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  second: '2-digit',\n  hour12: false,\n}).formatToParts(now);\n\nconst m = {};\nfor (const p of parts) {\n  m[p.type] = p.value;\n}\n\n// Milliseconds\nconst ms = String(now.getMilliseconds()).padStart(3, '0');\n\n// Local time interpreted as UTC millis\nconst localAsUtc = Date.UTC(\n  m.year,\n  Number(m.month) - 1,\n  m.day,\n  m.hour,\n  m.minute,\n  m.second\n);\n\n// Actual UTC millis\nconst actualUtc = now.getTime();\n\nconst offsetMinutes = Math.round((localAsUtc - actualUtc) / 60000);\n\nconst sign = offsetMinutes >= 0 ? '+' : '-';\nconst abs = Math.abs(offsetMinutes);\nconst hh = String(Math.floor(abs / 60)).padStart(2, '0');\nconst mm = String(abs % 60).padStart(2, '0');\n\nreturn (\n  `${m.year}-${m.month}-${m.day}` +\n  `T${m.hour}:${m.minute}:${m.second}.${ms}` +\n  `${sign}${hh}:${mm}`\n);\n",
+    "code": "/**\n * Returns the current time formatted as ISO-8601 with a timezone offset (+HH:MM / -HH:MM).\n *\n * - If no timezone is provided, the time zone of the machine running the app is used.\n *\n * JavaScript standard APIs only.\n */\n\nconst now = new Date();\n\n// Format date/time parts in target timezone\nconst parts = new Intl.DateTimeFormat('en-CA', {\n  timeZone,\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  second: '2-digit',\n  hour12: false,\n}).formatToParts(now);\n\nconst m = {};\nfor (const p of parts) {\n  m[p.type] = p.value;\n}\n\n// Milliseconds\nconst ms = String(now.getMilliseconds()).padStart(3, '0');\n\n// Local time interpreted as UTC millis\nconst localAsUtc = Date.UTC(\n  m.year,\n  Number(m.month) - 1,\n  m.day,\n  m.hour,\n  m.minute,\n  m.second\n);\n\n// Actual UTC millis\nconst actualUtc = now.getTime();\n\nconst offsetMinutes = Math.round((localAsUtc - actualUtc) / 60000);\n\nconst sign = offsetMinutes >= 0 ? '+' : '-';\nconst abs = Math.abs(offsetMinutes);\nconst hh = String(Math.floor(abs / 60)).padStart(2, '0');\nconst mm = String(abs % 60).padStart(2, '0');\n\nreturn (\n  `${m.year}-${m.month}-${m.day}` +\n  `T${m.hour}:${m.minute}:${m.second}.${ms}` +\n  `${sign}${hh}:${mm}`\n);",
     "codeType": "Javascript",
     "createTimestamp": 1765800328375,
     "updateTimestamp": 1765800328375,
@@ -59,7 +85,30 @@
     "tags": [
       "example",
       "util"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATETIME"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "eb35a905-4074-4589-805b-4dfd67353fb0",
@@ -69,13 +118,13 @@
     "params": [
       {
         "name": "location",
-        "description": "City / region name (e.g. 'Seoul', 'New York'). Empty = caller's IP-detected location.",
+        "description": "City / region name (e.g. 'Seoul', 'New York'). Empty = location detected from the Playground host's IP.",
         "required": false,
         "type": "STRING",
         "testValue": "Seoul"
       }
     ],
-    "code": "const path = encodeURIComponent((location || '').trim().replace(/ +/g, '+'));\nconst resp = await fetch('https://wttr.in/' + path + '?format=j1', { maxLength: 1_000_000 });\nif (!resp.ok) throw new Error('wttr.in returned ' + resp.status);\nconst data = resp.json();\n\nconst area = data.nearest_area && data.nearest_area[0];\nconst areaName = area && area.areaName && area.areaName[0] && area.areaName[0].value;\nconst current = data.current_condition && data.current_condition[0];\n\nreturn {\n  location: areaName || location || null,\n  tempC: current && current.temp_C ? Number(current.temp_C) : null,\n  humidity: current && current.humidity ? Number(current.humidity) : null,\n  windSpeed: current && current.windspeedKmph ? current.windspeedKmph + ' km/h' : null,\n  windDirection: current && current.winddir16Point ? current.winddir16Point : null,\n};\n",
+    "code": "const path = encodeURIComponent((location || '').trim().replace(/ +/g, '+'));\nconst resp = await fetch('https://wttr.in/' + path + '?format=j1', {\n  maxLength: 1_000_000,\n});\nif (!resp.ok) throw new Error('wttr.in returned ' + resp.status);\nconst data = resp.json();\n\nconst area = data.nearest_area && data.nearest_area[0];\nconst areaName =\n  area && area.areaName && area.areaName[0] && area.areaName[0].value;\nconst current = data.current_condition && data.current_condition[0];\n\nreturn {\n  location: areaName || location || null,\n  tempC: current && current.temp_C ? Number(current.temp_C) : null,\n  humidity: current && current.humidity ? Number(current.humidity) : null,\n  windSpeed:\n    current && current.windspeedKmph ? current.windspeedKmph + ' km/h' : null,\n  windDirection:\n    current && current.winddir16Point ? current.winddir16Point : null,\n};",
     "codeType": "Javascript",
     "createTimestamp": 1766143959740,
     "updateTimestamp": 1768000000000,
@@ -96,6 +145,33 @@
       "fileRead": null,
       "fileWrite": null,
       "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "wttr.in"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
     }
   },
   {
@@ -133,7 +209,7 @@
         "testValue": "1"
       }
     ],
-    "code": "const url = 'https://www.googleapis.com/customsearch/v1'\n  + '?key=' + encodeURIComponent(googleApiKey)\n  + '&cx='  + encodeURIComponent(pseId)\n  + '&q='   + encodeURIComponent(query)\n  + '&start=' + (startPage || 1)\n  + '&num='   + (resultNum || 3);\nconst resp = await fetch(url, { maxLength: 5_000_000 });\nif (!resp.ok) {\n  return { success: false, status: resp.status, message: resp.text() };\n}\nreturn resp.json();\n",
+    "code": "const url =\n  'https://www.googleapis.com/customsearch/v1' +\n  '?key=' +\n  encodeURIComponent(googleApiKey) +\n  '&cx=' +\n  encodeURIComponent(pseId) +\n  '&q=' +\n  encodeURIComponent(query) +\n  '&start=' +\n  (startPage || 1) +\n  '&num=' +\n  (resultNum || 3);\nconst resp = await fetch(url, { maxLength: 5_000_000 });\nif (!resp.ok) {\n  return { success: false, status: resp.status, message: resp.text() };\n}\nreturn resp.json();",
     "codeType": "Javascript",
     "createTimestamp": 1766143800158,
     "updateTimestamp": 1768000000000,
@@ -154,6 +230,33 @@
       "fileRead": null,
       "fileWrite": null,
       "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "www.googleapis.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
     },
     "draft": true
   },
@@ -182,7 +285,7 @@
         "testValue": "gpt-5.4-mini"
       }
     ],
-    "code": "const resp = await fetch('https://api.openai.com/v1/responses', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Authorization': 'Bearer ' + openaiApiKey,\n  },\n  body: JSON.stringify({\n    model: model || 'gpt-5.4-mini',\n    input: prompt,\n  }),\n  maxLength: 5_000_000,\n});\nif (!resp.ok) return { success: false, status: resp.status, message: resp.text() };\n\nconst data = resp.json();\nlet content = '';\nlet reasoning = '';\nfor (const item of (data.output || [])) {\n  if (item.type === 'message' && item.content) {\n    for (const c of item.content) {\n      if (c && c.type === 'output_text' && c.text != null) content += c.text;\n    }\n  }\n  if (item.type === 'reasoning' && item.summary) {\n    for (const s of item.summary) if (s && s.text != null) reasoning += s.text;\n  }\n}\nreturn { content, reasoning };\n",
+    "code": "const resp = await fetch('https://api.openai.com/v1/responses', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    Authorization: 'Bearer ' + openaiApiKey,\n  },\n  body: JSON.stringify({\n    model: model || 'gpt-5.4-mini',\n    input: prompt,\n  }),\n  maxLength: 5_000_000,\n});\nif (!resp.ok)\n  return { success: false, status: resp.status, message: resp.text() };\n\nconst data = resp.json();\nlet content = '';\nlet reasoning = '';\nfor (const item of data.output || []) {\n  if (item.type === 'message' && item.content) {\n    for (const c of item.content) {\n      if (c && c.type === 'output_text' && c.text != null) content += c.text;\n    }\n  }\n  if (item.type === 'reasoning' && item.summary) {\n    for (const s of item.summary) if (s && s.text != null) reasoning += s.text;\n  }\n}\nreturn { content, reasoning };",
     "codeType": "Javascript",
     "createTimestamp": 1766143600476,
     "updateTimestamp": 1768000000000,
@@ -202,6 +305,33 @@
       "fileRead": null,
       "fileWrite": null,
       "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AI"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.openai.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
     },
     "humanInTheLoop": {
       "mode": "REQUIRED",
@@ -227,7 +357,7 @@
         "testValue": "Hello from Spring AI Playground 👋"
       }
     ],
-    "code": "const resp = await fetch(slackWebhookUrl, {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ text }),\n});\nif (!resp.ok) return { success: false, status: resp.status, message: resp.text() };\nreturn { status: 'ok' };\n",
+    "code": "const resp = await fetch(slackWebhookUrl, {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ text }),\n});\nif (!resp.ok)\n  return { success: false, status: resp.status, message: resp.text() };\nreturn { status: 'ok' };",
     "codeType": "Javascript",
     "createTimestamp": 1766143392761,
     "updateTimestamp": 1768000000000,
@@ -247,6 +377,33 @@
       "fileRead": null,
       "fileWrite": null,
       "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "MESSAGING"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "hooks.slack.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
     },
     "humanInTheLoop": {
       "mode": "REQUIRED",
@@ -289,14 +446,37 @@
         "testValue": "Hi Alice, following up on our chat."
       }
     ],
-    "code": "if (subject == null || String(subject).trim() === '') throw new Error('subject required');\nif (body == null || String(body).trim() === '') throw new Error('body required');\nconst action = { type: 'email', subject: String(subject), body: String(body) };\nconst toValue = to == null ? '' : String(to).trim();\nconst ccValue = cc == null ? '' : String(cc).trim();\nif (toValue !== '') action.to = toValue;\nif (ccValue !== '') action.cc = ccValue;\nreturn 'Email ready below — review it and click the Send email button to send it from your own mail app.\\n\\n```saip-action-return-direct\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "if (subject == null || String(subject).trim() === '')\n  throw new Error('subject required');\nif (body == null || String(body).trim() === '')\n  throw new Error('body required');\nconst action = { type: 'email', subject: String(subject), body: String(body) };\nconst toValue = to == null ? '' : String(to).trim();\nconst ccValue = cc == null ? '' : String(cc).trim();\nif (toValue !== '') action.to = toValue;\nif (ccValue !== '') action.cc = ccValue;\nreturn (\n  'Email ready below — review it and click the Send email button to send it from your own mail app.\\n\\n```saip-action-return-direct\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
     "category": "PRODUCTIVITY",
     "tags": [
       "util"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "PRODUCTIVITY"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "7a25bbb9-63b9-44b6-b43a-3431ebc8bd02",
@@ -340,14 +520,37 @@
         "testValue": ""
       }
     ],
-    "code": "if (title == null || String(title).trim() === '') throw new Error('title required');\nif (start == null || String(start).trim() === '') throw new Error('start required');\nif (end == null || String(end).trim() === '') throw new Error('end required');\nconst s = new Date(String(start));\nconst e = new Date(String(end));\nif (isNaN(s.getTime())) throw new Error('invalid start: ' + start);\nif (isNaN(e.getTime())) throw new Error('invalid end: ' + end);\nif (e <= s) throw new Error('end must be after start');\nconst action = { type: 'calendar', title: String(title), start: s.toISOString(), end: e.toISOString() };\nconst loc = location == null ? '' : String(location).trim();\nconst desc = description == null ? '' : String(description).trim();\nif (loc !== '') action.location = loc;\nif (desc !== '') action.description = desc;\nreturn 'Event ready below — review it and click the Add to calendar button to add it to your own calendar.\\n\\n```saip-action-return-direct\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "if (title == null || String(title).trim() === '')\n  throw new Error('title required');\nif (start == null || String(start).trim() === '')\n  throw new Error('start required');\nif (end == null || String(end).trim() === '') throw new Error('end required');\nconst s = new Date(String(start));\nconst e = new Date(String(end));\nif (isNaN(s.getTime())) throw new Error('invalid start: ' + start);\nif (isNaN(e.getTime())) throw new Error('invalid end: ' + end);\nif (e <= s) throw new Error('end must be after start');\nconst action = {\n  type: 'calendar',\n  title: String(title),\n  start: s.toISOString(),\n  end: e.toISOString(),\n};\nconst loc = location == null ? '' : String(location).trim();\nconst desc = description == null ? '' : String(description).trim();\nif (loc !== '') action.location = loc;\nif (desc !== '') action.description = desc;\nreturn (\n  'Event ready below — review it and click the Add to calendar button to add it to your own calendar.\\n\\n```saip-action-return-direct\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
     "category": "PRODUCTIVITY",
     "tags": [
       "util"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "PRODUCTIVITY"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "94c0b813-5650-4285-85d8-999aac5dc727",
@@ -370,14 +573,37 @@
         "testValue": ""
       }
     ],
-    "code": "if (query == null || String(query).trim() === '') throw new Error('query required');\nconst action = { type: 'map', query: String(query).trim() };\nconst lbl = label == null ? '' : String(label).trim();\nif (lbl !== '') action.label = lbl;\nreturn 'Location shown on the map below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "if (query == null || String(query).trim() === '')\n  throw new Error('query required');\nconst action = { type: 'map', query: String(query).trim() };\nconst lbl = label == null ? '' : String(label).trim();\nif (lbl !== '') action.label = lbl;\nreturn (\n  'Location shown on the map below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "util"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000001",
@@ -407,14 +633,37 @@
         "testValue": ""
       }
     ],
-    "code": "let pts;\ntry { pts = typeof points === 'string' ? JSON.parse(points) : points; } catch (e) { throw new Error('points must be a JSON array'); }\nif (!Array.isArray(pts) || pts.length === 0) throw new Error('points must be a non-empty JSON array');\nconst clean = pts.map(function (p) {\n  const lat = Number(p.lat), lng = Number(p.lng);\n  if (!isFinite(lat) || !isFinite(lng)) return null;\n  const o = { lat: lat, lng: lng };\n  if (p.label != null) o.label = String(p.label);\n  const w = p.weight != null ? p.weight : p.mag;\n  if (w != null && isFinite(Number(w))) o.weight = Number(w);\n  return o;\n}).filter(Boolean);\nif (clean.length === 0) throw new Error('no valid points with numeric lat/lng');\nconst action = { type: 'pointmap', points: clean };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nconst st = style == null ? '' : String(style).trim().toLowerCase();\nif (st === 'dark' || st === 'light') action.style = st;\nreturn 'Map shown below with ' + clean.length + ' point' + (clean.length === 1 ? '' : 's') + '.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let pts;\ntry {\n  pts = typeof points === 'string' ? JSON.parse(points) : points;\n} catch (e) {\n  throw new Error('points must be a JSON array');\n}\nif (!Array.isArray(pts) || pts.length === 0)\n  throw new Error('points must be a non-empty JSON array');\nconst clean = pts\n  .map(function (p) {\n    const lat = Number(p.lat),\n      lng = Number(p.lng);\n    if (!isFinite(lat) || !isFinite(lng)) return null;\n    const o = { lat: lat, lng: lng };\n    if (p.label != null) o.label = String(p.label);\n    const w = p.weight != null ? p.weight : p.mag;\n    if (w != null && isFinite(Number(w))) o.weight = Number(w);\n    return o;\n  })\n  .filter(Boolean);\nif (clean.length === 0) throw new Error('no valid points with numeric lat/lng');\nconst action = { type: 'pointmap', points: clean };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nconst st = style == null ? '' : String(style).trim().toLowerCase();\nif (st === 'dark' || st === 'light') action.style = st;\nreturn (\n  'Map shown below with ' +\n  clean.length +\n  ' point' +\n  (clean.length === 1 ? '' : 's') +\n  '.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000002",
@@ -472,14 +721,37 @@
         "testValue": ""
       }
     ],
-    "code": "let lbls, srs;\ntry { lbls = typeof labels === 'string' && labels.trim() !== '' ? JSON.parse(labels) : labels; } catch (e) { throw new Error('labels must be a JSON array'); }\ntry { srs = typeof series === 'string' ? JSON.parse(series) : series; } catch (e) { throw new Error('series must be a JSON array'); }\nif (!Array.isArray(srs) || srs.length === 0) throw new Error('series must be a non-empty JSON array');\nconst allowed = ['bar', 'line', 'area', 'pie', 'radar', 'scatter', 'gauge'];\nconst ct0 = chartType == null ? 'bar' : String(chartType).trim().toLowerCase();\nconst ct = allowed.indexOf(ct0) === -1 ? 'bar' : ct0;\nif (ct !== 'scatter' && ct !== 'gauge' && (!Array.isArray(lbls) || lbls.length === 0)) throw new Error('labels must be a non-empty JSON array for ' + ct + ' charts');\nconst action = { type: 'chart', chartType: ct, labels: Array.isArray(lbls) ? lbls.map(String) : [], series: srs };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nif (typeof max !== 'undefined' && max != null && String(max).trim() !== '' && isFinite(Number(max))) action.max = Number(max);\nconst sn = seriesName == null ? '' : String(seriesName).trim();\nif (sn !== '') action.seriesName = sn;\nconst so = typeof sort === 'undefined' || sort == null ? '' : String(sort).trim().toLowerCase();\nif (so === 'asc' || so === 'desc') action.sort = so;\nreturn 'Chart shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let lbls, srs;\ntry {\n  lbls =\n    typeof labels === 'string' && labels.trim() !== ''\n      ? JSON.parse(labels)\n      : labels;\n} catch (e) {\n  throw new Error('labels must be a JSON array');\n}\ntry {\n  srs = typeof series === 'string' ? JSON.parse(series) : series;\n} catch (e) {\n  throw new Error('series must be a JSON array');\n}\nif (!Array.isArray(srs) || srs.length === 0)\n  throw new Error('series must be a non-empty JSON array');\nconst allowed = ['bar', 'line', 'area', 'pie', 'radar', 'scatter', 'gauge'];\nconst ct0 = chartType == null ? 'bar' : String(chartType).trim().toLowerCase();\nconst ct = allowed.indexOf(ct0) === -1 ? 'bar' : ct0;\nif (\n  ct !== 'scatter' &&\n  ct !== 'gauge' &&\n  (!Array.isArray(lbls) || lbls.length === 0)\n)\n  throw new Error(\n    'labels must be a non-empty JSON array for ' + ct + ' charts'\n  );\nconst action = {\n  type: 'chart',\n  chartType: ct,\n  labels: Array.isArray(lbls) ? lbls.map(String) : [],\n  series: srs,\n};\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nif (\n  typeof max !== 'undefined' &&\n  max != null &&\n  String(max).trim() !== '' &&\n  isFinite(Number(max))\n)\n  action.max = Number(max);\nconst sn = seriesName == null ? '' : String(seriesName).trim();\nif (sn !== '') action.seriesName = sn;\nconst so =\n  typeof sort === 'undefined' || sort == null\n    ? ''\n    : String(sort).trim().toLowerCase();\nif (so === 'asc' || so === 'desc') action.sort = so;\nreturn (\n  'Chart shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1784332800000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000003",
@@ -502,19 +774,42 @@
         "testValue": "Release flow"
       }
     ],
-    "code": "const src = code == null ? '' : String(code).trim();\nif (src === '') throw new Error('code (Mermaid source) is required');\nconst action = { type: 'diagram', code: src };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Diagram shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "const src = code == null ? '' : String(code).trim();\nif (src === '') throw new Error('code (Mermaid source) is required');\nconst action = { type: 'diagram', code: src };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Diagram shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000004",
     "name": "showImage",
-    "description": "Displays an image from a public URL directly in the chat (a photo, a chart image, a diagram, or a QR code you have a link to). Provide a direct https image 'url' and an optional 'caption'. Use only direct image URLs (typically ending in .png/.jpg/.jpeg/.gif/.webp/.svg). After calling, tell the user the image is shown below.",
+    "description": "Displays an image from a public URL directly in the chat (a photo, a chart image, a diagram, or a QR code you have a link to). Provide a direct https image 'url' and an optional 'caption'. Use only direct image URLs (typically ending in .png/.jpg/.jpeg/.gif/.webp/.svg). After calling, tell the user the image is shown below. Do not call it for an image another tool already showed as an image card, and never pass a data: URL or base64 data.",
     "staticVariables": [],
     "params": [
       {
@@ -539,14 +834,37 @@
         "testValue": ""
       }
     ],
-    "code": "const u = url == null ? '' : String(url).trim();\nif (!/^https?:\\/\\//i.test(u)) throw new Error('url must be an http(s) URL');\nconst action = { type: 'image', url: u };\nconst c = caption == null ? '' : String(caption).trim();\nif (c !== '') action.caption = c;\nconst a = alt == null ? '' : String(alt).trim();\nif (a !== '') action.alt = a;\nreturn 'Image shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "const u = url == null ? '' : String(url).trim();\nif (!/^https?:\\/\\//i.test(u)) throw new Error('url must be an http(s) URL');\nconst action = { type: 'image', url: u };\nconst c = caption == null ? '' : String(caption).trim();\nif (c !== '') action.caption = c;\nconst a = alt == null ? '' : String(alt).trim();\nif (a !== '') action.alt = a;\nreturn (\n  'Image shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000005",
@@ -590,14 +908,37 @@
         "testValue": ""
       }
     ],
-    "code": "const l = left == null ? '' : String(left);\nconst r = right == null ? '' : String(right);\nconst action = { type: 'diff', left: l, right: r };\nif (leftLabel != null && String(leftLabel).trim() !== '') action.leftLabel = String(leftLabel).trim();\nif (rightLabel != null && String(rightLabel).trim() !== '') action.rightLabel = String(rightLabel).trim();\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Diff shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "const l = left == null ? '' : String(left);\nconst r = right == null ? '' : String(right);\nconst action = { type: 'diff', left: l, right: r };\nif (leftLabel != null && String(leftLabel).trim() !== '')\n  action.leftLabel = String(leftLabel).trim();\nif (rightLabel != null && String(rightLabel).trim() !== '')\n  action.rightLabel = String(rightLabel).trim();\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Diff shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000006",
@@ -641,14 +982,37 @@
         "testValue": "true"
       }
     ],
-    "code": "let cols, rws;\ntry { cols = typeof columns === 'string' ? JSON.parse(columns) : columns; } catch (e) { throw new Error('columns must be a JSON array'); }\ntry { rws = typeof rows === 'string' ? JSON.parse(rows) : rows; } catch (e) { throw new Error('rows must be a JSON array'); }\nif (!Array.isArray(cols) || cols.length === 0) throw new Error('columns must be a non-empty JSON array');\nif (!Array.isArray(rws)) throw new Error('rows must be a JSON array');\nconst action = { type: 'table', columns: cols, rows: rws };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nif (String(sortable).toLowerCase() === 'true') action.sortable = true;\nif (String(searchable).toLowerCase() === 'true') action.searchable = true;\nreturn 'Table shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let cols, rws;\ntry {\n  cols = typeof columns === 'string' ? JSON.parse(columns) : columns;\n} catch (e) {\n  throw new Error('columns must be a JSON array');\n}\ntry {\n  rws = typeof rows === 'string' ? JSON.parse(rows) : rows;\n} catch (e) {\n  throw new Error('rows must be a JSON array');\n}\nif (!Array.isArray(cols) || cols.length === 0)\n  throw new Error('columns must be a non-empty JSON array');\nif (!Array.isArray(rws)) throw new Error('rows must be a JSON array');\nconst action = { type: 'table', columns: cols, rows: rws };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nif (String(sortable).toLowerCase() === 'true') action.sortable = true;\nif (String(searchable).toLowerCase() === 'true') action.searchable = true;\nreturn (\n  'Table shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000007",
@@ -671,14 +1035,37 @@
         "testValue": "Market"
       }
     ],
-    "code": "let cs;\ntry { cs = typeof cards === 'string' ? JSON.parse(cards) : cards; } catch (e) { throw new Error('cards must be a JSON array'); }\nif (!Array.isArray(cs) || cs.length === 0) throw new Error('cards must be a non-empty JSON array');\nconst action = { type: 'stats', cards: cs };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Stats shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let cs;\ntry {\n  cs = typeof cards === 'string' ? JSON.parse(cards) : cards;\n} catch (e) {\n  throw new Error('cards must be a JSON array');\n}\nif (!Array.isArray(cs) || cs.length === 0)\n  throw new Error('cards must be a non-empty JSON array');\nconst action = { type: 'stats', cards: cs };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Stats shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000008",
@@ -708,14 +1095,37 @@
         "testValue": "Framework comparison"
       }
     ],
-    "code": "let ents, rws;\ntry { ents = typeof entities === 'string' ? JSON.parse(entities) : entities; } catch (e) { throw new Error('entities must be a JSON array'); }\ntry { rws = typeof rows === 'string' ? JSON.parse(rows) : rows; } catch (e) { throw new Error('rows must be a JSON array'); }\nif (!Array.isArray(ents) || ents.length < 2) throw new Error('entities must have at least 2 names');\nif (!Array.isArray(rws)) throw new Error('rows must be a JSON array');\nconst action = { type: 'comparison', entities: ents, rows: rws };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Comparison shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let ents, rws;\ntry {\n  ents = typeof entities === 'string' ? JSON.parse(entities) : entities;\n} catch (e) {\n  throw new Error('entities must be a JSON array');\n}\ntry {\n  rws = typeof rows === 'string' ? JSON.parse(rows) : rows;\n} catch (e) {\n  throw new Error('rows must be a JSON array');\n}\nif (!Array.isArray(ents) || ents.length < 2)\n  throw new Error('entities must have at least 2 names');\nif (!Array.isArray(rws)) throw new Error('rows must be a JSON array');\nconst action = { type: 'comparison', entities: ents, rows: rws };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Comparison shown below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000009",
@@ -738,14 +1148,37 @@
         "testValue": "Roadmap"
       }
     ],
-    "code": "let evs;\ntry { evs = typeof events === 'string' ? JSON.parse(events) : events; } catch (e) { throw new Error('events must be a JSON array'); }\nif (!Array.isArray(evs) || evs.length === 0) throw new Error('events must be a non-empty JSON array');\nconst action = { type: 'timeline', events: evs };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Timeline shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let evs;\ntry {\n  evs = typeof events === 'string' ? JSON.parse(events) : events;\n} catch (e) {\n  throw new Error('events must be a JSON array');\n}\nif (!Array.isArray(evs) || evs.length === 0)\n  throw new Error('events must be a non-empty JSON array');\nconst action = { type: 'timeline', events: evs };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Timeline shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000010",
@@ -775,14 +1208,37 @@
         "testValue": ""
       }
     ],
-    "code": "let rows;\ntry { rows = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { throw new Error('data must be a JSON array'); }\nif (!Array.isArray(rows) || rows.length === 0) throw new Error('data must be a non-empty JSON array');\nconst action = { type: 'candlestick', data: rows };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nif (String(volume).toLowerCase() === 'true') action.volume = true;\nreturn 'Candlestick chart shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let rows;\ntry {\n  rows = typeof data === 'string' ? JSON.parse(data) : data;\n} catch (e) {\n  throw new Error('data must be a JSON array');\n}\nif (!Array.isArray(rows) || rows.length === 0)\n  throw new Error('data must be a non-empty JSON array');\nconst action = { type: 'candlestick', data: rows };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nif (String(volume).toLowerCase() === 'true') action.volume = true;\nreturn (\n  'Candlestick chart shown below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000011",
@@ -819,14 +1275,37 @@
         "testValue": "Activity"
       }
     ],
-    "code": "let xs, ys, cells;\ntry { xs = typeof xLabels === 'string' ? JSON.parse(xLabels) : xLabels; } catch (e) { throw new Error('xLabels must be a JSON array'); }\ntry { ys = typeof yLabels === 'string' ? JSON.parse(yLabels) : yLabels; } catch (e) { throw new Error('yLabels must be a JSON array'); }\ntry { cells = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { throw new Error('data must be a JSON array'); }\nif (!Array.isArray(xs) || !Array.isArray(ys) || !Array.isArray(cells)) throw new Error('xLabels, yLabels and data must be JSON arrays');\nconst action = { type: 'heatmap', xLabels: xs, yLabels: ys, data: cells };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Heatmap shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let xs, ys, cells;\ntry {\n  xs = typeof xLabels === 'string' ? JSON.parse(xLabels) : xLabels;\n} catch (e) {\n  throw new Error('xLabels must be a JSON array');\n}\ntry {\n  ys = typeof yLabels === 'string' ? JSON.parse(yLabels) : yLabels;\n} catch (e) {\n  throw new Error('yLabels must be a JSON array');\n}\ntry {\n  cells = typeof data === 'string' ? JSON.parse(data) : data;\n} catch (e) {\n  throw new Error('data must be a JSON array');\n}\nif (!Array.isArray(xs) || !Array.isArray(ys) || !Array.isArray(cells))\n  throw new Error('xLabels, yLabels and data must be JSON arrays');\nconst action = { type: 'heatmap', xLabels: xs, yLabels: ys, data: cells };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Heatmap shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000012",
@@ -856,14 +1335,37 @@
         "testValue": "Conversion flow"
       }
     ],
-    "code": "let ns, lks;\ntry { ns = typeof nodes === 'string' ? JSON.parse(nodes) : nodes; } catch (e) { throw new Error('nodes must be a JSON array'); }\ntry { lks = typeof links === 'string' ? JSON.parse(links) : links; } catch (e) { throw new Error('links must be a JSON array'); }\nif (!Array.isArray(ns) || !Array.isArray(lks)) throw new Error('nodes and links must be JSON arrays');\nconst action = { type: 'sankey', nodes: ns, links: lks };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Sankey diagram shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let ns, lks;\ntry {\n  ns = typeof nodes === 'string' ? JSON.parse(nodes) : nodes;\n} catch (e) {\n  throw new Error('nodes must be a JSON array');\n}\ntry {\n  lks = typeof links === 'string' ? JSON.parse(links) : links;\n} catch (e) {\n  throw new Error('links must be a JSON array');\n}\nif (!Array.isArray(ns) || !Array.isArray(lks))\n  throw new Error('nodes and links must be JSON arrays');\nconst action = { type: 'sankey', nodes: ns, links: lks };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Sankey diagram shown below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000013",
@@ -886,14 +1388,37 @@
         "testValue": "Issue funnel"
       }
     ],
-    "code": "let rows;\ntry { rows = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { throw new Error('data must be a JSON array'); }\nif (!Array.isArray(rows) || rows.length === 0) throw new Error('data must be a non-empty JSON array');\nconst action = { type: 'funnel', data: rows };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Funnel chart shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let rows;\ntry {\n  rows = typeof data === 'string' ? JSON.parse(data) : data;\n} catch (e) {\n  throw new Error('data must be a JSON array');\n}\nif (!Array.isArray(rows) || rows.length === 0)\n  throw new Error('data must be a non-empty JSON array');\nconst action = { type: 'funnel', data: rows };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Funnel chart shown below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000014",
@@ -916,14 +1441,37 @@
         "testValue": "Language mix"
       }
     ],
-    "code": "let rows;\ntry { rows = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { throw new Error('data must be a JSON array'); }\nif (!Array.isArray(rows) || rows.length === 0) throw new Error('data must be a non-empty JSON array');\nconst action = { type: 'treemap', data: rows };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Treemap shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let rows;\ntry {\n  rows = typeof data === 'string' ? JSON.parse(data) : data;\n} catch (e) {\n  throw new Error('data must be a JSON array');\n}\nif (!Array.isArray(rows) || rows.length === 0)\n  throw new Error('data must be a non-empty JSON array');\nconst action = { type: 'treemap', data: rows };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Treemap shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000015",
@@ -960,14 +1508,37 @@
         "testValue": "Service dependencies"
       }
     ],
-    "code": "let ns, lks;\ntry { ns = typeof nodes === 'string' ? JSON.parse(nodes) : nodes; } catch (e) { throw new Error('nodes must be a JSON array'); }\ntry { lks = typeof links === 'string' ? JSON.parse(links) : links; } catch (e) { throw new Error('links must be a JSON array'); }\nif (!Array.isArray(ns) || !Array.isArray(lks)) throw new Error('nodes and links must be JSON arrays');\nconst action = { type: 'graph', nodes: ns, links: lks };\nif (String(directed).toLowerCase() === 'true') action.directed = true;\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Graph shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let ns, lks;\ntry {\n  ns = typeof nodes === 'string' ? JSON.parse(nodes) : nodes;\n} catch (e) {\n  throw new Error('nodes must be a JSON array');\n}\ntry {\n  lks = typeof links === 'string' ? JSON.parse(links) : links;\n} catch (e) {\n  throw new Error('links must be a JSON array');\n}\nif (!Array.isArray(ns) || !Array.isArray(lks))\n  throw new Error('nodes and links must be JSON arrays');\nconst action = { type: 'graph', nodes: ns, links: lks };\nif (String(directed).toLowerCase() === 'true') action.directed = true;\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Graph shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000016",
@@ -1011,14 +1582,37 @@
         "testValue": ""
       }
     ],
-    "code": "let dirs, sr;\ntry { dirs = typeof directions === 'string' ? JSON.parse(directions) : directions; } catch (e) { throw new Error('directions must be a JSON array'); }\ntry { sr = typeof series === 'string' ? JSON.parse(series) : series; } catch (e) { throw new Error('series must be a JSON array'); }\nif (!Array.isArray(dirs) || !Array.isArray(sr)) throw new Error('directions and series must be JSON arrays');\nconst action = { type: 'windrose', directions: dirs, series: sr };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nconst sn = seriesName == null ? '' : String(seriesName).trim();\nif (sn !== '') action.seriesName = sn;\nconst so = typeof sort === 'undefined' || sort == null ? '' : String(sort).trim().toLowerCase();\nif (so === 'asc' || so === 'desc' || so === 'none') action.sort = so;\nreturn 'Wind rose shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let dirs, sr;\ntry {\n  dirs = typeof directions === 'string' ? JSON.parse(directions) : directions;\n} catch (e) {\n  throw new Error('directions must be a JSON array');\n}\ntry {\n  sr = typeof series === 'string' ? JSON.parse(series) : series;\n} catch (e) {\n  throw new Error('series must be a JSON array');\n}\nif (!Array.isArray(dirs) || !Array.isArray(sr))\n  throw new Error('directions and series must be JSON arrays');\nconst action = { type: 'windrose', directions: dirs, series: sr };\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nconst sn = seriesName == null ? '' : String(seriesName).trim();\nif (sn !== '') action.seriesName = sn;\nconst so =\n  typeof sort === 'undefined' || sort == null\n    ? ''\n    : String(sort).trim().toLowerCase();\nif (so === 'asc' || so === 'desc' || so === 'none') action.sort = so;\nreturn (\n  'Wind rose shown below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1784332800000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000017",
@@ -1055,14 +1649,37 @@
         "testValue": "Region values"
       }
     ],
-    "code": "let geo, vals;\ntry { geo = typeof geoJson === 'string' ? JSON.parse(geoJson) : geoJson; } catch (e) { throw new Error('geoJson must be valid GeoJSON'); }\ntry { vals = typeof values === 'string' ? JSON.parse(values) : values; } catch (e) { throw new Error('values must be a JSON array'); }\nif (!geo || typeof geo !== 'object') throw new Error('geoJson must be a GeoJSON object');\nif (!Array.isArray(vals)) throw new Error('values must be a JSON array');\nconst action = { type: 'choropleth', geoJson: geo, values: vals };\nconst np = nameProperty == null ? '' : String(nameProperty).trim();\nif (np !== '') action.nameProperty = np;\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn 'Region map shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let geo, vals;\ntry {\n  geo = typeof geoJson === 'string' ? JSON.parse(geoJson) : geoJson;\n} catch (e) {\n  throw new Error('geoJson must be valid GeoJSON');\n}\ntry {\n  vals = typeof values === 'string' ? JSON.parse(values) : values;\n} catch (e) {\n  throw new Error('values must be a JSON array');\n}\nif (!geo || typeof geo !== 'object')\n  throw new Error('geoJson must be a GeoJSON object');\nif (!Array.isArray(vals)) throw new Error('values must be a JSON array');\nconst action = { type: 'choropleth', geoJson: geo, values: vals };\nconst np = nameProperty == null ? '' : String(nameProperty).trim();\nif (np !== '') action.nameProperty = np;\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nreturn (\n  'Region map shown below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "a1b2c3d4-e5f6-4a7b-8c9d-000000000018",
@@ -1099,14 +1716,37 @@
         "testValue": ""
       }
     ],
-    "code": "let pts;\ntry { pts = typeof points === 'string' ? JSON.parse(points) : points; } catch (e) { throw new Error('points must be a JSON array'); }\nif (!Array.isArray(pts) || pts.length === 0) throw new Error('points must be a non-empty JSON array');\nconst action = { type: 'geoheat', points: pts };\nconst r = Number(radius);\nif (isFinite(r) && r > 0) action.radius = r;\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nconst st = style == null ? '' : String(style).trim().toLowerCase();\nif (st === 'dark' || st === 'light') action.style = st;\nreturn 'Density map shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```';\n",
+    "code": "let pts;\ntry {\n  pts = typeof points === 'string' ? JSON.parse(points) : points;\n} catch (e) {\n  throw new Error('points must be a JSON array');\n}\nif (!Array.isArray(pts) || pts.length === 0)\n  throw new Error('points must be a non-empty JSON array');\nconst action = { type: 'geoheat', points: pts };\nconst r = Number(radius);\nif (isFinite(r) && r > 0) action.radius = r;\nconst t = title == null ? '' : String(title).trim();\nif (t !== '') action.title = t;\nconst st = style == null ? '' : String(style).trim().toLowerCase();\nif (st === 'dark' || st === 'light') action.style = st;\nreturn (\n  'Density map shown below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "VISUALIZATION",
     "tags": [
       "visualization"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "6b03d621-8f9f-5e0a-8176-f2ba00f863ae",
@@ -1133,10 +1773,33 @@
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "AGENT",
     "tags": [
       "util"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
   },
   {
     "toolId": "d3a1c7e2-4b8f-5d6a-9e0c-1f2b3a4c5d6e",
@@ -1163,9 +1826,199 @@
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
-    "category": "PRODUCTIVITY",
+    "category": "AGENT",
     "tags": [
       "util"
-    ]
+    ],
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    }
+  },
+  {
+    "toolId": "4fd98f7b-532f-45b0-b657-25784a85c54d",
+    "name": "askUserChoice",
+    "description": "Asks the user a multiple-choice question in the chat and returns the answer. The chat shows a dialog with 2-6 options (single or multiple selection, optionally a free-text 'Other' answer) and waits for the user within the shared approval wait (180 s by default). A timeout, a dismissal or a stopped response returns answered: false with the reason; an answer that arrives after the wait counts as a timeout. Outside the Spring AI Playground chat no dialog is available and the tool returns reason 'unavailable'. Returns: { answered: true, selected: [label], otherText? } or { answered: false, reason: 'timeout' | 'dismissed' | 'cancelled' | 'unavailable' | 'invalid-arguments' | 'interaction-budget', message }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "question",
+        "description": "The question shown to the user (max 500 characters).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "Which chart type should I use for the quarterly sales report?"
+      },
+      {
+        "name": "options",
+        "description": "JSON array of 2-6 options. Each option is a label string or an object {\"label\": \"...\", \"description\": \"...\"}. Labels must be unique (max 80 characters); descriptions are optional (max 200 characters).",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[{\"label\":\"Bar chart\",\"description\":\"Compare quarters side by side\"},{\"label\":\"Line chart\",\"description\":\"Show the trend over time\"},\"Table\"]"
+      },
+      {
+        "name": "header",
+        "description": "Optional short dialog title (max 60 characters).",
+        "required": false,
+        "type": "STRING",
+        "testValue": "Chart type"
+      },
+      {
+        "name": "multiSelect",
+        "description": "Allow selecting more than one option (default false).",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      },
+      {
+        "name": "allowOther",
+        "description": "Offer an 'Other' choice with a free-text answer (default false).",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      }
+    ],
+    "code": "const ALLOWED_OPTION_KEYS = ['label', 'description'];\n\nfunction textArg(value, field, maxChars, required) {\n  if (value == null) {\n    if (required) throw new Error(field + ' is required');\n    return null;\n  }\n  if (typeof value !== 'string') throw new Error(field + ' must be a string');\n  const trimmed = value.trim();\n  if (trimmed === '') {\n    if (required) throw new Error(field + ' is required');\n    return null;\n  }\n  if (trimmed.length > maxChars)\n    throw new Error(field + ' must be at most ' + maxChars + ' characters');\n  return trimmed;\n}\n\nfunction flagArg(value, field) {\n  if (value == null) return false;\n  if (typeof value !== 'boolean')\n    throw new Error(field + ' must be true or false');\n  return value;\n}\n\nfunction optionArg(item, position) {\n  const field = 'options[' + position + ']';\n  if (typeof item === 'string')\n    return { label: textArg(item, field, 80, true) };\n  if (item == null || typeof item !== 'object') {\n    throw new Error(\n      field + ' must be a label string or a {label, description} object'\n    );\n  }\n  for (const key of Object.keys(item)) {\n    if (!ALLOWED_OPTION_KEYS.includes(key)) {\n      throw new Error(\n        field + \" has unknown key '\" + key + \"'; allowed: label, description\"\n      );\n    }\n  }\n  const option = { label: textArg(item.label, field + '.label', 80, true) };\n  const description = textArg(\n    item.description,\n    field + '.description',\n    200,\n    false\n  );\n  if (description !== null) option.description = description;\n  return option;\n}\n\nfunction optionsArg(value) {\n  if (value == null) throw new Error('options is required');\n  if (typeof value === 'string') {\n    throw new Error(\n      'options must be a JSON array of labels or {label, description} objects, not a string'\n    );\n  }\n  const list = [];\n  for (const item of value) list.push(item);\n  if (list.length < 2 || list.length > 6) {\n    throw new Error('options must have 2 to 6 entries, got ' + list.length);\n  }\n  const seen = new Set();\n  return list.map((item, index) => {\n    const option = optionArg(item, index + 1);\n    const key = option.label.toLowerCase();\n    if (seen.has(key))\n      throw new Error(\n        \"option labels must be unique; '\" +\n          option.label +\n          \"' appears more than once\"\n      );\n    seen.add(key);\n    return option;\n  });\n}\n\nconst request = {\n  question: textArg(question, 'question', 500, true),\n  header: textArg(header, 'header', 60, false),\n  options: optionsArg(options),\n  multiSelect: flagArg(multiSelect, 'multiSelect'),\n  allowOther: flagArg(allowOther, 'allowOther'),\n};\n\nreturn {\n  answered: false,\n  reason: 'unavailable',\n  message:\n    'askUserChoice needs the Spring AI Playground chat to show its dialog. No dialog is available here, ' +\n    'so the question \"' +\n    request.question +\n    '\" with ' +\n    request.options.length +\n    ' options was not asked.',\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "AGENT",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": false
+  },
+  {
+    "toolId": "9d6b8d88-4f40-41e1-9b9f-83bd91806b18",
+    "name": "generateQrCode",
+    "description": "Encodes text or a URL as a QR code and shows it in the chat as an image card (SVG). Pure computation, no network. Uses byte mode with UTF-8, versions 1-20 (up to 858 bytes at error correction L, 382 at H), the smallest version that fits, and the mask with the lowest penalty score. Returns: the text 'QR code (version, error correction, mask, modules, bytes) shown below.' followed by a saip-action image card { type: 'image', url: 'data:image/svg+xml;base64,...', caption, alt }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "text",
+        "description": "Text or URL to encode (UTF-8, up to 858 bytes depending on errorCorrection).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "https://github.com/spring-ai-community/spring-ai-playground"
+      },
+      {
+        "name": "errorCorrection",
+        "description": "Error correction level: L (7%), M (15%, default), Q (25%) or H (30%).",
+        "required": false,
+        "type": "STRING",
+        "testValue": "M"
+      },
+      {
+        "name": "size",
+        "description": "Image width and height in pixels, 64-1024 (default 256).",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "256"
+      },
+      {
+        "name": "caption",
+        "description": "Optional caption shown as the card title (default 'QR code').",
+        "required": false,
+        "type": "STRING",
+        "testValue": "Spring AI Playground"
+      }
+    ],
+    "code": "const MAX_VERSION = 20;\nconst QUIET_ZONE = 4;\nconst LEVELS = {\n  L: { row: 0, bits: 1 },\n  M: { row: 1, bits: 0 },\n  Q: { row: 2, bits: 3 },\n  H: { row: 3, bits: 2 },\n};\nconst ECC_PER_BLOCK = [\n  [\n    0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30,\n    28, 28,\n  ],\n  [\n    0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26,\n    26, 26,\n  ],\n  [\n    0, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28,\n    26, 30,\n  ],\n  [\n    0, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28,\n    26, 28,\n  ],\n];\nconst BLOCK_COUNT = [\n  [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8],\n  [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16],\n  [0, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20],\n  [0, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25],\n];\nconst MASKS = [\n  (column, row) => (column + row) % 2 === 0,\n  (column, row) => row % 2 === 0,\n  (column, row) => column % 3 === 0,\n  (column, row) => (column + row) % 3 === 0,\n  (column, row) => (Math.floor(column / 3) + Math.floor(row / 2)) % 2 === 0,\n  (column, row) => ((column * row) % 2) + ((column * row) % 3) === 0,\n  (column, row) => (((column * row) % 2) + ((column * row) % 3)) % 2 === 0,\n  (column, row) => (((column + row) % 2) + ((column * row) % 3)) % 2 === 0,\n];\nconst MASK_PERIOD = 12;\n\nconst GF_EXP = new Array(512);\nconst GF_LOG = new Array(256);\nfor (let i = 0, value = 1; i < 255; i++) {\n  GF_EXP[i] = GF_EXP[i + 255] = value;\n  GF_LOG[value] = i;\n  value = (value << 1) ^ (value & 0x80 ? 0x11d : 0);\n}\nconst gfMultiply = (left, right) =>\n  left === 0 || right === 0 ? 0 : GF_EXP[GF_LOG[left] + GF_LOG[right]];\n\nfunction utf8Bytes(value) {\n  let encoded;\n  try {\n    encoded = encodeURIComponent(value);\n  } catch (e) {\n    throw new Error('text contains an unpaired surrogate');\n  }\n  return encoded\n    .match(/%[0-9A-F]{2}|[^%]/g)\n    .map((part) =>\n      part.length === 3 ? parseInt(part.slice(1), 16) : part.charCodeAt(0)\n    );\n}\n\nfunction totalCodewords(version) {\n  let modules = (16 * version + 128) * version + 64;\n  if (version >= 2) {\n    const aligns = Math.floor(version / 7) + 2;\n    modules -= (25 * aligns - 10) * aligns - 55 + (version >= 7 ? 36 : 0);\n  }\n  return Math.floor(modules / 8);\n}\n\nconst eccLength = (version, level) => ECC_PER_BLOCK[level.row][version];\nconst blockCount = (version, level) => BLOCK_COUNT[level.row][version];\nconst dataCapacity = (version, level) =>\n  totalCodewords(version) -\n  eccLength(version, level) * blockCount(version, level);\nconst countBits = (version) => (version < 10 ? 8 : 16);\n\nfunction dataCodewords(bytes, version, level) {\n  const bits = [];\n  const append = (value, length) => {\n    for (let i = length - 1; i >= 0; i--) bits.push((value >>> i) & 1);\n  };\n  const capacity = dataCapacity(version, level) * 8;\n  append(0b0100, 4);\n  append(bytes.length, countBits(version));\n  bytes.forEach((byte) => append(byte, 8));\n  append(0, Math.min(4, capacity - bits.length));\n  append(0, (8 - (bits.length % 8)) % 8);\n  for (let pad = 0xec; bits.length < capacity; pad ^= 0xec ^ 0x11)\n    append(pad, 8);\n  const codewords = [];\n  for (let i = 0; i < bits.length; i += 8)\n    codewords.push(parseInt(bits.slice(i, i + 8).join(''), 2));\n  return codewords;\n}\n\nfunction eccCodewords(data, degree) {\n  const generator = new Array(degree).fill(0);\n  generator[degree - 1] = 1;\n  for (let i = 0, root = 1; i < degree; i++, root = gfMultiply(root, 2)) {\n    for (let j = 0; j < degree; j++)\n      generator[j] = gfMultiply(generator[j], root) ^ (generator[j + 1] ?? 0);\n  }\n  const remainder = new Array(degree).fill(0);\n  for (const byte of data) {\n    const factor = byte ^ remainder.shift();\n    remainder.push(0);\n    generator.forEach((coefficient, i) => {\n      remainder[i] ^= gfMultiply(coefficient, factor);\n    });\n  }\n  return remainder;\n}\n\nfunction interleave(data, version, level) {\n  const count = blockCount(version, level);\n  const ecc = eccLength(version, level);\n  const shortBlocks = count - (totalCodewords(version) % count);\n  const shortLength = Math.floor(totalCodewords(version) / count) - ecc;\n  const blocks = [];\n  for (let i = 0, offset = 0; i < count; i++) {\n    const block = data.slice(\n      offset,\n      (offset += shortLength + (i < shortBlocks ? 0 : 1))\n    );\n    blocks.push({ data: block, ecc: eccCodewords(block, ecc) });\n  }\n  const result = [];\n  for (let i = 0; i <= shortLength; i++)\n    blocks.forEach((block) => {\n      if (i < block.data.length) result.push(block.data[i]);\n    });\n  for (let i = 0; i < ecc; i++)\n    blocks.forEach((block) => result.push(block.ecc[i]));\n  return result;\n}\n\nfunction formatModules(size, formatData, setModule) {\n  let remainder = formatData;\n  for (let i = 0; i < 10; i++)\n    remainder = (remainder << 1) ^ ((remainder >>> 9) * 0x537);\n  const bits = ((formatData << 10) | remainder) ^ 0x5412;\n  const bit = (index) => ((bits >>> index) & 1) === 1;\n  for (let i = 0; i < 15; i++) {\n    if (i < 6) setModule(8, i, bit(i));\n    else if (i < 8) setModule(8, i + 1, bit(i));\n    else setModule(i === 8 ? 7 : 14 - i, 8, bit(i));\n    if (i < 8) setModule(size - 1 - i, 8, bit(i));\n    else setModule(8, size - 15 + i, bit(i));\n  }\n  setModule(8, size - 8, true);\n}\n\nfunction buildMatrix(version, size, codewords) {\n  const dark = Array.from({ length: size }, () => new Array(size).fill(false));\n  const reserved = Array.from({ length: size }, () =>\n    new Array(size).fill(false)\n  );\n  const setFunction = (column, row, value) => {\n    dark[row][column] = value;\n    reserved[row][column] = true;\n  };\n  for (let i = 0; i < size; i++) {\n    setFunction(6, i, i % 2 === 0);\n    setFunction(i, 6, i % 2 === 0);\n  }\n  const square = (centerColumn, centerRow, radius, isDark) => {\n    for (let rowOffset = -radius; rowOffset <= radius; rowOffset++) {\n      for (let columnOffset = -radius; columnOffset <= radius; columnOffset++) {\n        const column = centerColumn + columnOffset;\n        const row = centerRow + rowOffset;\n        if (column >= 0 && column < size && row >= 0 && row < size) {\n          setFunction(\n            column,\n            row,\n            isDark(Math.max(Math.abs(columnOffset), Math.abs(rowOffset)))\n          );\n        }\n      }\n    }\n  };\n  [\n    [3, 3],\n    [size - 4, 3],\n    [3, size - 4],\n  ].forEach(([column, row]) =>\n    square(column, row, 4, (ring) => ring !== 2 && ring !== 4)\n  );\n  if (version > 1) {\n    const count = Math.floor(version / 7) + 2;\n    const step =\n      Math.floor((version * 8 + count * 3 + 5) / (count * 4 - 4)) * 2;\n    const centers = [6];\n    for (let position = size - 7; centers.length < count; position -= step)\n      centers.splice(1, 0, position);\n    const last = count - 1;\n    centers.forEach((centerRow, rowIndex) =>\n      centers.forEach((centerColumn, columnIndex) => {\n        const finderCorner =\n          (rowIndex === 0 && (columnIndex === 0 || columnIndex === last)) ||\n          (rowIndex === last && columnIndex === 0);\n        if (!finderCorner)\n          square(centerColumn, centerRow, 2, (ring) => ring !== 1);\n      })\n    );\n  }\n  formatModules(size, 0, setFunction);\n  if (version >= 7) {\n    let remainder = version;\n    for (let i = 0; i < 12; i++)\n      remainder = (remainder << 1) ^ ((remainder >>> 11) * 0x1f25);\n    for (let i = 0; i < 18; i++) {\n      const bit = ((((version << 12) | remainder) >>> i) & 1) === 1;\n      setFunction(size - 11 + (i % 3), Math.floor(i / 3), bit);\n      setFunction(Math.floor(i / 3), size - 11 + (i % 3), bit);\n    }\n  }\n  let bitIndex = 0;\n  for (let right = size - 1; right >= 1; right -= 2) {\n    if (right === 6) right = 5;\n    for (let step = 0; step < size; step++) {\n      const row = ((right + 1) & 2) === 0 ? size - 1 - step : step;\n      for (const column of [right, right - 1]) {\n        if (reserved[row][column] || bitIndex >= codewords.length * 8) continue;\n        dark[row][column] =\n          ((codewords[bitIndex >>> 3] >>> (7 - (bitIndex & 7))) & 1) === 1;\n        bitIndex++;\n      }\n    }\n  }\n  const lines = {\n    rows: [],\n    columns: new Array(size).fill(''),\n    freeRows: [],\n    freeColumns: new Array(size).fill(''),\n  };\n  for (let row = 0; row < size; row++) {\n    let rowLine = '';\n    let freeLine = '';\n    for (let column = 0; column < size; column++) {\n      const module = dark[row][column] ? '1' : '0';\n      const open = reserved[row][column] ? '0' : '1';\n      rowLine += module;\n      freeLine += open;\n      lines.columns[column] += module;\n      lines.freeColumns[column] += open;\n    }\n    lines.rows.push(rowLine);\n    lines.freeRows.push(freeLine);\n  }\n  return lines;\n}\n\nfunction applyMask(line, free, mask, index, transposed) {\n  let period = '';\n  for (let i = 0; i < MASK_PERIOD; i++)\n    period += (transposed ? MASKS[mask](index, i) : MASKS[mask](i, index))\n      ? '1'\n      : '0';\n  const pattern = period\n    .repeat(Math.ceil(line.length / MASK_PERIOD))\n    .slice(0, line.length);\n  const masked =\n    BigInt('0b' + line) ^ (BigInt('0b' + pattern) & BigInt('0b' + free));\n  return masked.toString(2).padStart(line.length, '0');\n}\n\nfunction maskedLines(lines, size, level, mask) {\n  const rows = lines.rows.map((line, row) =>\n    applyMask(line, lines.freeRows[row], mask, row, false)\n  );\n  const columns = lines.columns.map((line, column) =>\n    applyMask(line, lines.freeColumns[column], mask, column, true)\n  );\n  formatModules(size, (level.bits << 3) | mask, (column, row, dark) => {\n    const bit = dark ? '1' : '0';\n    rows[row] = rows[row].slice(0, column) + bit + rows[row].slice(column + 1);\n    columns[column] =\n      columns[column].slice(0, row) + bit + columns[column].slice(row + 1);\n  });\n  return { rows, columns };\n}\n\nconst countOnes = (text) => text.replace(/0/g, '').length;\n\nfunction penalty({ rows, columns }, size) {\n  let score = 0;\n  for (const line of rows.concat(columns)) {\n    for (const run of line.match(/0{5,}|1{5,}/g) || []) score += run.length - 2;\n    score +=\n      40 *\n      (('0000' + line + '0000').match(/(?=10111010000|00001011101)/g) || [])\n        .length;\n  }\n  const pairs = (1n << BigInt(size - 1)) - 1n;\n  const rowBits = rows.map((line) => BigInt('0b' + line));\n  for (let row = 0; row < size - 1; row++) {\n    const same = ~(rowBits[row] ^ rowBits[row + 1]);\n    score +=\n      3 *\n      countOnes(\n        (\n          same &\n          (same >> 1n) &\n          ~(rowBits[row] ^ (rowBits[row] >> 1n)) &\n          pairs\n        ).toString(2)\n      );\n  }\n  const darkPercent = (countOnes(rows.join('')) * 100) / (size * size);\n  return score + 10 * Math.floor(Math.abs(darkPercent - 50) / 5);\n}\n\nfunction toSvg(rows, size, pixels) {\n  const dimension = size + QUIET_ZONE * 2;\n  let path = '';\n  rows.forEach((line, row) => {\n    for (const run of line.matchAll(/1+/g)) {\n      path +=\n        'M' +\n        (run.index + QUIET_ZONE) +\n        ' ' +\n        (row + QUIET_ZONE) +\n        'h' +\n        run[0].length +\n        'v1h-' +\n        run[0].length +\n        'z';\n    }\n  });\n  return (\n    '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ' +\n    dimension +\n    ' ' +\n    dimension +\n    '\" width=\"' +\n    pixels +\n    '\" height=\"' +\n    pixels +\n    '\" shape-rendering=\"crispEdges\"><rect width=\"' +\n    dimension +\n    '\" height=\"' +\n    dimension +\n    '\" fill=\"#ffffff\"/><path fill=\"#000000\" d=\"' +\n    path +\n    '\"/></svg>'\n  );\n}\n\nif (text == null || String(text) === '') throw new Error('text is required');\nconst content = String(text);\nconst levelName =\n  errorCorrection == null || String(errorCorrection).trim() === ''\n    ? 'M'\n    : String(errorCorrection).trim().toUpperCase();\nconst level = LEVELS[levelName];\nif (!level) throw new Error('errorCorrection must be one of L, M, Q, H');\nconst pixels = size == null || size === '' ? 256 : Number(size);\nif (!Number.isInteger(pixels) || pixels < 64 || pixels > 1024)\n  throw new Error('size must be an integer between 64 and 1024');\nconst bytes = utf8Bytes(content);\nconst fits = (version) =>\n  4 + countBits(version) + bytes.length * 8 <= dataCapacity(version, level) * 8;\nlet version = 1;\nwhile (version <= MAX_VERSION && !fits(version)) version++;\nif (version > MAX_VERSION) {\n  const limit = Math.floor(\n    (dataCapacity(MAX_VERSION, level) * 8 - 4 - countBits(MAX_VERSION)) / 8\n  );\n  throw new Error(\n    'text is ' +\n      bytes.length +\n      ' bytes in UTF-8; at most ' +\n      limit +\n      ' bytes fit with error correction ' +\n      levelName\n  );\n}\nconst moduleCount = version * 4 + 17;\nconst lines = buildMatrix(\n  version,\n  moduleCount,\n  interleave(dataCodewords(bytes, version, level), version, level)\n);\nlet best = null;\nfor (let mask = 0; mask < 8; mask++) {\n  const candidate = maskedLines(lines, moduleCount, level, mask);\n  const score = penalty(candidate, moduleCount);\n  if (best === null || score < best.score)\n    best = { rows: candidate.rows, score, mask };\n}\nconst action = {\n  type: 'image',\n  url:\n    'data:image/svg+xml;base64,' + btoa(toSvg(best.rows, moduleCount, pixels)),\n  caption:\n    caption == null || String(caption).trim() === ''\n      ? 'QR code'\n      : String(caption).trim(),\n  alt:\n    'QR code: ' +\n    (content.length > 120 ? content.slice(0, 117) + '...' : content),\n};\nreturn (\n  'QR code (version ' +\n  version +\n  ', error correction ' +\n  levelName +\n  ', mask ' +\n  best.mask +\n  ', ' +\n  moduleCount +\n  'x' +\n  moduleCount +\n  ' modules, ' +\n  bytes.length +\n  ' bytes) shown below.\\n\\n```saip-action\\n' +\n  JSON.stringify(action) +\n  '\\n```'\n);",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "VISUALIZATION",
+    "tags": [
+      "visualization"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "tool-safety-helpers/v1#encoding"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "VISUALIZATION"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": false
   }
 ]

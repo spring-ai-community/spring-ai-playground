@@ -1,0 +1,38 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://apis\\.data\\.go\\.kr/1741000/DisasterMsg3/getDisasterMsg1List\\?serviceKey=[^&]+&pageNo=1&numOfRows=10&type=json$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "header": {
+          "resultCode": "00",
+          "resultMsg": "NORMAL SERVICE"
+        },
+        "body": {
+          "totalCount": 2,
+          "pageNo": 1,
+          "numOfRows": 10,
+          "items": [
+            {
+              "SN": "218345",
+              "CREATE_DATE": "2026/05/13 07:42:11",
+              "MSG": "[서울특별시] 오늘 07시 호우주의보 발효. 하천변 산책로 이용 자제 등 안전에 유의하시기 바랍니다.",
+              "EMRG_STEP_NAME": "안전안내",
+              "DST_SE_NAME": "호우",
+              "LOCATION_NAME": "서울특별시 전체"
+            },
+            {
+              "SN": "218339",
+              "CREATE_DATE": "2026/05/13 06:15:03",
+              "MSG": "[강원특별자치도] 산불 발생. 인근 주민은 안전한 곳으로 대피 바랍니다.",
+              "EMRG_STEP_NAME": "긴급재난",
+              "DST_SE_NAME": "산불",
+              "LOCATION_NAME": "강원특별자치도 강릉시"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

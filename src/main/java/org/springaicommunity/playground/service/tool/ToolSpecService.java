@@ -42,6 +42,7 @@ import org.springaicommunity.playground.SpringAiPlaygroundOptions.NetworkPolicy;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionParams;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionResult;
+import org.springaicommunity.playground.service.tool.runtime.ToolHttpTransport;
 import org.springaicommunity.playground.service.tool.policy.EffectivePolicyResolver;
 import org.springaicommunity.playground.service.tool.policy.EffectivePolicyResolver.EffectivePolicy;
 import org.springaicommunity.playground.service.tool.policy.EffectivePolicyResolver.Overrides;
@@ -154,7 +155,8 @@ public class ToolSpecService {
             SandboxPostureCalculator postureCalculator,
             ObservationRegistry observationRegistry,
             DefaultIntegrityVerifier integrityVerifier, ToolCategoryCatalog categoryCatalog,
-            ToolWorkspace toolWorkspace, ToolActivationCalculator activationCalculator)
+            ToolWorkspace toolWorkspace, ToolActivationCalculator activationCalculator,
+            ObjectProvider<ToolHttpTransport> httpTransportProvider)
             throws ClassNotFoundException {
         this.mcpSyncServer = syncServerProvider.getIfAvailable();
         this.mcpAsyncServer = asyncServerProvider.getIfAvailable();
@@ -174,7 +176,8 @@ public class ToolSpecService {
         this.categoryCatalog = categoryCatalog;
         this.activationCalculator = activationCalculator;
         this.jsToolExecutor = new JsToolExecutor(playgroundOptions.toolStudio().timeoutSeconds(),
-                this.sandboxBaseline, toolWorkspace.base());
+                this.sandboxBaseline, toolWorkspace.base(),
+                httpTransportProvider.getIfAvailable(() -> ToolHttpTransport.LIVE));
     }
 
     public record ToolDraftInput(
@@ -792,7 +795,10 @@ public class ToolSpecService {
         staticVariables.forEach(entry -> {
             if (entry.getKey() != null && !entry.getKey().isBlank()) mergedDeclaredNames.add(entry.getKey());
         });
-        JsExecutionParams jsExecutionParams = new JsExecutionParams(mergeParams, jsCode, mergedDeclaredNames);
+        Set<String> staticVariableNames = staticVariables.stream().map(Map.Entry::getKey)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        JsExecutionParams jsExecutionParams = new JsExecutionParams(mergeParams, jsCode, mergedDeclaredNames,
+                staticVariableNames);
         EffectivePolicy policy = this.policyResolver.resolve(this.sandboxBaseline, null,
                 toResolverOverrides(sandboxOverrides));
         java.nio.file.Path overrideBase = sandboxOverrides == null

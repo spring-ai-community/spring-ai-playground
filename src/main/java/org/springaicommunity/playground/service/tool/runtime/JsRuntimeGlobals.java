@@ -19,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -39,6 +40,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.StringReader;
+import java.math.BigInteger;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -48,6 +50,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -64,15 +67,18 @@ public final class JsRuntimeGlobals {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
     private static final Set<String> SUPPORTED_HASHES =
-            Set.of("SHA-256", "SHA-384", "SHA-512");
+            Set.of("SHA-256", "SHA-384", "SHA-512", "SHA-1", "MD5", "SHA3-256", "SHA3-512");
+    private static final Set<String> SUPPORTED_HMAC_HASHES =
+            Set.of("SHA-256", "SHA-384", "SHA-512", "SHA-1");
     private static final int MAX_RANDOM_BYTES = 65536;
     private static final NetworkPolicy STRICT_FALLBACK =
             new NetworkPolicy("strict", Set.of(), Set.of());
 
     private JsRuntimeGlobals() {}
 
-    public static void installAll(Value bindings, EffectivePolicy policy, SafeFs.FsScope fsScope) {
-        installFetch(bindings, policy);
+    public static void installAll(Value bindings, EffectivePolicy policy, SafeFs.FsScope fsScope,
+                                  ToolHttpTransport transport) {
+        installFetch(bindings, policy, transport);
         installUrl(bindings);
         installBase64(bindings);
         installCrypto(bindings);
@@ -88,9 +94,11 @@ public final class JsRuntimeGlobals {
 
         Map<String, Object> safety = new LinkedHashMap<>();
         safety.put("parser", ProxyObject.fromMap(parser));
+        JsUtilityHelpers.install(safety, parser);
         if (policy != null && (policy.fileRead() || policy.fileWrite()) && fsScope != null) {
             safety.put("fs", fsProxy(policy, fsScope));
         }
+        JsDocumentHelpers.install(safety, policy, fsScope);
         bindings.putMember("safety", ProxyObject.fromMap(safety));
     }
 
@@ -100,14 +108,7 @@ public final class JsRuntimeGlobals {
         fs.put("readRoots", (ProxyExecutable) args -> ProxyArray.fromArray(
                 (Object[]) scope.readRoots().stream().map(Path::toString).toArray(String[]::new)));
         if (policy.fileRead()) {
-            fs.put("readText", (ProxyExecutable) args -> {
-                try {
-                    return SafeFs.readText(scope, args.length > 0 ? args[0].asString() : null);
-                } catch (java.io.IOException e) {
-                    throw new JsHelperException(JsHelperException.Kind.HELPER_RUNTIME, "safety.fs.readText",
-                            "io", "safety.fs.readText: " + e.getMessage(), e);
-                }
-            });
+            fs.put("readText", (ProxyExecutable) args -> JsFsBinaryHelpers.readText(scope, args));
             fs.put("list", (ProxyExecutable) args -> {
                 try {
                     String dir = args.length > 0 && !args[0].isNull() ? args[0].asString() : ".";
@@ -353,6 +354,7 @@ public final class JsRuntimeGlobals {
                 }
             });
         }
+        JsFsBinaryHelpers.install(fs, policy, scope);
         return ProxyObject.fromMap(fs);
     }
 
@@ -462,14 +464,14 @@ public final class JsRuntimeGlobals {
         return ProxyObject.fromMap(out);
     }
 
-    public static void installFetch(Value bindings, EffectivePolicy policy) {
+    public static void installFetch(Value bindings, EffectivePolicy policy, ToolHttpTransport transport) {
         if (policy == null || !policy.allowNetworkIo()) return;
         NetworkPolicy net = policy.network() == null ? STRICT_FALLBACK : policy.network();
         if ("blocked".equalsIgnoreCase(net.egressLevel())) return;
-        bindings.putMember("fetch", (ProxyExecutable) args -> jsFetch(args, net));
+        bindings.putMember("fetch", (ProxyExecutable) args -> jsFetch(args, net, transport));
     }
 
-    private static Object jsFetch(Value[] args, NetworkPolicy net) {
+    private static Object jsFetch(Value[] args, NetworkPolicy net, ToolHttpTransport transport) {
         if (args.length == 0 || args[0] == null || args[0].isNull()) {
             throw new JsHelperException(JsHelperException.Kind.INVALID_INPUT, "fetch", "missing-url",
                     "[fetch] missing url argument");
@@ -518,7 +520,7 @@ public final class JsRuntimeGlobals {
             throw new JsHelperException(JsHelperException.Kind.INVALID_INPUT, "fetch", "invalid-url",
                     "[fetch] invalid url: " + url);
         }
-        return buildResponseProxy(SafeHttpFetch.fetch(uri, method, headers, body, net), maxLength, startIndex);
+        return buildResponseProxy(transport.fetch(uri, method, headers, body, net), maxLength, startIndex);
     }
 
     private static Object buildResponseProxy(FetchResponse resp, Integer maxLength, Integer startIndex) {
@@ -903,7 +905,7 @@ public final class JsRuntimeGlobals {
                     "unsupported-algorithm",
                     "crypto.subtle.importKey: only HMAC supported, got: " + algName);
         }
-        if (!SUPPORTED_HASHES.contains(hashAlg)) {
+        if (!SUPPORTED_HMAC_HASHES.contains(hashAlg)) {
             throw new JsHelperException(JsHelperException.Kind.INVALID_INPUT, "crypto.subtle.importKey",
                     "unsupported-hash", "crypto.subtle.importKey: unsupported hash: " + hashAlg);
         }
@@ -938,23 +940,46 @@ public final class JsRuntimeGlobals {
             throw new JsHelperException(JsHelperException.Kind.INVALID_INPUT, "crypto.getRandomValues",
                     "missing-args", "crypto.getRandomValues: missing argument");
         }
-        Value arr = args[0];
-        if (!arr.hasArrayElements()) {
+        Value typedArray = args[0];
+        if (!typedArray.hasArrayElements()) {
             throw new JsHelperException(JsHelperException.Kind.INVALID_INPUT, "crypto.getRandomValues",
                     "not-array", "crypto.getRandomValues: argument must be an array-like typed array");
         }
-        int n = (int) arr.getArraySize();
-        if (n > MAX_RANDOM_BYTES) {
+        int length = (int) typedArray.getArraySize();
+        int bytesPerElement = randomElementWidth(typedArray);
+        if ((long) length * bytesPerElement > MAX_RANDOM_BYTES) {
             throw new JsHelperException(JsHelperException.Kind.INVALID_INPUT, "crypto.getRandomValues",
                     "array-too-large",
-                    "crypto.getRandomValues: array too large (max " + MAX_RANDOM_BYTES + ")");
+                    "crypto.getRandomValues: array too large (max " + MAX_RANDOM_BYTES + " bytes)");
         }
-        byte[] bytes = new byte[n];
+        byte[] bytes = new byte[length * bytesPerElement];
         RANDOM.nextBytes(bytes);
-        for (int i = 0; i < n; i++) {
-            arr.setArrayElement(i, bytes[i] & 0xFF);
+        Value bigIntConstructor = bytesPerElement == 8
+                ? Context.getCurrent().getBindings("js").getMember("BigInt") : null;
+        for (int index = 0; index < length; index++) {
+            BigInteger unsigned = new BigInteger(1,
+                    Arrays.copyOfRange(bytes, index * bytesPerElement, (index + 1) * bytesPerElement));
+            if (bigIntConstructor != null) {
+                typedArray.setArrayElement(index, bigIntConstructor.execute(unsigned.toString()));
+            } else {
+                typedArray.setArrayElement(index, unsigned.longValue());
+            }
         }
-        return arr;
+        return typedArray;
+    }
+
+    private static int randomElementWidth(Value typedArray) {
+        String typeName = typedArray.getMetaObject() == null
+                ? "" : typedArray.getMetaObject().getMetaSimpleName();
+        return switch (typeName) {
+            case "Int16Array", "Uint16Array" -> 2;
+            case "Int32Array", "Uint32Array" -> 4;
+            case "BigInt64Array", "BigUint64Array" -> 8;
+            case "Float16Array", "Float32Array", "Float64Array" -> throw new JsHelperException(
+                    JsHelperException.Kind.INVALID_INPUT, "crypto.getRandomValues", "not-integer-array",
+                    "crypto.getRandomValues: argument must be an integer typed array, got " + typeName);
+            default -> 1;
+        };
     }
 
     private static String normalizeAlgorithm(Value v) {

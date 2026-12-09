@@ -118,9 +118,59 @@ spring:
             - java.lang.ClassLoader         # defineClass — sandbox escape vector
             - java.util.ServiceLoader       # SPI load — instantiates arbitrary classes from classpath
             - java.util.spi.*               # Service Provider Interface — same risk
+            - java.lang.ProcessHandle                           # lists and kills operating system processes
+            - java.lang.Module                                  # Module.getClassLoader
+            - java.lang.ModuleLayer                             # ModuleLayer.findLoader
+            - java.lang.management.*                            # JVM arguments, MBeans, heap dumps
+            - java.lang.foreign.*                               # native memory and native calls
+            - java.lang.instrument.*                            # class redefinition
+            - java.lang.module.*                                # module readers that open files
+            - java.lang.ref.*                                   # Cleaner threads and reference queues
+            - java.util.Formatter                               # Formatter(fileName) writes files
+            - java.util.Timer                                   # background thread
+            - java.util.ResourceBundle                          # loads classes and property files from the classpath
+            - java.util.PropertyResourceBundle                  # same risk
+            - java.util.ListResourceBundle                      # same risk
+            - java.util.logging.*                               # FileHandler writes files, SocketHandler opens sockets
+            - java.util.prefs.*                                 # per-user preference store on disk
+            - java.util.jar.*                                   # opens archives on disk
+            - java.util.zip.ZipFile                             # opens archives on disk
+            - java.util.concurrent.Executors                    # thread pools bypass allow-create-thread
+            - java.util.concurrent.ForkJoinPool                 # same risk
+            - java.util.concurrent.ThreadPoolExecutor           # same risk
+            - java.util.concurrent.ScheduledThreadPoolExecutor  # same risk
+            - java.lang.Integer                                        # Integer.getInteger reads system properties
+            - java.lang.Long                                           # Long.getLong reads system properties
+            - java.lang.Boolean                                        # Boolean.getBoolean reads system properties
+            - java.lang.IO                                             # reads and writes the process console
+            - java.lang.Package                                        # lists the packages loaded on the classpath
+            - java.lang.SecurityManager                                # hands out the current thread group
+            - java.lang.StackWalker                                    # walks host stack frames and their classes
+            - java.lang.annotation.*                                   # reflection support types
+            - java.lang.constant.*                                     # descriptors that resolve to classes and method handles
+            - java.lang.runtime.*                                      # bootstrap methods for dynamic call sites
+            - java.lang.classfile.*                                    # builds class files and reads or writes them on disk
+            - java.text.spi.*                                          # Service Provider Interface
+            - java.time.zone.ZoneRulesProvider                         # registers time zone rules for the whole JVM
+            - java.util.Locale                                         # Locale.setDefault changes the locale of the whole JVM
+            - java.util.TimeZone                                       # TimeZone.setDefault changes the time zone of the whole JVM
+            - java.util.SimpleTimeZone                                 # inherits TimeZone.setDefault
+            - java.util.Scanner                                        # Scanner(File) and Scanner(Path) read files
+            - java.util.concurrent.Executor                            # runs work on other threads
+            - java.util.concurrent.CompletableFuture                   # runs work on the common pool and starts a scheduler thread
+            - java.util.concurrent.ForkJoinTask                        # runs work on the common pool
+            - java.util.concurrent.RecursiveAction                     # same risk
+            - java.util.concurrent.RecursiveTask                       # same risk
+            - java.util.concurrent.CountedCompleter                    # same risk
+            - java.util.concurrent.ForkJoinWorkerThread                # a thread class
+            - java.util.concurrent.SubmissionPublisher                 # delivers on the common pool
+            - java.util.concurrent.StructuredTaskScope                 # forks virtual threads
+            - java.util.concurrent.atomic.AtomicIntegerFieldUpdater    # reflective field access
+            - java.util.concurrent.atomic.AtomicLongFieldUpdater       # same risk
+            - java.util.concurrent.atomic.AtomicReferenceFieldUpdater  # same risk
           allow-classes:
             # Safe core packages — pure compute, no I/O capability
-            - java.lang.*                  # String, StringBuilder, System.getProperty, etc.
+            - java.lang.*                  # String, StringBuilder, Math, etc.
             - java.math.*                  # BigDecimal, BigInteger, etc.
             - java.time.*                  # Instant, Duration, ZonedDateTime, etc.
             - java.util.*                  # List, Map, Set, UUID, Base64, Collections, etc.

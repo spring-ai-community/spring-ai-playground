@@ -1,0 +1,25 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai/releases/latest$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "tag_name": "v1.1.0",
+        "name": "v1.1.0",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-11-12T16:00:00Z",
+        "html_url": "https://github.com/spring-projects/spring-ai/releases/tag/v1.1.0",
+        "body": "## New Features\n* MCP annotations\n* Structured output improvements",
+        "assets": [
+          {
+            "name": "spring-ai-bom-1.1.0.pom",
+            "size": 18342,
+            "browser_download_url": "https://github.com/spring-projects/spring-ai/releases/download/v1.1.0/spring-ai-bom-1.1.0.pom"
+          }
+        ]
+      }
+    }
+  ]
+}

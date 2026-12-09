@@ -1,0 +1,71 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.frankfurter\\.dev/v2/rates\\?base=USD&quotes=KRW,EUR&from=2026-11-02&to=2026-11-06$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "date": "2026-11-02",
+          "base": "USD",
+          "quote": "EUR",
+          "rate": 0.8641
+        },
+        {
+          "date": "2026-11-02",
+          "base": "USD",
+          "quote": "KRW",
+          "rate": 1442.18
+        },
+        {
+          "date": "2026-11-03",
+          "base": "USD",
+          "quote": "EUR",
+          "rate": 0.8655
+        },
+        {
+          "date": "2026-11-03",
+          "base": "USD",
+          "quote": "KRW",
+          "rate": 1447.6
+        },
+        {
+          "date": "2026-11-04",
+          "base": "USD",
+          "quote": "EUR",
+          "rate": 0.8673
+        },
+        {
+          "date": "2026-11-04",
+          "base": "USD",
+          "quote": "KRW",
+          "rate": 1451.02
+        },
+        {
+          "date": "2026-11-05",
+          "base": "USD",
+          "quote": "EUR",
+          "rate": 0.8669
+        },
+        {
+          "date": "2026-11-05",
+          "base": "USD",
+          "quote": "KRW",
+          "rate": 1453.95
+        },
+        {
+          "date": "2026-11-06",
+          "base": "USD",
+          "quote": "EUR",
+          "rate": 0.8648
+        },
+        {
+          "date": "2026-11-06",
+          "base": "USD",
+          "quote": "KRW",
+          "rate": 1449.33
+        }
+      ]
+    }
+  ]
+}

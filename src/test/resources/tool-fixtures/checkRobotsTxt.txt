@@ -1,0 +1,11 @@
+# comment
+User-agent: *
+Disallow: /private/
+Allow: /private/public-page
+Crawl-delay: 5
+
+User-agent: Googlebot
+User-agent: Bingbot
+Disallow: /*.pdf$
+
+Sitemap: https://example.com/sitemap.xml

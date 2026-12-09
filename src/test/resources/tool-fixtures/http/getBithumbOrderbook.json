@@ -1,0 +1,61 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.bithumb\\.com/public/orderbook/BTC_KRW\\?count=5$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "status": "0000",
+        "data": {
+          "timestamp": "1778649150456",
+          "payment_currency": "KRW",
+          "order_currency": "BTC",
+          "bids": [
+            {
+              "price": "145200000",
+              "quantity": "0.1203"
+            },
+            {
+              "price": "145190000",
+              "quantity": "0.5"
+            },
+            {
+              "price": "145180000",
+              "quantity": "0.0423"
+            },
+            {
+              "price": "145170000",
+              "quantity": "1.01"
+            },
+            {
+              "price": "145160000",
+              "quantity": "0.2"
+            }
+          ],
+          "asks": [
+            {
+              "price": "145210000",
+              "quantity": "0.0871"
+            },
+            {
+              "price": "145220000",
+              "quantity": "0.3"
+            },
+            {
+              "price": "145230000",
+              "quantity": "0.0102"
+            },
+            {
+              "price": "145240000",
+              "quantity": "0.75"
+            },
+            {
+              "price": "145250000",
+              "quantity": "0.4"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

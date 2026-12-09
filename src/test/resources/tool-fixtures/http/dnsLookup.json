@@ -1,0 +1,31 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://cloudflare-dns\\.com/dns-query\\?name=example\\.com&type=MX$",
+      "status": 200,
+      "contentType": "application/dns-json",
+      "json": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": true,
+        "CD": false,
+        "Question": [
+          {
+            "name": "example.com",
+            "type": 15
+          }
+        ],
+        "Answer": [
+          {
+            "name": "example.com",
+            "type": 15,
+            "TTL": 86400,
+            "data": "0 ."
+          }
+        ]
+      }
+    }
+  ]
+}

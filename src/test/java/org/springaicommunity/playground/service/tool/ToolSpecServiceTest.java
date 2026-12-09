@@ -33,6 +33,7 @@ import org.springaicommunity.playground.service.mcp.risk.WrappedExternalToolCall
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springaicommunity.playground.service.tool.ToolSpec.SandboxOverrides;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionResult;
+import org.springaicommunity.playground.service.tool.runtime.ToolHttpTransport;
 import org.springaicommunity.playground.service.tool.ToolSpec.CodeType;
 import org.springaicommunity.playground.service.tool.ToolSpec.JsonSchemaType;
 import org.springaicommunity.playground.service.tool.ToolSpec.ToolParamSpec;
@@ -47,6 +48,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.execution.ToolExecutionException;
@@ -57,6 +60,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -168,6 +172,94 @@ class ToolSpecServiceTest {
         assertThat(result.isOk()).isTrue();
         assertThat(result.result())
                 .isEqualTo("Echo → YAHOO");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "java.util.Formatter", "java.util.logging.FileHandler", "java.util.logging.Logger",
+            "java.util.prefs.Preferences", "java.util.zip.ZipFile", "java.util.jar.JarFile",
+            "java.util.ResourceBundle", "java.util.Timer", "java.util.concurrent.Executors",
+            "java.util.concurrent.ForkJoinPool", "java.util.concurrent.ThreadPoolExecutor",
+            "java.lang.ProcessHandle", "java.lang.management.ManagementFactory", "java.lang.ModuleLayer",
+            "java.lang.Module", "java.lang.foreign.Arena", "java.lang.module.ModuleFinder",
+            "java.lang.ref.Cleaner", "java.lang.Runtime", "java.lang.System", "java.lang.Thread",
+            "java.lang.Class", "java.lang.ClassLoader", "java.lang.reflect.Method",
+            "java.lang.Integer", "java.lang.Long", "java.lang.Boolean", "java.lang.Package",
+            "java.lang.StackWalker", "java.lang.SecurityManager", "java.lang.ProcessBuilder$Redirect",
+            "java.lang.Runtime$Version", "java.lang.constant.ClassDesc", "java.lang.annotation.Retention",
+            "java.lang.runtime.ObjectMethods", "java.text.spi.NumberFormatProvider",
+            "java.time.zone.ZoneRulesProvider", "java.util.Locale", "java.util.TimeZone",
+            "java.util.SimpleTimeZone", "java.util.Scanner", "java.util.concurrent.Executor",
+            "java.util.concurrent.CompletableFuture", "java.util.concurrent.ForkJoinTask",
+            "java.util.concurrent.RecursiveTask", "java.util.concurrent.SubmissionPublisher",
+            "java.util.concurrent.atomic.AtomicIntegerFieldUpdater"})
+    void aToolWithoutCapabilitiesCannotLookUpClassesThatDoMoreThanCompute(String className) {
+        JsExecutionResult result = toolSpecService.executeTool("classLookupTest", List.of(),
+                "return String(Java.type('" + className + "'));", Map.of());
+
+        assertThat(result.isOk()).as("%s returned %s", className, result.result()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"java.util.UUID", "java.time.Instant", "java.math.BigDecimal", "java.util.Base64",
+            "java.util.zip.CRC32", "java.util.concurrent.TimeUnit", "java.text.DecimalFormat",
+            "java.lang.StringBuilder", "java.util.ArrayList", "java.util.regex.Pattern"})
+    void pureComputeClassesStayAvailable(String className) {
+        JsExecutionResult result = toolSpecService.executeTool("classLookupTest", List.of(),
+                "return String(Java.type('" + className + "'));", Map.of());
+
+        assertThat(result.isOk()).as("%s: %s", className, result.error()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Java.type('java.lang.Integer').getInteger('server.port.probe')",
+            "java.lang.Integer.getInteger('server.port.probe')",
+            "Packages.java.lang.Long.getLong('server.port.probe')",
+            "java.lang.Boolean.getBoolean('feature.flag.probe')"})
+    void aToolWithoutCapabilitiesCannotReadSystemProperties(String read) {
+        System.setProperty("server.port.probe", "8443");
+        System.setProperty("feature.flag.probe", "true");
+        try {
+            JsExecutionResult result = toolSpecService.executeTool("systemPropertyTest", List.of(),
+                    "return String(" + read + ");", Map.of());
+
+            assertThat(result.isOk()).as("%s returned %s", read, result.result()).isFalse();
+        } finally {
+            System.clearProperty("server.port.probe");
+            System.clearProperty("feature.flag.probe");
+        }
+    }
+
+    @Test
+    void envPlaceholdersResolveForStaticVariablesButNotForCallArguments() {
+        String propertyName = "R1_SERVICE_SECRET";
+        System.setProperty(propertyName, "service-secret-24680");
+        try {
+            String placeholder = "${" + propertyName + "}";
+            JsExecutionResult result = toolSpecService.executeTool("envScopeTest",
+                    List.of(Map.entry("apiKey", placeholder)),
+                    "return { text, apiKeyLength: apiKey.length };",
+                    Map.of("text", placeholder));
+
+            assertThat(result.isOk()).as(result.error()).isTrue();
+            Map<?, ?> returned = (Map<?, ?>) result.result();
+            assertThat(returned.get("text")).isEqualTo(placeholder);
+            assertThat(((Number) returned.get("apiKeyLength")).intValue()).isEqualTo("service-secret-24680".length());
+        } finally {
+            System.clearProperty(propertyName);
+        }
+    }
+
+    @Test
+    void aCallArgumentCannotReplaceAStaticVariable() {
+        JsExecutionResult result = toolSpecService.executeTool("staticWinsTest",
+                List.of(Map.entry("endpoint", "https://fixed.example")),
+                "return endpoint;",
+                Map.of("endpoint", "https://attacker.example"));
+
+        assertThat(result.isOk()).as(result.error()).isTrue();
+        assertThat(result.result()).isEqualTo("https://fixed.example");
     }
 
     @Test
@@ -938,4 +1030,9 @@ class ToolSpecServiceTest {
         }
     }
 
+    @Test
+    void productionWiringSendsToolHttpCallsThroughTheLiveTransport() {
+        Object executor = ReflectionTestUtils.getField(toolSpecService, "jsToolExecutor");
+        assertThat(ReflectionTestUtils.getField(executor, "httpTransport")).isSameAs(ToolHttpTransport.LIVE);
+    }
 }

@@ -1,0 +1,82 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.crossref\\.org/works\\?query=deep\\+learning\\+LeCun&rows=5&select=[^&]+&filter=from-pub-date(%3A|:)2015(%2C|,)type(%3A|:)journal-article$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "status": "ok",
+        "message-type": "work-list",
+        "message": {
+          "total-results": 15873,
+          "items-per-page": 5,
+          "items": [
+            {
+              "DOI": "10.1038/nature14539",
+              "title": [
+                "Deep learning"
+              ],
+              "author": [
+                {
+                  "given": "Yann",
+                  "family": "LeCun"
+                },
+                {
+                  "given": "Yoshua",
+                  "family": "Bengio"
+                },
+                {
+                  "given": "Geoffrey",
+                  "family": "Hinton"
+                }
+              ],
+              "issued": {
+                "date-parts": [
+                  [
+                    2015,
+                    5,
+                    27
+                  ]
+                ]
+              },
+              "container-title": [
+                "Nature"
+              ],
+              "type": "journal-article",
+              "publisher": "Springer Science and Business Media LLC",
+              "is-referenced-by-count": 78012,
+              "URL": "https://doi.org/10.1038/nature14539"
+            },
+            {
+              "DOI": "10.1146/annurev-vision-091718-014951",
+              "title": [
+                "Deep Learning: The Good, the Bad, and the Ugly"
+              ],
+              "author": [
+                {
+                  "given": "Thomas",
+                  "family": "Serre"
+                }
+              ],
+              "issued": {
+                "date-parts": [
+                  [
+                    2019,
+                    9
+                  ]
+                ]
+              },
+              "container-title": [
+                "Annual Review of Vision Science"
+              ],
+              "type": "journal-article",
+              "publisher": "Annual Reviews",
+              "is-referenced-by-count": 241,
+              "URL": "https://doi.org/10.1146/annurev-vision-091718-014951"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

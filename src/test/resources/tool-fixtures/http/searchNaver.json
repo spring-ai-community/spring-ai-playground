@@ -1,0 +1,33 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://openapi\\.naver\\.com/v1/search/blog\\.json\\?query=%EC%8A%A4%ED%94%84%EB%A7%81%20AI&display=5&start=1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "lastBuildDate": "Wed, 13 May 2026 14:20:11 +0900",
+        "total": 1284,
+        "start": 1,
+        "display": 2,
+        "items": [
+          {
+            "title": "<b>스프링 AI</b>로 MCP 서버 만들기",
+            "link": "https://blog.naver.com/devnote/223456789012",
+            "description": "<b>스프링 AI</b> 2.0에서 MCP 서버를 구성하는 방법을 정리했습니다.",
+            "bloggername": "개발노트",
+            "bloggerlink": "blog.naver.com/devnote",
+            "postdate": "20260510"
+          },
+          {
+            "title": "<b>스프링 AI</b> RAG 파이프라인 실습",
+            "link": "https://blog.naver.com/javaman/223456700001",
+            "description": "벡터 스토어와 <b>스프링 AI</b>를 연결해 RAG를 구현해 봅니다.",
+            "bloggername": "자바맨",
+            "bloggerlink": "blog.naver.com/javaman",
+            "postdate": "20260502"
+          }
+        ]
+      }
+    }
+  ]
+}

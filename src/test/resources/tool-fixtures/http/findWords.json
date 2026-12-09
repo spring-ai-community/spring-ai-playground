@@ -1,0 +1,46 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.datamuse\\.com/words\\?ml=ringing\\+in\\+the\\+ears&max=10&md=dps$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "word": "tinnitus",
+          "score": 51691,
+          "numSyllables": 3,
+          "tags": [
+            "syn",
+            "n",
+            "f:1.53"
+          ],
+          "defs": [
+            "n\tA ringing or booming sensation in one or both ears"
+          ]
+        },
+        {
+          "word": "ring",
+          "score": 40311,
+          "numSyllables": 1,
+          "tags": [
+            "n",
+            "v",
+            "f:118.7"
+          ],
+          "defs": [
+            "n\ta toroidal shape",
+            "v\tsound loudly and sonorously"
+          ]
+        },
+        {
+          "word": "ear ringing",
+          "score": 39865,
+          "numSyllables": 3,
+          "tags": [
+            "n"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://apis\\.data\\.go\\.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev\\?serviceKey=[^&]+&LAWD_CD=11680&DEAL_YMD=202604&pageNo=1&numOfRows=20$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "response": {
+          "header": {
+            "resultCode": "000",
+            "resultMsg": "OK"
+          },
+          "body": {
+            "items": {
+              "item": [
+                {
+                  "aptDong": "",
+                  "aptNm": "래미안대치팰리스",
+                  "buildYear": 2015,
+                  "dealAmount": "385,000",
+                  "dealDay": 7,
+                  "dealMonth": 4,
+                  "dealYear": 2026,
+                  "dealingGbn": "중개거래",
+                  "excluUseAr": 84.97,
+                  "floor": 15,
+                  "jibun": "1027",
+                  "roadNm": "삼성로51길",
+                  "sggCd": "11680",
+                  "umdNm": "대치동"
+                },
+                {
+                  "aptDong": "",
+                  "aptNm": "개포자이프레지던스",
+                  "buildYear": 2023,
+                  "dealAmount": "312,000",
+                  "dealDay": 19,
+                  "dealMonth": 4,
+                  "dealYear": 2026,
+                  "dealingGbn": "직거래",
+                  "excluUseAr": 59.99,
+                  "floor": 8,
+                  "jibun": "189",
+                  "roadNm": "개포로",
+                  "sggCd": "11680",
+                  "umdNm": "개포동"
+                }
+              ]
+            },
+            "numOfRows": 20,
+            "pageNo": 1,
+            "totalCount": 2
+          }
+        }
+      }
+    }
+  ]
+}

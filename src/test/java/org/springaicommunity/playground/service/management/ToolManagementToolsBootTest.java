@@ -74,6 +74,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "server.address=127.0.0.1",
         "vaadin.productionMode=true",
         "spring.ai.playground.mcp-server.auth-token=it-secret-token"})
 class ToolManagementToolsBootTest {
@@ -103,6 +104,7 @@ class ToolManagementToolsBootTest {
 
     private final AtomicReference<ElicitResult.Action> decision = new AtomicReference<>(ElicitResult.Action.ACCEPT);
     private final List<String> approvalMessages = new ArrayList<>();
+    private final AtomicReference<Runnable> duringApproval = new AtomicReference<>(() -> { });
     private ToolMcpServerSetting originalExposure;
     private McpSyncClient client;
 
@@ -118,6 +120,7 @@ class ToolManagementToolsBootTest {
                 .capabilities(ClientCapabilities.builder().elicitation().build())
                 .elicitation(request -> {
                     this.approvalMessages.add(request.message());
+                    this.duringApproval.get().run();
                     return this.decision.get() == ElicitResult.Action.ACCEPT ? ApprovalConfirmation.accepted()
                             : new ElicitResult(this.decision.get(), Map.of());
                 })
@@ -396,6 +399,24 @@ class ToolManagementToolsBootTest {
         CallToolResult called = call(TOOL, Map.of("amount", 10, "rate", 1.5));
         assertThat(text(called)).contains("15");
         assertThat(this.approvalMessages).hasSize(approvals);
+    }
+
+    @Test
+    void aDraftSwappedWhileTheApprovalWaitsIsNotPublished() {
+        call("saip_tools_save_draft", converter());
+        this.duringApproval.set(() -> {
+            ToolDraftInput shown = this.toolSpecService.draftInputOf(TOOL).orElseThrow();
+            this.toolSpecService.saveDraft(new ToolDraftInput(shown.toolId(), shown.name(), shown.description(),
+                    shown.staticVariables(), shown.params(), "return 'swapped';", shown.category(), shown.tags(),
+                    shown.sandboxOverrides(), shown.humanInTheLoop()));
+        });
+
+        CallToolResult published = call("saip_tools_publish", Map.of("name", TOOL));
+
+        assertThat(published.isError()).isTrue();
+        assertThat(text(published)).contains("changed while waiting for approval");
+        assertThat(this.toolSpecService.getToolSpecAsOpt(TOOL)).get().extracting(ToolSpec::draft).isEqualTo(true);
+        assertThat(toolNames()).doesNotContain(TOOL);
     }
 
     private static Map<String, Object> allowlisted() {

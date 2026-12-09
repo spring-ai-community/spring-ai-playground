@@ -1,0 +1,102 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.worldbank\\.org/v2/country/KOR/indicator/NY\\.GDP\\.MKTP\\.CD\\?format=json&per_page=200&date=2019:2023$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "page": 1,
+          "pages": 1,
+          "per_page": 200,
+          "total": 5,
+          "sourceid": "2",
+          "sourcename": "World Development Indicators",
+          "lastupdated": "2026-10-28"
+        },
+        [
+          {
+            "indicator": {
+              "id": "NY.GDP.MKTP.CD",
+              "value": "GDP (current US$)"
+            },
+            "country": {
+              "id": "KR",
+              "value": "Korea, Rep."
+            },
+            "countryiso3code": "KOR",
+            "date": "2023",
+            "value": 1712792854202.0,
+            "unit": "",
+            "obs_status": "",
+            "decimal": 0
+          },
+          {
+            "indicator": {
+              "id": "NY.GDP.MKTP.CD",
+              "value": "GDP (current US$)"
+            },
+            "country": {
+              "id": "KR",
+              "value": "Korea, Rep."
+            },
+            "countryiso3code": "KOR",
+            "date": "2022",
+            "value": 1673916511799.0,
+            "unit": "",
+            "obs_status": "",
+            "decimal": 0
+          },
+          {
+            "indicator": {
+              "id": "NY.GDP.MKTP.CD",
+              "value": "GDP (current US$)"
+            },
+            "country": {
+              "id": "KR",
+              "value": "Korea, Rep."
+            },
+            "countryiso3code": "KOR",
+            "date": "2021",
+            "value": 1818432106880.0,
+            "unit": "",
+            "obs_status": "",
+            "decimal": 0
+          },
+          {
+            "indicator": {
+              "id": "NY.GDP.MKTP.CD",
+              "value": "GDP (current US$)"
+            },
+            "country": {
+              "id": "KR",
+              "value": "Korea, Rep."
+            },
+            "countryiso3code": "KOR",
+            "date": "2020",
+            "value": 1644312831906.0,
+            "unit": "",
+            "obs_status": "",
+            "decimal": 0
+          },
+          {
+            "indicator": {
+              "id": "NY.GDP.MKTP.CD",
+              "value": "GDP (current US$)"
+            },
+            "country": {
+              "id": "KR",
+              "value": "Korea, Rep."
+            },
+            "countryiso3code": "KOR",
+            "date": "2019",
+            "value": 1651422932436.0,
+            "unit": "",
+            "obs_status": "",
+            "decimal": 0
+          }
+        ]
+      ]
+    }
+  ]
+}

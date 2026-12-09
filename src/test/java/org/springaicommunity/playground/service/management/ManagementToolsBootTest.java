@@ -61,6 +61,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "server.address=127.0.0.1",
         "vaadin.productionMode=true",
         "spring.ai.playground.mcp-server.auth-token=it-secret-token"})
 class ManagementToolsBootTest {

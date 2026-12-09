@@ -1,0 +1,62 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.semanticscholar\\.org/graph/v1/paper/ARXIV:2005\\.11401/citations\\?fields=[^&]+&limit=10&offset=0$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "offset": 0,
+        "next": 10,
+        "data": [
+          {
+            "isInfluential": true,
+            "citingPaper": {
+              "paperId": "46f9f7b8f88f72e12cbdb21e3311f995eb6e65c5",
+              "title": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+              "year": 2023,
+              "venue": "arXiv.org",
+              "authors": [
+                {
+                  "authorId": "2266838179",
+                  "name": "Yunfan Gao"
+                },
+                {
+                  "authorId": "2266865422",
+                  "name": "Haofen Wang"
+                }
+              ],
+              "citationCount": 1874,
+              "externalIds": {
+                "ArXiv": "2312.10997",
+                "DOI": "10.48550/arXiv.2312.10997",
+                "CorpusId": 266359151
+              },
+              "url": "https://www.semanticscholar.org/paper/46f9f7b8f88f72e12cbdb21e3311f995eb6e65c5"
+            }
+          },
+          {
+            "isInfluential": false,
+            "citingPaper": {
+              "paperId": "b5d8b1a4b0e7f2b4b6f7d2b6d1e3d0f0c9a8b7c6",
+              "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+              "year": 2023,
+              "venue": "International Conference on Learning Representations",
+              "authors": [
+                {
+                  "authorId": "35584853",
+                  "name": "Akari Asai"
+                }
+              ],
+              "citationCount": 912,
+              "externalIds": {
+                "ArXiv": "2310.11511",
+                "CorpusId": 264288947
+              },
+              "url": "https://www.semanticscholar.org/paper/b5d8b1a4b0e7f2b4b6f7d2b6d1e3d0f0c9a8b7c6"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

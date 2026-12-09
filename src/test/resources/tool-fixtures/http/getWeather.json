@@ -1,0 +1,62 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://wttr\\.in/Seoul\\?format=j1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "current_condition": [
+          {
+            "FeelsLikeC": "12",
+            "cloudcover": "25",
+            "humidity": "62",
+            "observation_time": "06:12 AM",
+            "precipMM": "0.0",
+            "pressure": "1021",
+            "temp_C": "14",
+            "temp_F": "57",
+            "uvIndex": "3",
+            "visibility": "10",
+            "weatherCode": "116",
+            "weatherDesc": [
+              {
+                "value": "Partly cloudy"
+              }
+            ],
+            "winddir16Point": "NW",
+            "winddirDegree": "315",
+            "windspeedKmph": "11"
+          }
+        ],
+        "nearest_area": [
+          {
+            "areaName": [
+              {
+                "value": "Seoul"
+              }
+            ],
+            "country": [
+              {
+                "value": "South Korea"
+              }
+            ],
+            "latitude": "37.567",
+            "longitude": "126.967",
+            "region": [
+              {
+                "value": ""
+              }
+            ]
+          }
+        ],
+        "request": [
+          {
+            "query": "Lat 37.57 and Lon 126.98",
+            "type": "LatLon"
+          }
+        ],
+        "weather": []
+      }
+    }
+  ]
+}

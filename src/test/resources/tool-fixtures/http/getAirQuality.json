@@ -1,0 +1,70 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://air-quality-api\\.open-meteo\\.com/v1/air-quality\\?latitude=37\\.5665&longitude=126\\.978&current=us_aqi,european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&hourly=us_aqi,pm10,pm2_5&forecast_days=1&timezone=Asia%2FSeoul$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "latitude": 37.6,
+        "longitude": 127.0,
+        "generationtime_ms": 0.12,
+        "utc_offset_seconds": 32400,
+        "timezone": "Asia/Seoul",
+        "timezone_abbreviation": "GMT+9",
+        "elevation": 38.0,
+        "current_units": {
+          "time": "iso8601",
+          "interval": "seconds",
+          "us_aqi": "USAQI",
+          "european_aqi": "EAQI",
+          "pm10": "μg/m³",
+          "pm2_5": "μg/m³",
+          "carbon_monoxide": "μg/m³",
+          "nitrogen_dioxide": "μg/m³",
+          "sulphur_dioxide": "μg/m³",
+          "ozone": "μg/m³"
+        },
+        "current": {
+          "time": "2026-11-15T09:00",
+          "interval": 3600,
+          "us_aqi": 68,
+          "european_aqi": 41,
+          "pm10": 34.2,
+          "pm2_5": 20.1,
+          "carbon_monoxide": 312.0,
+          "nitrogen_dioxide": 28.4,
+          "sulphur_dioxide": 4.1,
+          "ozone": 52.0
+        },
+        "hourly_units": {
+          "time": "iso8601",
+          "us_aqi": "USAQI",
+          "pm10": "μg/m³",
+          "pm2_5": "μg/m³"
+        },
+        "hourly": {
+          "time": [
+            "2026-11-15T00:00",
+            "2026-11-15T01:00",
+            "2026-11-15T02:00"
+          ],
+          "us_aqi": [
+            64,
+            66,
+            67
+          ],
+          "pm10": [
+            30.1,
+            31.5,
+            33.0
+          ],
+          "pm2_5": [
+            18.0,
+            18.9,
+            19.6
+          ]
+        }
+      }
+    }
+  ]
+}

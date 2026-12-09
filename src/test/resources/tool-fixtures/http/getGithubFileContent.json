@@ -1,0 +1,20 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai/contents/README\\.adoc\\?ref=main$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "name": "README.adoc",
+        "path": "README.adoc",
+        "sha": "3d21ec53a331a6f037a91c368710b99387d012c1",
+        "size": 188,
+        "type": "file",
+        "encoding": "base64",
+        "content": "PSBTcHJpbmcgQUkKCkFuIEFwcGxpY2F0aW9uIEZyYW1ld29yayBmb3IgQUkgRW5naW5lZXJp\nbmcuCgpUaGUgU3ByaW5nIEFJIHByb2plY3QgYWltcyB0byBzdHJlYW1saW5lIHRoZSBkZXZl\nbG9wbWVudCBvZiBhcHBsaWNhdGlvbnMgdGhhdCBpbmNvcnBvcmF0ZSBhcnRpZmljaWFsIGlu\ndGVsbGlnZW5jZSBmdW5jdGlvbmFsaXR5Lgo=\n",
+        "html_url": "https://github.com/spring-projects/spring-ai/blob/main/README.adoc",
+        "download_url": "https://raw.githubusercontent.com/spring-projects/spring-ai/main/README.adoc"
+      }
+    }
+  ]
+}

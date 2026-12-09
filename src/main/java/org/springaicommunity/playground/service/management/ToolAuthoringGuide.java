@@ -119,7 +119,7 @@ public class ToolAuthoringGuide {
         text.append("- Java classes allowed: ").append(joined(sandbox == null ? null : sandbox.allowClasses()))
                 .append(".\n");
         text.append("- Java classes always denied: ").append(joined(sandbox == null ? null : sandbox.denyClasses()))
-                .append(".\n");
+                .append(". A class nested in a denied class is denied too.\n");
         return text.toString().stripTrailing();
     }
 

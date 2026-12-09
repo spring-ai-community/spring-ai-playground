@@ -1,0 +1,56 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://apis\\.data\\.go\\.kr/1741000/StanReginCd/getStanReginCdList\\?serviceKey=[^&]+&pageNo=1&numOfRows=5&locatadd_nm=%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C&_type=json&resultType=json$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "response": {
+          "header": {
+            "resultCode": "00",
+            "resultMsg": "NORMAL_CODE"
+          },
+          "body": {
+            "totalCount": 2,
+            "pageNo": 1,
+            "numOfRows": 5,
+            "items": {
+              "item": [
+                {
+                  "region_cd": "1100000000",
+                  "sido_cd": "11",
+                  "sgg_cd": "000",
+                  "umd_cd": "000",
+                  "ri_cd": "00",
+                  "locatjumin_cd": "1100000000",
+                  "locatjijuk_cd": "1100000000",
+                  "locatadd_nm": "서울특별시",
+                  "locat_order": 11,
+                  "locat_rm": "",
+                  "locathigh_cd": "0000000000",
+                  "locallow_nm": "서울특별시",
+                  "adpt_de": ""
+                },
+                {
+                  "region_cd": "1111000000",
+                  "sido_cd": "11",
+                  "sgg_cd": "110",
+                  "umd_cd": "000",
+                  "ri_cd": "00",
+                  "locatjumin_cd": "1111000000",
+                  "locatjijuk_cd": "1111000000",
+                  "locatadd_nm": "서울특별시 종로구",
+                  "locat_order": 1,
+                  "locat_rm": "",
+                  "locathigh_cd": "1100000000",
+                  "locallow_nm": "종로구",
+                  "adpt_de": ""
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

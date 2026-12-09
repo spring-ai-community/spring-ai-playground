@@ -1,0 +1,1367 @@
+[
+  {
+    "toolId": "4ebff70b-4434-49d3-b1e9-95b45341ea0f",
+    "name": "searchScholarlyWorks",
+    "description": "Searches scholarly works (articles, preprints, books, datasets) in the OpenAlex index by keywords. No key required; casual use is free (about 10 requests per second), and keyless requests share a small daily budget per IP. Abstracts are rebuilt from OpenAlex's inverted index and clipped to 800 characters. OpenAlex data is CC0.\n\nReturns: { total, results: [{ id, doi, title, year, type, citedBy, authors, venue, isOpenAccess, openAccessUrl, abstract }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "query",
+        "description": "Search keywords matched against title, abstract and full text, e.g. 'retrieval augmented generation'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "retrieval augmented generation"
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of works to return (1-25, default 5)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "fromYear",
+        "description": "Only works published in or after this year, e.g. 2020 (optional)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2020"
+      },
+      {
+        "name": "openAccessOnly",
+        "description": "true to return only open access works (optional)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      },
+      {
+        "name": "sort",
+        "description": "relevance (default) | cited (most cited first) | newest",
+        "required": false,
+        "type": "STRING",
+        "testValue": "relevance"
+      }
+    ],
+    "code": "/**\n * Searches scholarly works in OpenAlex.\n *\n * GET https://api.openalex.org/works?search=...&per_page=...&select=...\n * No key: casual use is free (about 10 requests per second, shared daily budget per IP).\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst SORT_KEYS = {\n  relevance: null,\n  cited: 'cited_by_count:desc',\n  newest: 'publication_date:desc',\n};\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction rebuildAbstract(invertedIndex, maxChars) {\n  if (!invertedIndex) return null;\n  const words = [];\n  for (const word of Object.keys(invertedIndex)) {\n    for (const position of invertedIndex[word]) words[position] = word;\n  }\n  const text = words.filter((word) => word != null).join(' ');\n  return text.length <= maxChars ? text : text.slice(0, maxChars) + '...';\n}\n\nif (query == null || String(query).trim() === '')\n  throw new Error('query is required');\nconst limit = boundedInteger(maxResults, 'maxResults', 5, 1, 25);\nconst sortKey = sort == null || sort === '' ? 'relevance' : String(sort);\nif (!Object.hasOwn(SORT_KEYS, sortKey))\n  throw new Error('sort must be one of: relevance, cited, newest');\n\nconst filters = [];\nif (fromYear != null && fromYear !== '') {\n  const year = boundedInteger(fromYear, 'fromYear', null, 1000, 2100);\n  filters.push('from_publication_date:' + year + '-01-01');\n}\nif (openAccessOnly === true) filters.push('is_oa:true');\n\nconst params = new URLSearchParams();\nparams.set('search', String(query).trim());\nparams.set('per_page', String(limit));\nparams.set(\n  'select',\n  'id,doi,display_name,publication_year,type,cited_by_count,authorships,primary_location,open_access,abstract_inverted_index'\n);\nif (filters.length > 0) params.set('filter', filters.join(','));\nif (SORT_KEYS[sortKey]) params.set('sort', SORT_KEYS[sortKey]);\n\nconst resp = await fetch(\n  'https://api.openalex.org/works?' + params.toString(),\n  {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 5_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst data = resp.json();\nreturn {\n  total: data.meta ? data.meta.count : null,\n  results: (data.results || []).map((work) => ({\n    id: work.id,\n    doi: work.doi || null,\n    title: work.display_name,\n    year: work.publication_year,\n    type: work.type,\n    citedBy: work.cited_by_count,\n    authors: (work.authorships || [])\n      .slice(0, 10)\n      .map((authorship) => authorship.author && authorship.author.display_name),\n    venue:\n      (work.primary_location &&\n        work.primary_location.source &&\n        work.primary_location.source.display_name) ||\n      null,\n    isOpenAccess: Boolean(work.open_access && work.open_access.is_oa),\n    openAccessUrl: (work.open_access && work.open_access.oa_url) || null,\n    abstract: rebuildAbstract(work.abstract_inverted_index, 800),\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.openalex.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.openalex.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "4c067d96-39aa-4a23-8834-203d26c1e616",
+    "name": "getAuthorProfile",
+    "description": "Looks up a researcher profile in OpenAlex by OpenAlex author ID (A5086198262), ORCID (0000-0002-9322-3515), or name. A name returns the best match plus up to 4 other candidates for disambiguation. No key required; keyless requests share a small daily budget per IP.\n\nReturns: { id, orcid, name, worksCount, citedByCount, hIndex, i10Index, institutions: [{ name, country }], topTopics, recentYears: [{ year, works, citations }], otherMatches?: [{ id, name, worksCount, institution }] }. If nothing matches, returns { found: false, author }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "author",
+        "description": "OpenAlex author ID, ORCID, or a person's name, e.g. 'Yoshua Bengio'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "Yoshua Bengio"
+      }
+    ],
+    "code": "/**\n * Looks up an author profile in OpenAlex by OpenAlex ID, ORCID, or name.\n *\n * GET https://api.openalex.org/authors/{id}            (A123..., or orcid:0000-...)\n * GET https://api.openalex.org/authors?search={name}   (best match plus other candidates)\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst OPENALEX_ID = /^(?:https:\\/\\/openalex\\.org\\/)?(A\\d+)$/i;\nconst ORCID = /^(?:https:\\/\\/orcid\\.org\\/)?(\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX])$/i;\n\nfunction institutionsOf(record) {\n  return (record.last_known_institutions || [])\n    .slice(0, 5)\n    .map((institution) => ({\n      name: institution.display_name,\n      country: institution.country_code || null,\n    }));\n}\n\nfunction profileOf(record) {\n  const stats = record.summary_stats || {};\n  const counts = record.counts_by_year || [];\n  return {\n    id: record.id,\n    orcid: record.orcid || null,\n    name: record.display_name,\n    worksCount: record.works_count,\n    citedByCount: record.cited_by_count,\n    hIndex: stats.h_index == null ? null : stats.h_index,\n    i10Index: stats.i10_index == null ? null : stats.i10_index,\n    institutions: institutionsOf(record),\n    topTopics: (record.topics || [])\n      .slice(0, 5)\n      .map((topic) => topic.display_name),\n    recentYears: counts\n      .slice()\n      .sort((left, right) => right.year - left.year)\n      .slice(0, 5)\n      .map((entry) => ({\n        year: entry.year,\n        works: entry.works_count,\n        citations: entry.cited_by_count,\n      })),\n  };\n}\n\nasync function getJson(url) {\n  const resp = await fetch(url, {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 3_000_000,\n  });\n  return resp;\n}\n\nif (author == null || String(author).trim() === '')\n  throw new Error('author is required (OpenAlex ID, ORCID, or name)');\nconst input = String(author).trim();\nconst idMatch = input.match(OPENALEX_ID);\nconst orcidMatch = input.match(ORCID);\n\nif (idMatch || orcidMatch) {\n  const key = idMatch\n    ? idMatch[1].toUpperCase()\n    : 'orcid:' + orcidMatch[1].toUpperCase();\n  const resp = await getJson('https://api.openalex.org/authors/' + key);\n  if (resp.status === 404) return { found: false, author: input };\n  if (!resp.ok)\n    return {\n      success: false,\n      status: resp.status,\n      message: String(resp.text()).slice(0, 500),\n    };\n  return profileOf(resp.json());\n}\n\nconst params = new URLSearchParams();\nparams.set('search', input);\nparams.set('per_page', '5');\nconst resp = await getJson(\n  'https://api.openalex.org/authors?' + params.toString()\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst candidates = resp.json().results || [];\nif (candidates.length === 0) return { found: false, author: input };\nconst profile = profileOf(candidates[0]);\nprofile.otherMatches = candidates.slice(1).map((candidate) => ({\n  id: candidate.id,\n  name: candidate.display_name,\n  worksCount: candidate.works_count,\n  institution: (institutionsOf(candidate)[0] || {}).name || null,\n}));\nreturn profile;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.openalex.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.openalex.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "4f1e5221-2681-4f28-a3f7-255603ca0c13",
+    "name": "resolveDoi",
+    "description": "Resolves a DOI to its Crossref metadata record (title, authors, venue, publication date, citation count, license, abstract when deposited). Accepts '10.xxxx/...', 'doi:10.xxxx/...' or a doi.org URL. No key required; the Crossref public pool allows a few requests per second, and no email or other personal data is sent.\n\nReturns: { doi, title, subtitle, authors, containerTitle, publisher, type, published, volume, issue, page, citedByCount, referenceCount, issn, subjects, license, url, abstract }. If the DOI is unknown to Crossref, returns { found: false, doi }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "doi",
+        "description": "DOI to resolve, e.g. '10.1038/nature14539' or 'https://doi.org/10.1038/nature14539'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "10.1038/nature14539"
+      }
+    ],
+    "code": "/**\n * Resolves a DOI to its Crossref metadata record.\n *\n * GET https://api.crossref.org/works/{doi}\n * Public pool, no key. No mailto or other personal data is sent.\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst DOI_PATTERN = /^10\\.\\d{4,9}\\/\\S+$/;\n\nfunction normalizeDoi(raw) {\n  return String(raw)\n    .trim()\n    .replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//i, '')\n    .replace(/^doi:\\s*/i, '');\n}\n\nfunction dateOf(dateField) {\n  const parts =\n    dateField && dateField['date-parts'] && dateField['date-parts'][0];\n  if (!parts || parts[0] == null) return null;\n  return [parts[0], parts[1], parts[2]]\n    .filter((part) => part != null)\n    .map((part, index) =>\n      index === 0 ? String(part) : String(part).padStart(2, '0')\n    )\n    .join('-');\n}\n\nfunction plainText(markup, maxChars) {\n  if (!markup) return null;\n  const text = String(markup)\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  return text.length <= maxChars ? text : text.slice(0, maxChars) + '...';\n}\n\nfunction first(list) {\n  return list && list.length > 0 ? list[0] : null;\n}\n\nif (doi == null || String(doi).trim() === '')\n  throw new Error('doi is required');\nconst normalized = normalizeDoi(doi);\nif (!DOI_PATTERN.test(normalized))\n  throw new Error('doi must look like 10.1234/abc (got: ' + normalized + ')');\n\nconst resp = await fetch(\n  'https://api.crossref.org/works/' + encodeURIComponent(normalized),\n  {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 5_000_000,\n  }\n);\nif (resp.status === 404) return { found: false, doi: normalized };\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst work = resp.json().message || {};\nconst license = first(work.license);\nreturn {\n  doi: work.DOI,\n  title: first(work.title),\n  subtitle: first(work.subtitle),\n  authors: (work.author || [])\n    .slice(0, 25)\n    .map(\n      (person) =>\n        person.name || [person.given, person.family].filter(Boolean).join(' ')\n    ),\n  containerTitle: first(work['container-title']),\n  publisher: work.publisher || null,\n  type: work.type || null,\n  published: dateOf(work.published || work.issued),\n  volume: work.volume || null,\n  issue: work.issue || null,\n  page: work.page || null,\n  citedByCount:\n    work['is-referenced-by-count'] == null\n      ? null\n      : work['is-referenced-by-count'],\n  referenceCount:\n    work['references-count'] == null ? null : work['references-count'],\n  issn: (work.ISSN || []).map(String),\n  subjects: (work.subject || []).map(String),\n  license: license ? license.URL : null,\n  url: work.URL || 'https://doi.org/' + normalized,\n  abstract: plainText(work.abstract, 1500),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.crossref.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.crossref.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "ab7e532d-8a57-4e3c-bf6c-3ae5f9d55824",
+    "name": "searchCrossref",
+    "description": "Searches Crossref's registry of DOI metadata with a free-text bibliographic query (title words, author names, journal). No key required; the Crossref public pool allows a few requests per second, and no email or other personal data is sent.\n\nReturns: { total, results: [{ doi, title, authors, published, containerTitle, type, publisher, citedByCount, url }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "query",
+        "description": "Bibliographic search text, e.g. 'deep learning LeCun'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "deep learning LeCun"
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of records to return (1-20, default 5)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "fromYear",
+        "description": "Only records published in or after this year (optional)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2015"
+      },
+      {
+        "name": "workType",
+        "description": "Crossref type filter such as journal-article, book-chapter, proceedings-article (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "journal-article"
+      }
+    ],
+    "code": "/**\n * Searches Crossref works by bibliographic query.\n *\n * GET https://api.crossref.org/works?query=...&rows=...&select=...&filter=...\n * Public pool, no key. No mailto or other personal data is sent.\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst TYPE_PATTERN = /^[a-z][a-z-]{1,40}$/;\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction dateOf(dateField) {\n  const parts =\n    dateField && dateField['date-parts'] && dateField['date-parts'][0];\n  if (!parts || parts[0] == null) return null;\n  return [parts[0], parts[1], parts[2]]\n    .filter((part) => part != null)\n    .map((part, index) =>\n      index === 0 ? String(part) : String(part).padStart(2, '0')\n    )\n    .join('-');\n}\n\nfunction first(list) {\n  return list && list.length > 0 ? list[0] : null;\n}\n\nif (query == null || String(query).trim() === '')\n  throw new Error('query is required');\nconst rows = boundedInteger(maxResults, 'maxResults', 5, 1, 20);\n\nconst filters = [];\nif (fromYear != null && fromYear !== '') {\n  filters.push(\n    'from-pub-date:' + boundedInteger(fromYear, 'fromYear', null, 1000, 2100)\n  );\n}\nif (workType != null && workType !== '') {\n  if (!TYPE_PATTERN.test(String(workType)))\n    throw new Error(\n      'workType must be a Crossref type id such as journal-article or book-chapter'\n    );\n  filters.push('type:' + workType);\n}\n\nconst params = new URLSearchParams();\nparams.set('query', String(query).trim());\nparams.set('rows', String(rows));\nparams.set(\n  'select',\n  'DOI,title,author,issued,container-title,type,is-referenced-by-count,publisher,URL'\n);\nif (filters.length > 0) params.set('filter', filters.join(','));\n\nconst resp = await fetch(\n  'https://api.crossref.org/works?' + params.toString(),\n  {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 5_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst message = resp.json().message || {};\nreturn {\n  total: message['total-results'] == null ? null : message['total-results'],\n  results: (message.items || []).map((item) => ({\n    doi: item.DOI,\n    title: first(item.title),\n    authors: (item.author || [])\n      .slice(0, 10)\n      .map(\n        (person) =>\n          person.name || [person.given, person.family].filter(Boolean).join(' ')\n      ),\n    published: dateOf(item.issued),\n    containerTitle: first(item['container-title']),\n    type: item.type || null,\n    publisher: item.publisher || null,\n    citedByCount:\n      item['is-referenced-by-count'] == null\n        ? null\n        : item['is-referenced-by-count'],\n    url: item.URL || 'https://doi.org/' + item.DOI,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.crossref.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.crossref.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "816eb294-f2f1-4a9e-95fa-c08b87335248",
+    "name": "getPaperCitations",
+    "description": "Lists papers that cite a given paper, from the Semantic Scholar Academic Graph. The paper can be a Semantic Scholar ID, a bare DOI, or a prefixed ID such as DOI:10.1038/nature14539, ARXIV:2005.11401, CorpusId:215416146 or PMID:33283989. Keyless: all anonymous clients share one rate limit, so a 429 response (returned as success: false) is common under load.\n\nReturns: { paperId, offset, next, citations: [{ paperId, title, year, venue, authors, citationCount, isInfluential, doi, url }] }. next is the offset of the following page (null at the end). If the paper is unknown, returns { found: false, paperId }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "paperId",
+        "description": "Paper identifier, e.g. 'ARXIV:2005.11401' or '10.1038/nature14539'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "ARXIV:2005.11401"
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of citing papers to return (1-100, default 10)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      },
+      {
+        "name": "offset",
+        "description": "Start offset for paging (default 0)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "0"
+      }
+    ],
+    "code": "/**\n * Lists papers that cite a given paper, from the Semantic Scholar Academic Graph.\n *\n * GET https://api.semanticscholar.org/graph/v1/paper/{paperId}/citations?fields=...&limit=...&offset=...\n * Keyless requests share one rate limit with all anonymous users, so 429 responses are common.\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst PREFIXED_ID = /^(DOI|ARXIV|CorpusId|PMID|PMCID|MAG|ACL|URL):\\S+$/i;\nconst SHA_ID = /^[0-9a-f]{40}$/i;\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction normalizePaperId(raw) {\n  const value = String(raw)\n    .trim()\n    .replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//i, '');\n  if (/^10\\.\\d{4,9}\\/\\S+$/.test(value)) return 'DOI:' + value;\n  if (SHA_ID.test(value) || PREFIXED_ID.test(value)) return value;\n  throw new Error(\n    'paperId must be a Semantic Scholar id, a bare DOI, or prefixed like DOI:, ARXIV:, CorpusId:, PMID:'\n  );\n}\n\nif (paperId == null || String(paperId).trim() === '')\n  throw new Error('paperId is required');\nconst id = normalizePaperId(paperId);\nconst limit = boundedInteger(maxResults, 'maxResults', 10, 1, 100);\nconst start = boundedInteger(offset, 'offset', 0, 0, 9999);\n\nconst params = new URLSearchParams();\nparams.set(\n  'fields',\n  'title,year,venue,authors,citationCount,externalIds,url,isInfluential'\n);\nparams.set('limit', String(limit));\nparams.set('offset', String(start));\n\nconst path = encodeURIComponent(id).replace(/%3A/gi, ':').replace(/%2F/gi, '/');\nconst resp = await fetch(\n  'https://api.semanticscholar.org/graph/v1/paper/' +\n    path +\n    '/citations?' +\n    params.toString(),\n  {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 5_000_000,\n  }\n);\nif (resp.status === 404) return { found: false, paperId: id };\nif (resp.status === 429) {\n  return {\n    success: false,\n    status: 429,\n    message:\n      'Semantic Scholar shared anonymous rate limit reached; retry after a short wait.',\n  };\n}\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst data = resp.json();\nreturn {\n  paperId: id,\n  offset: data.offset == null ? start : data.offset,\n  next: data.next == null ? null : data.next,\n  citations: (data.data || []).map((entry) => {\n    const paper = entry.citingPaper || {};\n    const ids = paper.externalIds || {};\n    return {\n      paperId: paper.paperId || null,\n      title: paper.title || null,\n      year: paper.year == null ? null : paper.year,\n      venue: paper.venue || null,\n      authors: (paper.authors || []).slice(0, 10).map((person) => person.name),\n      citationCount: paper.citationCount == null ? null : paper.citationCount,\n      isInfluential: Boolean(entry.isInfluential),\n      doi: ids.DOI || null,\n      url: paper.url || null,\n    };\n  }),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.semanticscholar.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.semanticscholar.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "fc2b099d-0a23-4547-9b76-7b410ca6dc9b",
+    "name": "searchPubMed",
+    "description": "Searches PubMed biomedical literature through NCBI E-utilities (esearch, then esummary for the matching records). Accepts PubMed query syntax such as field tags ([ti], [au], [mh]) and boolean operators. No key required; NCBI limits keyless use to 3 requests per second per IP and only the tool name is sent.\n\nReturns: { total, results: [{ pmid, title, journal, pubDate, authors, doi, publicationTypes, url }] }. Author lists longer than six keep the first six names and end with an 'et al.' entry.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "query",
+        "description": "PubMed search query, e.g. 'crispr sickle cell' or 'Frangoul H[au]'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "crispr sickle cell"
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of records to return (1-20, default 5)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "sort",
+        "description": "relevance (default) | date (newest first)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "relevance"
+      }
+    ],
+    "code": "/**\n * Searches PubMed citations through NCBI E-utilities.\n *\n * 1) GET https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=...&retmode=json\n * 2) GET https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=...&retmode=json\n * Keyless use is limited to 3 requests per second per IP; only the tool name is sent, never an email.\n */\n\nconst EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';\nconst SORT_KEYS = { relevance: 'relevance', date: 'pub_date' };\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nasync function getJson(endpoint, params) {\n  params.set('db', 'pubmed');\n  params.set('retmode', 'json');\n  params.set('tool', 'spring-ai-playground');\n  return fetch(EUTILS + endpoint + '?' + params.toString(), {\n    headers: { Accept: 'application/json' },\n    maxLength: 5_000_000,\n  });\n}\n\nfunction doiOf(summary) {\n  const doiEntry = (summary.articleids || []).find(\n    (entry) => entry.idtype === 'doi'\n  );\n  return doiEntry ? doiEntry.value : null;\n}\n\nif (query == null || String(query).trim() === '')\n  throw new Error('query is required');\nconst limit = boundedInteger(maxResults, 'maxResults', 5, 1, 20);\nconst sortKey = sort == null || sort === '' ? 'relevance' : String(sort);\nif (!Object.hasOwn(SORT_KEYS, sortKey))\n  throw new Error('sort must be one of: relevance, date');\n\nconst searchParams = new URLSearchParams();\nsearchParams.set('term', String(query).trim());\nsearchParams.set('retmax', String(limit));\nsearchParams.set('sort', SORT_KEYS[sortKey]);\nconst searchResp = await getJson('esearch.fcgi', searchParams);\nif (!searchResp.ok)\n  return {\n    success: false,\n    status: searchResp.status,\n    message: String(searchResp.text()).slice(0, 500),\n  };\n\nconst searchResult = searchResp.json().esearchresult || {};\nconst ids = (searchResult.idlist || []).map(String);\nconst total = searchResult.count == null ? 0 : Number(searchResult.count);\nif (ids.length === 0) return { total, results: [] };\n\nconst summaryParams = new URLSearchParams();\nsummaryParams.set('id', ids.join(','));\nconst summaryResp = await getJson('esummary.fcgi', summaryParams);\nif (!summaryResp.ok)\n  return {\n    success: false,\n    status: summaryResp.status,\n    message: String(summaryResp.text()).slice(0, 500),\n  };\n\nconst summaries = summaryResp.json().result || {};\nreturn {\n  total,\n  results: ids\n    .map((id) => summaries[id])\n    .filter((summary) => summary && !summary.error)\n    .map((summary) => {\n      const authors = (summary.authors || []).map((person) => person.name);\n      return {\n        pmid: String(summary.uid),\n        title: summary.title,\n        journal: summary.fulljournalname || summary.source || null,\n        pubDate: summary.pubdate || null,\n        authors:\n          authors.length > 6 ? authors.slice(0, 6).concat(['et al.']) : authors,\n        doi: doiOf(summary),\n        publicationTypes: (summary.pubtype || []).map(String),\n        url: 'https://pubmed.ncbi.nlm.nih.gov/' + summary.uid + '/',\n      };\n    }),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "eutils.ncbi.nlm.nih.gov"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "eutils.ncbi.nlm.nih.gov"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "d3b52aeb-aae3-450b-88c4-12bd84b6bfdc",
+    "name": "getPubMedAbstract",
+    "description": "Fetches one PubMed record with its full abstract through NCBI E-utilities efetch. Structured abstracts keep their section labels (BACKGROUND:, METHODS:, ...). No key required; NCBI limits keyless use to 3 requests per second per IP.\n\nReturns: { pmid, title, journal, pubDate, authors, abstract, doi, keywords, meshTerms, url }. If the PMID does not exist, returns { found: false, pmid }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "pmid",
+        "description": "PubMed ID, e.g. '33283989'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "33283989"
+      }
+    ],
+    "code": "/**\n * Fetches one PubMed record with its abstract through NCBI E-utilities efetch.\n *\n * GET https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id={pmid}&retmode=xml\n * The DOCTYPE line and inline formatting tags are removed before safety.parser.xml parses the record.\n */\n\nconst INLINE_TAGS = /<\\/?(i|b|u|sup|sub|em|strong|mml:[a-z]+)(\\s[^>]*)?>/gi;\n\nfunction child(node, tag) {\n  return node\n    ? (node.children || []).find((candidate) => candidate.tag === tag) || null\n    : null;\n}\n\nfunction children(node, tag) {\n  return node\n    ? (node.children || []).filter((candidate) => candidate.tag === tag)\n    : [];\n}\n\nfunction path(node, tags) {\n  return tags.reduce((current, tag) => child(current, tag), node);\n}\n\nfunction textOf(node) {\n  return node ? String(node.text).replace(/\\s+/g, ' ').trim() : null;\n}\n\nfunction dateOf(pubDate) {\n  if (!pubDate) return null;\n  const medline = textOf(child(pubDate, 'MedlineDate'));\n  if (medline) return medline;\n  return (\n    ['Year', 'Month', 'Day']\n      .map((tag) => textOf(child(pubDate, tag)))\n      .filter(Boolean)\n      .join(' ') || null\n  );\n}\n\nif (pmid == null || !/^\\d{1,9}$/.test(String(pmid).trim()))\n  throw new Error('pmid must be a numeric PubMed id such as 33283989');\nconst id = String(pmid).trim();\n\nconst resp = await fetch(\n  'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&tool=spring-ai-playground&id=' +\n    id,\n  {\n    headers: { Accept: 'application/xml' },\n    maxLength: 5_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst xml = String(resp.text())\n  .replace(/<!DOCTYPE[^>]*>/i, '')\n  .replace(INLINE_TAGS, '');\nconst root = safety.parser.xml(xml);\nconst articleNode = child(root, 'PubmedArticle');\nif (!articleNode) return { found: false, pmid: id };\n\nconst citation = child(articleNode, 'MedlineCitation');\nconst article = child(citation, 'Article');\nconst abstractParts = children(child(article, 'Abstract'), 'AbstractText').map(\n  (part) => {\n    const label = part.attrs && part.attrs.Label;\n    const text = textOf(part);\n    return label ? label + ': ' + text : text;\n  }\n);\nconst doiNode = children(\n  path(articleNode, ['PubmedData', 'ArticleIdList']),\n  'ArticleId'\n).find((node) => node.attrs && node.attrs.IdType === 'doi');\n\nreturn {\n  pmid: id,\n  title: textOf(child(article, 'ArticleTitle')),\n  journal: textOf(path(article, ['Journal', 'Title'])),\n  pubDate: dateOf(path(article, ['Journal', 'JournalIssue', 'PubDate'])),\n  authors: children(child(article, 'AuthorList'), 'Author').map((author) => {\n    const collective = textOf(child(author, 'CollectiveName'));\n    return (\n      collective ||\n      [textOf(child(author, 'ForeName')), textOf(child(author, 'LastName'))]\n        .filter(Boolean)\n        .join(' ')\n    );\n  }),\n  abstract: abstractParts.length > 0 ? abstractParts.join('\\n') : null,\n  doi: doiNode ? textOf(doiNode) : null,\n  keywords: children(child(citation, 'KeywordList'), 'Keyword').map(textOf),\n  meshTerms: children(child(citation, 'MeshHeadingList'), 'MeshHeading')\n    .slice(0, 15)\n    .map((heading) => textOf(child(heading, 'DescriptorName'))),\n  url: 'https://pubmed.ncbi.nlm.nih.gov/' + id + '/',\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "eutils.ncbi.nlm.nih.gov"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1",
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "eutils.ncbi.nlm.nih.gov"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "3d7bb368-448e-43e4-9b24-721f44f1583c",
+    "name": "searchClinicalTrials",
+    "description": "Searches registered clinical studies on ClinicalTrials.gov (API v2) by condition, intervention and free text, optionally filtered by recruitment status. No key required. Registry data describes studies, not their results, and is not medical advice.\n\nReturns: { total, nextPageToken, studies: [{ nctId, title, status, phases, studyType, conditions, interventions, sponsor, enrollment, startDate, primaryCompletionDate, countries, url }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "condition",
+        "description": "Condition or disease, e.g. 'sickle cell disease' (at least one of condition, intervention, term)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "sickle cell disease"
+      },
+      {
+        "name": "intervention",
+        "description": "Drug, device or procedure name, e.g. 'hydroxyurea' (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "term",
+        "description": "Other free-text terms such as a sponsor or location (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "status",
+        "description": "Comma-separated overall status filter, e.g. 'RECRUITING,NOT_YET_RECRUITING' (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "RECRUITING"
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of studies to return (1-20, default 5)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      }
+    ],
+    "code": "/**\n * Searches registered clinical studies on ClinicalTrials.gov (API v2).\n *\n * GET https://clinicaltrials.gov/api/v2/studies?query.cond=...&query.intr=...&query.term=...&filter.overallStatus=...\n */\n\nconst STATUSES = [\n  'ACTIVE_NOT_RECRUITING',\n  'COMPLETED',\n  'ENROLLING_BY_INVITATION',\n  'NOT_YET_RECRUITING',\n  'RECRUITING',\n  'SUSPENDED',\n  'TERMINATED',\n  'WITHDRAWN',\n  'AVAILABLE',\n  'NO_LONGER_AVAILABLE',\n  'TEMPORARILY_NOT_AVAILABLE',\n  'APPROVED_FOR_MARKETING',\n  'WITHHELD',\n  'UNKNOWN',\n];\nconst FIELDS =\n  'NCTId,BriefTitle,OverallStatus,Phase,StudyType,Condition,InterventionName,LeadSponsorName,' +\n  'EnrollmentCount,StartDate,PrimaryCompletionDate,LocationCountry';\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction present(value) {\n  return value != null && String(value).trim() !== '';\n}\n\nif (!present(condition) && !present(intervention) && !present(term)) {\n  throw new Error(\n    'at least one of condition, intervention or term is required'\n  );\n}\nconst pageSize = boundedInteger(maxResults, 'maxResults', 5, 1, 20);\n\nconst params = new URLSearchParams();\nif (present(condition)) params.set('query.cond', String(condition).trim());\nif (present(intervention))\n  params.set('query.intr', String(intervention).trim());\nif (present(term)) params.set('query.term', String(term).trim());\nif (present(status)) {\n  const requested = String(status)\n    .split(',')\n    .map((entry) => entry.trim().toUpperCase())\n    .filter(Boolean);\n  const unknown = requested.filter((entry) => !STATUSES.includes(entry));\n  if (unknown.length > 0)\n    throw new Error(\n      'unknown status ' + unknown.join(', ') + '; use: ' + STATUSES.join(', ')\n    );\n  params.set('filter.overallStatus', requested.join(','));\n}\nparams.set('pageSize', String(pageSize));\nparams.set('countTotal', 'true');\nparams.set('format', 'json');\nparams.set('fields', FIELDS);\n\nconst resp = await fetch(\n  'https://clinicaltrials.gov/api/v2/studies?' + params.toString(),\n  {\n    headers: { Accept: 'application/json' },\n    maxLength: 5_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst data = resp.json();\nreturn {\n  total: data.totalCount == null ? null : data.totalCount,\n  nextPageToken: data.nextPageToken || null,\n  studies: (data.studies || []).map((study) => {\n    const protocol = study.protocolSection || {};\n    const identification = protocol.identificationModule || {};\n    const statusModule = protocol.statusModule || {};\n    const design = protocol.designModule || {};\n    const countries = ((protocol.contactsLocationsModule || {}).locations || [])\n      .map((location) => location.country)\n      .filter(Boolean);\n    return {\n      nctId: identification.nctId,\n      title: identification.briefTitle || null,\n      status: statusModule.overallStatus || null,\n      phases: (design.phases || []).map(String),\n      studyType: design.studyType || null,\n      conditions: ((protocol.conditionsModule || {}).conditions || []).map(\n        String\n      ),\n      interventions: (\n        (protocol.armsInterventionsModule || {}).interventions || []\n      ).map((entry) => entry.name),\n      sponsor:\n        ((protocol.sponsorCollaboratorsModule || {}).leadSponsor || {}).name ||\n        null,\n      enrollment:\n        (design.enrollmentInfo || {}).count == null\n          ? null\n          : design.enrollmentInfo.count,\n      startDate: (statusModule.startDateStruct || {}).date || null,\n      primaryCompletionDate:\n        (statusModule.primaryCompletionDateStruct || {}).date || null,\n      countries: [...new Set(countries)].slice(0, 10),\n      url: 'https://clinicaltrials.gov/study/' + identification.nctId,\n    };\n  }),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "clinicaltrials.gov"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "clinicaltrials.gov"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "1a00c8ac-ba8c-46fc-b134-76fc0730ea32",
+    "name": "getDrugLabel",
+    "description": "Looks up the US FDA drug label (structured product labeling) for a brand or generic drug name through openFDA and returns its key sections clipped to 1,500 characters each. No key required; keyless openFDA use is limited to 240 requests per minute and 1,000 per day per IP. openFDA data is unvalidated and is not medical advice.\n\nReturns: { brandName, genericName, manufacturer, route, productType, effectiveTime, setId, matchingLabels, sections: { boxedWarning?, purpose?, activeIngredient?, indications?, dosage?, contraindications?, doNotUse?, warnings?, warningsAndCautions?, adverseReactions?, drugInteractions?, pregnancy? }, disclaimer }. If no label matches, returns { found: false, drug }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "drug",
+        "description": "Brand or generic drug name, e.g. 'ibuprofen' or 'Advil'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "ibuprofen"
+      }
+    ],
+    "code": "/**\n * Looks up the FDA drug label (structured product labeling) for a drug name via openFDA.\n *\n * GET https://api.fda.gov/drug/label.json?search=openfda.generic_name:\"x\"+openfda.brand_name:\"x\"&limit=1\n * Keyless use: 240 requests per minute and 1,000 per day per IP.\n */\n\nconst SECTIONS = {\n  boxedWarning: 'boxed_warning',\n  purpose: 'purpose',\n  activeIngredient: 'active_ingredient',\n  indications: 'indications_and_usage',\n  dosage: 'dosage_and_administration',\n  contraindications: 'contraindications',\n  doNotUse: 'do_not_use',\n  warnings: 'warnings',\n  warningsAndCautions: 'warnings_and_cautions',\n  adverseReactions: 'adverse_reactions',\n  drugInteractions: 'drug_interactions',\n  pregnancy: 'pregnancy',\n};\nconst DISCLAIMER =\n  'openFDA data is unvalidated and is not medical advice; consult the official label and a clinician.';\n\nfunction clip(list, maxChars) {\n  if (!list || list.length === 0) return null;\n  const text = String(list[0]).replace(/\\s+/g, ' ').trim();\n  return text.length <= maxChars ? text : text.slice(0, maxChars) + '...';\n}\n\nif (drug == null || String(drug).trim() === '')\n  throw new Error('drug is required (brand or generic name)');\nconst name = String(drug).trim().replace(/[\"\\\\]/g, '');\nif (name.length > 100) throw new Error('drug name is too long');\n\nconst search =\n  'openfda.generic_name:\"' + name + '\" openfda.brand_name:\"' + name + '\"';\nconst resp = await fetch(\n  'https://api.fda.gov/drug/label.json?limit=1&search=' +\n    encodeURIComponent(search).replace(/%20/g, '+'),\n  {\n    headers: { Accept: 'application/json' },\n    maxLength: 5_000_000,\n  }\n);\nif (resp.status === 404) return { found: false, drug: name };\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst data = resp.json();\nconst label = (data.results || [])[0];\nif (!label) return { found: false, drug: name };\nconst openfda = label.openfda || {};\nconst sections = {};\nfor (const [key, field] of Object.entries(SECTIONS)) {\n  const text = clip(label[field], 1500);\n  if (text) sections[key] = text;\n}\nreturn {\n  brandName: clip(openfda.brand_name, 200),\n  genericName: clip(openfda.generic_name, 200),\n  manufacturer: clip(openfda.manufacturer_name, 200),\n  route: (openfda.route || []).map(String),\n  productType: clip(openfda.product_type, 100),\n  effectiveTime: label.effective_time || null,\n  setId: label.set_id || null,\n  matchingLabels:\n    data.meta && data.meta.results ? data.meta.results.total : null,\n  sections,\n  disclaimer: DISCLAIMER,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.fda.gov"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.fda.gov"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "e1fca71e-2476-4077-a3e6-b7156afe69ca",
+    "name": "searchDrugAdverseEvents",
+    "description": "Counts the most frequently reported adverse reactions for a drug in the FDA Adverse Event Reporting System (FAERS) through openFDA. No key required; keyless openFDA use is limited to 240 requests per minute and 1,000 per day per IP. FAERS reports are voluntary and unverified, a report does not show that the drug caused the reaction, and the data is not medical advice.\n\nReturns: { drug, seriousOnly, lastUpdated, reactions: [{ reaction, reports }], disclaimer }. If no reports match, returns { found: false, drug, reactions: [] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "drug",
+        "description": "Brand or generic drug name, e.g. 'ibuprofen'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "ibuprofen"
+      },
+      {
+        "name": "seriousOnly",
+        "description": "true to count only reports flagged serious (optional)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of reactions to return (1-50, default 10)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      }
+    ],
+    "code": "/**\n * Counts the most frequently reported adverse reactions for a drug in the FDA FAERS data via openFDA.\n *\n * GET https://api.fda.gov/drug/event.json?search=...&count=patient.reaction.reactionmeddrapt.exact&limit=...\n * Keyless use: 240 requests per minute and 1,000 per day per IP.\n */\n\nconst DISCLAIMER =\n  'FAERS reports are voluntary and unverified; a report does not show that the drug caused the reaction. Not medical advice.';\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nif (drug == null || String(drug).trim() === '')\n  throw new Error('drug is required (brand or generic name)');\nconst name = String(drug).trim().replace(/[\"\\\\]/g, '');\nif (name.length > 100) throw new Error('drug name is too long');\nconst limit = boundedInteger(maxResults, 'maxResults', 10, 1, 50);\n\nconst drugClause =\n  '(patient.drug.openfda.generic_name:\"' +\n  name +\n  '\" patient.drug.openfda.brand_name:\"' +\n  name +\n  '\")';\nconst search =\n  seriousOnly === true ? drugClause + ' AND serious:1' : drugClause;\nconst url =\n  'https://api.fda.gov/drug/event.json?search=' +\n  encodeURIComponent(search).replace(/%20/g, '+') +\n  '&count=patient.reaction.reactionmeddrapt.exact&limit=' +\n  limit;\n\nconst resp = await fetch(url, {\n  headers: { Accept: 'application/json' },\n  maxLength: 2_000_000,\n});\nif (resp.status === 404)\n  return { found: false, drug: name, reactions: [], disclaimer: DISCLAIMER };\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst data = resp.json();\nreturn {\n  drug: name,\n  seriousOnly: seriousOnly === true,\n  lastUpdated: (data.meta && data.meta.last_updated) || null,\n  reactions: (data.results || []).map((entry) => ({\n    reaction: entry.term,\n    reports: entry.count,\n  })),\n  disclaimer: DISCLAIMER,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "research"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.fda.gov"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.fda.gov"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "258cb03c-c25d-4948-b258-57e779914883",
+    "name": "defineWord",
+    "description": "Looks up dictionary definitions of a word from English Wiktionary, grouped by the word's language and part of speech, with up to two usage examples per sense. Works for words in many languages (definitions are written in English). No key required; Wikimedia API etiquette applies. Content is CC BY-SA 4.0.\n\nReturns: { word, entries: [{ languageCode, language, partOfSpeech, definitions: [{ definition, examples }] }], source, license }. If the word has no entry, returns { found: false, word }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "word",
+        "description": "Word or phrase to define, e.g. 'serendipity' or '사랑'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "serendipity"
+      },
+      {
+        "name": "language",
+        "description": "Only entries for this language code, e.g. 'en', 'ko', 'fr' (optional, default all)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "en"
+      }
+    ],
+    "code": "/**\n * Looks up dictionary definitions from English Wiktionary.\n *\n * GET https://en.wiktionary.org/api/rest_v1/page/definition/{word}\n * Entries are grouped by the language of the word (en, ko, fr, ...); definitions are written in English.\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst LANGUAGE_PATTERN = /^[a-z]{2,3}(-[a-z]+)?$/i;\n\nfunction plainText(markup) {\n  return String(markup == null ? '' : markup)\n    .replace(/<[^>]+>/g, '')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&quot;/g, '\"')\n    .replace(/&#39;/g, \"'\")\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nif (word == null || String(word).trim() === '')\n  throw new Error('word is required');\nconst term = String(word).trim();\nconst languageFilter =\n  language == null || language === ''\n    ? null\n    : String(language).trim().toLowerCase();\nif (languageFilter && !LANGUAGE_PATTERN.test(languageFilter))\n  throw new Error(\"language must be a code such as 'en', 'ko' or 'fr'\");\n\nconst resp = await fetch(\n  'https://en.wiktionary.org/api/rest_v1/page/definition/' +\n    encodeURIComponent(term.replace(/ /g, '_')),\n  {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 2_000_000,\n  }\n);\nif (resp.status === 404) return { found: false, word: term };\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst data = resp.json();\nconst codes = Object.keys(data).filter(\n  (code) => !languageFilter || code === languageFilter\n);\nconst entries = [];\nfor (const code of codes) {\n  for (const usage of data[code] || []) {\n    const definitions = (usage.definitions || [])\n      .map((sense) => ({\n        definition: plainText(sense.definition),\n        examples: (sense.examples || [])\n          .slice(0, 2)\n          .map(plainText)\n          .filter(Boolean),\n      }))\n      .filter((sense) => sense.definition !== '')\n      .slice(0, 8);\n    if (definitions.length > 0) {\n      entries.push({\n        languageCode: code,\n        language: usage.language || code,\n        partOfSpeech: usage.partOfSpeech || null,\n        definitions,\n      });\n    }\n  }\n}\nif (entries.length === 0)\n  return { found: false, word: term, language: languageFilter };\nreturn {\n  word: term,\n  entries: entries.slice(0, 12),\n  source:\n    'https://en.wiktionary.org/wiki/' +\n    encodeURIComponent(term.replace(/ /g, '_')),\n  license: 'CC BY-SA 4.0 (Wiktionary contributors)',\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "search"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "en.wiktionary.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "en.wiktionary.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "b6f9bc44-89ad-4a6b-bd1f-bc4d784b8345",
+    "name": "queryWikidata",
+    "description": "Queries Wikidata, either by running a read-only SPARQL query on the Wikidata Query Service or by looking up one entity by Q-id. Entity mode returns the entity's label, description and direct claims with human-readable labels (up to 10 values per property). No key required; the query service enforces a 60 second timeout and per-client limits. Wikidata data is CC0.\n\nReturns (entity): { id, label, description, url, claimCount, claims: [{ property, label, values }] }, or { found: false, entityId }. Returns (sparql): { columns, rowCount, truncated, rows: [{ column: value }] } or { boolean } for ASK queries.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "entityId",
+        "description": "Wikidata item id such as 'Q42' (use this or sparql)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "Q42"
+      },
+      {
+        "name": "sparql",
+        "description": "SPARQL SELECT or ASK query using the wd:/wdt: prefixes (use this or entityId)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "language",
+        "description": "Label language code, e.g. 'en' or 'ko' (default 'en')",
+        "required": false,
+        "type": "STRING",
+        "testValue": "en"
+      },
+      {
+        "name": "maxRows",
+        "description": "Maximum rows (sparql) or properties (entity) to return (1-500, default 50)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "50"
+      }
+    ],
+    "code": "/**\n * Queries Wikidata through the Wikidata Query Service (SPARQL), or looks up one entity by Q-id.\n *\n * GET https://query.wikidata.org/sparql?query=...   (Accept: application/sparql-results+json)\n * Entity mode builds a fixed SPARQL query for the entity's direct claims with labels.\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst ENTITY_PATTERN = /^Q\\d{1,12}$/;\nconst LANGUAGE_PATTERN = /^[a-z]{2,3}(-[a-z]+)?$/;\nconst ENTITY_URI = 'http://www.wikidata.org/entity/';\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction present(value) {\n  return value != null && String(value).trim() !== '';\n}\n\nasync function runSparql(sparqlText) {\n  const resp = await fetch(\n    'https://query.wikidata.org/sparql?query=' + encodeURIComponent(sparqlText),\n    {\n      headers: {\n        Accept: 'application/sparql-results+json',\n        'User-Agent': USER_AGENT,\n      },\n      maxLength: 8_000_000,\n    }\n  );\n  if (!resp.ok)\n    return {\n      error: {\n        success: false,\n        status: resp.status,\n        message: String(resp.text()).slice(0, 600),\n      },\n    };\n  return { data: resp.json() };\n}\n\nfunction shortId(uri) {\n  return String(uri).startsWith(ENTITY_URI)\n    ? String(uri).slice(ENTITY_URI.length)\n    : String(uri);\n}\n\nif (present(entityId) === present(sparql))\n  throw new Error('provide exactly one of entityId (e.g. Q42) or sparql');\nconst languageCode = present(language)\n  ? String(language).trim().toLowerCase()\n  : 'en';\nif (!LANGUAGE_PATTERN.test(languageCode))\n  throw new Error(\"language must be a code such as 'en' or 'ko'\");\nconst rowLimit = boundedInteger(maxRows, 'maxRows', 50, 1, 500);\n\nif (present(entityId)) {\n  const id = String(entityId).trim().toUpperCase();\n  if (!ENTITY_PATTERN.test(id)) throw new Error('entityId must look like Q42');\n  const labelLanguages = [...new Set([languageCode, 'mul', 'en'])].join(',');\n  const query =\n    'SELECT ?itemLabel ?itemDescription ?prop ?propLabel ?value ?valueLabel WHERE { ' +\n    'BIND(wd:' +\n    id +\n    ' AS ?item) OPTIONAL { ?item ?claim ?value . ?prop wikibase:directClaim ?claim . } ' +\n    'SERVICE wikibase:label { bd:serviceParam wikibase:language \"' +\n    labelLanguages +\n    '\". } } LIMIT 1500';\n  const outcome = await runSparql(query);\n  if (outcome.error) return outcome.error;\n  const bindings =\n    (outcome.data.results && outcome.data.results.bindings) || [];\n  const first = bindings[0] || {};\n  const label = first.itemLabel ? first.itemLabel.value : id;\n  if (bindings.length === 0 || (label === id && !first.prop))\n    return { found: false, entityId: id };\n\n  const claimsByProperty = new Map();\n  for (const row of bindings) {\n    if (!row.prop || !row.value) continue;\n    const property = shortId(row.prop.value);\n    if (!claimsByProperty.has(property)) {\n      claimsByProperty.set(property, {\n        property,\n        label: row.propLabel ? row.propLabel.value : property,\n        values: [],\n      });\n    }\n    const claim = claimsByProperty.get(property);\n    if (claim.values.length >= 10) continue;\n    const raw = row.value.value;\n    const shown =\n      row.value.type === 'uri' && String(raw).startsWith(ENTITY_URI)\n        ? (row.valueLabel ? row.valueLabel.value : shortId(raw)) +\n          ' (' +\n          shortId(raw) +\n          ')'\n        : raw;\n    claim.values.push(shown);\n  }\n  const claims = [...claimsByProperty.values()].sort(\n    (left, right) =>\n      Number(left.property.slice(1)) - Number(right.property.slice(1))\n  );\n  return {\n    id,\n    label,\n    description: first.itemDescription ? first.itemDescription.value : null,\n    url: 'https://www.wikidata.org/wiki/' + id,\n    claimCount: claims.length,\n    claims: claims.slice(0, rowLimit),\n  };\n}\n\nconst outcome = await runSparql(String(sparql));\nif (outcome.error) return outcome.error;\nconst data = outcome.data;\nif (data.boolean != null) return { boolean: data.boolean };\nconst columns = ((data.head && data.head.vars) || []).map(String);\nconst bindings = (data.results && data.results.bindings) || [];\nreturn {\n  columns,\n  rowCount: bindings.length,\n  truncated: bindings.length > rowLimit,\n  rows: bindings.slice(0, rowLimit).map((row) => {\n    const flat = {};\n    for (const column of columns)\n      flat[column] = row[column] ? row[column].value : null;\n    return flat;\n  }),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "search"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "query.wikidata.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "query.wikidata.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "38fa711e-d578-417b-952b-280e6d66b3b9",
+    "name": "getWikipediaPageviews",
+    "description": "Gets the daily or monthly page view series of one Wikipedia article from the Wikimedia Analytics API (human traffic only, all platforms). Data starts 2015-07-01 and lags about a day. labels and views are parallel arrays that can be charted directly. No key required.\n\nReturns: { article, project, granularity, startDate, endDate, total, average, peak: { label, views }, labels, views }. If the article has no data in the range, returns { found: false, article, project, startDate, endDate }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "article",
+        "description": "Article title, e.g. 'Albert Einstein'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "Albert Einstein"
+      },
+      {
+        "name": "lang",
+        "description": "Wikipedia language code, e.g. 'en' or 'ko' (default 'en')",
+        "required": false,
+        "type": "STRING",
+        "testValue": "en"
+      },
+      {
+        "name": "days",
+        "description": "Window ending at endDate when startDate is not given (default 30 daily, 365 monthly)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "30"
+      },
+      {
+        "name": "startDate",
+        "description": "First day YYYY-MM-DD (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "endDate",
+        "description": "Last day YYYY-MM-DD (optional, default yesterday UTC)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "granularity",
+        "description": "daily (default) | monthly",
+        "required": false,
+        "type": "STRING",
+        "testValue": "daily"
+      }
+    ],
+    "code": "/**\n * Daily or monthly page views of one Wikipedia article from the Wikimedia Analytics API.\n *\n * GET https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/{lang}.wikipedia/all-access/user/{article}/{granularity}/{start}/{end}\n * Data starts 2015-07-01 and is published with about a one day delay.\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst DATE_PATTERN = /^\\d{4}-\\d{2}-\\d{2}$/;\nconst LANGUAGE_PATTERN = /^[a-z]{2,3}(-[a-z]+)?$/;\nconst DAY_MS = 86_400_000;\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction parseDay(value, name) {\n  const text = String(value).trim();\n  const time = Date.parse(text + 'T00:00:00Z');\n  if (!DATE_PATTERN.test(text) || Number.isNaN(time))\n    throw new Error(name + ' must be YYYY-MM-DD');\n  return time;\n}\n\nfunction isoDay(time) {\n  return new Date(time).toISOString().slice(0, 10);\n}\n\nfunction present(value) {\n  return value != null && String(value).trim() !== '';\n}\n\nif (!present(article))\n  throw new Error('article is required (Wikipedia page title)');\nconst languageCode = present(lang) ? String(lang).trim().toLowerCase() : 'en';\nif (!LANGUAGE_PATTERN.test(languageCode))\n  throw new Error(\"lang must be a wiki code such as 'en' or 'ko'\");\nconst granularityKey = present(granularity)\n  ? String(granularity).trim()\n  : 'daily';\nif (granularityKey !== 'daily' && granularityKey !== 'monthly')\n  throw new Error('granularity must be daily or monthly');\n\nconst yesterday = Math.floor(Date.now() / DAY_MS) * DAY_MS - DAY_MS;\nconst endTime = present(endDate) ? parseDay(endDate, 'endDate') : yesterday;\nconst startTime = present(startDate)\n  ? parseDay(startDate, 'startDate')\n  : endTime -\n    (boundedInteger(\n      days,\n      'days',\n      granularityKey === 'monthly' ? 365 : 30,\n      1,\n      3660\n    ) -\n      1) *\n      DAY_MS;\nif (startTime > endTime) throw new Error('startDate must not be after endDate');\n\nconst title = String(article).trim().replace(/ /g, '_');\nconst url =\n  'https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/' +\n  languageCode +\n  '.wikipedia/all-access/user/' +\n  encodeURIComponent(title) +\n  '/' +\n  granularityKey +\n  '/' +\n  isoDay(startTime).replace(/-/g, '') +\n  '/' +\n  isoDay(endTime).replace(/-/g, '');\n\nconst resp = await fetch(url, {\n  headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n  maxLength: 2_000_000,\n});\nif (resp.status === 404)\n  return {\n    found: false,\n    article: title,\n    project: languageCode + '.wikipedia',\n    startDate: isoDay(startTime),\n    endDate: isoDay(endTime),\n  };\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst items = resp.json().items || [];\nconst labels = items.map((item) => {\n  const stamp = String(item.timestamp);\n  return granularityKey === 'monthly'\n    ? stamp.slice(0, 4) + '-' + stamp.slice(4, 6)\n    : stamp.slice(0, 4) + '-' + stamp.slice(4, 6) + '-' + stamp.slice(6, 8);\n});\nconst views = items.map((item) => Number(item.views));\nconst total = views.reduce((sum, count) => sum + count, 0);\nconst peakIndex = views.reduce(\n  (best, count, index) => (count > views[best] ? index : best),\n  0\n);\nreturn {\n  article: title,\n  project: languageCode + '.wikipedia',\n  granularity: granularityKey,\n  startDate: isoDay(startTime),\n  endDate: isoDay(endTime),\n  total,\n  average: views.length > 0 ? Math.round(total / views.length) : 0,\n  peak:\n    views.length > 0\n      ? { label: labels[peakIndex], views: views[peakIndex] }\n      : null,\n  labels,\n  views,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "search"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "wikimedia.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "wikimedia.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "e70f56a1-c615-4bcc-bd95-260c42120869",
+    "name": "searchCommonsImages",
+    "description": "Searches freely licensed images on Wikimedia Commons and returns direct image and thumbnail URLs with license and author credit for attribution. No key required; Wikimedia API etiquette applies. Each file keeps its own license (often CC BY or CC BY-SA, which require credit).\n\nReturns: { results: [{ title, pageUrl, imageUrl, thumbnailUrl, width, height, mime, license, licenseUrl, author, credit, attributionRequired, description }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "query",
+        "description": "Search text, e.g. 'golden gate bridge'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "golden gate bridge"
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of images to return (1-20, default 5)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "thumbWidth",
+        "description": "Thumbnail width in pixels (120-1920, default 640)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "640"
+      }
+    ],
+    "code": "/**\n * Searches freely licensed images on Wikimedia Commons with license and author credit.\n *\n * GET https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&prop=imageinfo&iiprop=url|size|mime|extmetadata\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst METADATA_KEYS =\n  'LicenseShortName|LicenseUrl|Artist|Credit|ImageDescription|AttributionRequired';\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction plainText(markup, maxChars) {\n  if (markup == null) return null;\n  const text = String(markup)\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&quot;/g, '\"')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  if (text === '') return null;\n  return text.length <= maxChars ? text : text.slice(0, maxChars) + '...';\n}\n\nfunction metadataValue(metadata, key, maxChars) {\n  return metadata && metadata[key]\n    ? plainText(metadata[key].value, maxChars)\n    : null;\n}\n\nfunction withoutTracking(url) {\n  return url ? String(url).replace(/\\?utm_source=[^#]*$/, '') : null;\n}\n\nif (query == null || String(query).trim() === '')\n  throw new Error('query is required');\nconst limit = boundedInteger(maxResults, 'maxResults', 5, 1, 20);\nconst width = boundedInteger(thumbWidth, 'thumbWidth', 640, 120, 1920);\n\nconst params = new URLSearchParams();\nparams.set('action', 'query');\nparams.set('format', 'json');\nparams.set('formatversion', '2');\nparams.set('generator', 'search');\nparams.set('gsrsearch', String(query).trim());\nparams.set('gsrnamespace', '6');\nparams.set('gsrlimit', String(limit));\nparams.set('prop', 'imageinfo');\nparams.set('iiprop', 'url|size|mime|extmetadata');\nparams.set('iiurlwidth', String(width));\nparams.set('iiextmetadatafilter', METADATA_KEYS);\n\nconst resp = await fetch(\n  'https://commons.wikimedia.org/w/api.php?' + params.toString(),\n  {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 3_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst data = resp.json();\nif (data.error)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(data.error.info || data.error.code),\n  };\nconst pages = ((data.query && data.query.pages) || [])\n  .slice()\n  .sort((left, right) => left.index - right.index);\nreturn {\n  results: pages\n    .map((page) => ({ page, info: (page.imageinfo || [])[0] }))\n    .filter(\n      (entry) =>\n        entry.info && String(entry.info.mime || '').startsWith('image/')\n    )\n    .map(({ page, info }) => {\n      const metadata = info.extmetadata || {};\n      return {\n        title: page.title,\n        pageUrl: info.descriptionurl,\n        imageUrl: withoutTracking(info.url),\n        thumbnailUrl: withoutTracking(info.thumburl),\n        width: info.width,\n        height: info.height,\n        mime: info.mime,\n        license: metadataValue(metadata, 'LicenseShortName', 100),\n        licenseUrl: metadataValue(metadata, 'LicenseUrl', 300),\n        author: metadataValue(metadata, 'Artist', 200),\n        credit: metadataValue(metadata, 'Credit', 200),\n        attributionRequired:\n          metadataValue(metadata, 'AttributionRequired', 10) === 'true',\n        description: metadataValue(metadata, 'ImageDescription', 300),\n      };\n    }),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "search"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "commons.wikimedia.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "commons.wikimedia.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "a6fcaf92-737e-4a60-a6cb-f28309374a70",
+    "name": "searchBooks",
+    "description": "Searches books on Open Library by keywords and/or author, grouped as works with edition counts. No key required; Open Library asks clients to stay near 1 request per second and to use its data dumps instead of bulk harvesting.\n\nReturns: { total, results: [{ key, title, authors, firstPublishYear, editionCount, isbns, languages, subjects, pages, coverUrl, url }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "query",
+        "description": "Keywords such as a title, e.g. 'the lord of the rings' (query or author required)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "the lord of the rings"
+      },
+      {
+        "name": "author",
+        "description": "Author name filter, e.g. 'Tolkien' (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "language",
+        "description": "3-letter MARC language code filter, e.g. 'eng', 'kor' (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of works to return (1-20, default 5)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      }
+    ],
+    "code": "/**\n * Searches books on Open Library.\n *\n * GET https://openlibrary.org/search.json?q=...&author=...&limit=...&fields=...\n * Open Library asks clients to stay near 1 request per second and to use data dumps for bulk harvesting.\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\nconst FIELDS =\n  'key,title,author_name,first_publish_year,edition_count,isbn,cover_i,language,subject,number_of_pages_median';\nconst LANGUAGE_PATTERN = /^[a-z]{3}$/;\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction present(value) {\n  return value != null && String(value).trim() !== '';\n}\n\nif (!present(query) && !present(author))\n  throw new Error('query or author is required');\nconst limit = boundedInteger(maxResults, 'maxResults', 5, 1, 20);\n\nconst params = new URLSearchParams();\nif (present(query)) params.set('q', String(query).trim());\nif (present(author)) params.set('author', String(author).trim());\nif (present(language)) {\n  const code = String(language).trim().toLowerCase();\n  if (!LANGUAGE_PATTERN.test(code))\n    throw new Error(\n      \"language must be a 3-letter MARC code such as 'eng', 'kor' or 'fre'\"\n    );\n  params.set('language', code);\n}\nparams.set('limit', String(limit));\nparams.set('fields', FIELDS);\n\nconst resp = await fetch(\n  'https://openlibrary.org/search.json?' + params.toString(),\n  {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 5_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst data = resp.json();\nreturn {\n  total: data.numFound == null ? null : data.numFound,\n  results: (data.docs || []).map((doc) => ({\n    key: doc.key,\n    title: doc.title,\n    authors: (doc.author_name || []).slice(0, 5).map(String),\n    firstPublishYear:\n      doc.first_publish_year == null ? null : doc.first_publish_year,\n    editionCount: doc.edition_count == null ? null : doc.edition_count,\n    isbns: (doc.isbn || []).slice(0, 3).map(String),\n    languages: (doc.language || []).slice(0, 5).map(String),\n    subjects: (doc.subject || []).slice(0, 5).map(String),\n    pages:\n      doc.number_of_pages_median == null ? null : doc.number_of_pages_median,\n    coverUrl: doc.cover_i\n      ? 'https://covers.openlibrary.org/b/id/' + doc.cover_i + '-M.jpg'\n      : null,\n    url: 'https://openlibrary.org' + doc.key,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "search"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "openlibrary.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "openlibrary.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "1f25e9d6-e200-4a42-a982-2c0239b3212c",
+    "name": "getBookByIsbn",
+    "description": "Looks up one book edition on Open Library by ISBN-10 or ISBN-13; the check digit is validated before the request. No key required; Open Library asks clients to stay near 1 request per second and not to harvest in bulk.\n\nReturns: { isbn, title, subtitle, authors, publishers, publishDate, pages, subjects, isbn10, isbn13, coverUrl, url }. If Open Library has no record, returns { found: false, isbn }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "isbn",
+        "description": "ISBN-10 or ISBN-13, hyphens allowed, e.g. '978-0-14-032872-1'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "9780140328721"
+      }
+    ],
+    "code": "/**\n * Looks up one book edition on Open Library by ISBN-10 or ISBN-13.\n *\n * GET https://openlibrary.org/api/books?bibkeys=ISBN:{isbn}&format=json&jscmd=data\n * The ISBN check digit is validated before any request is sent.\n */\n\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\n\nfunction isValidIsbn10(digits) {\n  if (!/^\\d{9}[\\dX]$/.test(digits)) return false;\n  let sum = 0;\n  for (let i = 0; i < 10; i++) {\n    const value = digits[i] === 'X' ? 10 : Number(digits[i]);\n    sum += value * (10 - i);\n  }\n  return sum % 11 === 0;\n}\n\nfunction isValidIsbn13(digits) {\n  if (!/^\\d{13}$/.test(digits)) return false;\n  let sum = 0;\n  for (let i = 0; i < 12; i++) sum += Number(digits[i]) * (i % 2 === 0 ? 1 : 3);\n  return (10 - (sum % 10)) % 10 === Number(digits[12]);\n}\n\nfunction names(list) {\n  return (list || []).map((entry) => entry.name).filter(Boolean);\n}\n\nfunction https(url) {\n  return url ? String(url).replace(/^http:\\/\\//, 'https://') : null;\n}\n\nif (isbn == null || String(isbn).trim() === '')\n  throw new Error('isbn is required');\nconst digits = String(isbn)\n  .toUpperCase()\n  .replace(/^ISBN[:\\s]*/, '')\n  .replace(/[\\s-]/g, '');\nif (!isValidIsbn10(digits) && !isValidIsbn13(digits))\n  throw new Error(\n    'isbn is not a valid ISBN-10 or ISBN-13 (check digit mismatch): ' + isbn\n  );\n\nconst bibKey = 'ISBN:' + digits;\nconst resp = await fetch(\n  'https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=' +\n    encodeURIComponent(bibKey),\n  {\n    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 2_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst book = resp.json()[bibKey];\nif (!book) return { found: false, isbn: digits };\nconst identifiers = book.identifiers || {};\nreturn {\n  isbn: digits,\n  title: book.title,\n  subtitle: book.subtitle || null,\n  authors: names(book.authors),\n  publishers: names(book.publishers),\n  publishDate: book.publish_date || null,\n  pages: book.number_of_pages == null ? null : book.number_of_pages,\n  subjects: names(book.subjects).slice(0, 10),\n  isbn10: (identifiers.isbn_10 || []).map(String),\n  isbn13: (identifiers.isbn_13 || []).map(String),\n  coverUrl: book.cover\n    ? https(book.cover.medium || book.cover.large || book.cover.small)\n    : null,\n  url: https(book.url),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "search"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "openlibrary.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "openlibrary.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "48ffd95b-306f-462b-9679-2a9609469915",
+    "name": "findWords",
+    "description": "Finds English words by meaning, sound, spelling pattern (wildcards * and ?) or rhyme with the Datamuse API, ranked by relevance. Keyless today (up to 100,000 requests per day); Datamuse requires an API key for all requests from 2027-02-01.\n\nReturns: [{ word, score, partsOfSpeech, syllables, definitions? }]. definitions appear only when includeDefinitions is true.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "meansLike",
+        "description": "Words with a similar meaning to this word or phrase, e.g. 'ringing in the ears'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "ringing in the ears"
+      },
+      {
+        "name": "soundsLike",
+        "description": "Words that sound like this, e.g. 'jirraf' (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "spelledLike",
+        "description": "Spelling pattern with * and ? wildcards, e.g. 't??k' (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "rhymesWith",
+        "description": "Words that rhyme with this word (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "topics",
+        "description": "Up to five topic words that skew results (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "maxResults",
+        "description": "Number of words to return (1-50, default 10)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      },
+      {
+        "name": "includeDefinitions",
+        "description": "true to include short definitions (optional)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      }
+    ],
+    "code": "/**\n * Finds English words by meaning, sound, spelling pattern, or rhyme with the Datamuse API.\n *\n * GET https://api.datamuse.com/words?ml=...&sl=...&sp=...&rel_rhy=...&topics=...&max=...&md=...\n * Keyless today (up to 100,000 requests per day); Datamuse requires an API key from 2027-02-01.\n */\n\nconst PARTS_OF_SPEECH = {\n  n: 'noun',\n  v: 'verb',\n  adj: 'adjective',\n  adv: 'adverb',\n};\n\nfunction boundedInteger(value, name, fallback, min, max) {\n  if (value == null || value === '') return fallback;\n  const number = Number(value);\n  if (!Number.isInteger(number) || number < min || number > max) {\n    throw new Error(\n      name + ' must be an integer between ' + min + ' and ' + max\n    );\n  }\n  return number;\n}\n\nfunction present(value) {\n  return value != null && String(value).trim() !== '';\n}\n\nconst constraints = {\n  ml: meansLike,\n  sl: soundsLike,\n  sp: spelledLike,\n  rel_rhy: rhymesWith,\n};\nconst params = new URLSearchParams();\nconst givenConstraints = Object.entries(constraints).filter(([, value]) =>\n  present(value)\n);\nfor (const [key, value] of givenConstraints)\n  params.set(key, String(value).trim());\nif (givenConstraints.length === 0)\n  throw new Error(\n    'provide at least one of meansLike, soundsLike, spelledLike or rhymesWith'\n  );\nif (present(topics)) params.set('topics', String(topics).trim());\nparams.set('max', String(boundedInteger(maxResults, 'maxResults', 10, 1, 50)));\nparams.set('md', includeDefinitions === true ? 'dps' : 'ps');\n\nconst resp = await fetch(\n  'https://api.datamuse.com/words?' + params.toString(),\n  {\n    headers: { Accept: 'application/json' },\n    maxLength: 1_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 300),\n  };\n\nreturn (resp.json() || []).map((entry) => {\n  const tags = (entry.tags || []).map(String);\n  const result = {\n    word: entry.word,\n    score: entry.score == null ? null : entry.score,\n    partsOfSpeech: tags\n      .filter((tag) => Object.hasOwn(PARTS_OF_SPEECH, tag))\n      .map((tag) => PARTS_OF_SPEECH[tag]),\n    syllables: entry.numSyllables == null ? null : entry.numSyllables,\n  };\n  if (includeDefinitions === true) {\n    result.definitions = (entry.defs || []).slice(0, 3).map((definition) =>\n      String(definition)\n        .replace(/^[a-z]+\\t/, '')\n        .trim()\n    );\n  }\n  return result;\n});",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "search"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.datamuse.com"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.datamuse.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  }
+]

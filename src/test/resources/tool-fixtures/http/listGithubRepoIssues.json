@@ -1,0 +1,76 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai/issues\\?state=open&per_page=10&page=1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "number": 4821,
+          "title": "Support structured output for Ollama tool calls",
+          "state": "open",
+          "user": {
+            "login": "contributor-a",
+            "id": 1,
+            "type": "User",
+            "html_url": "https://github.com/contributor-a"
+          },
+          "labels": [
+            {
+              "id": 1,
+              "name": "enhancement"
+            }
+          ],
+          "comments": 3,
+          "created_at": "2026-11-10T08:00:00Z",
+          "updated_at": "2026-11-13T12:30:00Z",
+          "html_url": "https://github.com/spring-projects/spring-ai/issues/4821"
+        },
+        {
+          "number": 4820,
+          "title": "Fix MCP client reconnect",
+          "state": "open",
+          "user": {
+            "login": "contributor-b",
+            "id": 1,
+            "type": "User",
+            "html_url": "https://github.com/contributor-b"
+          },
+          "labels": [],
+          "comments": 1,
+          "created_at": "2026-11-09T10:00:00Z",
+          "updated_at": "2026-11-09T11:00:00Z",
+          "html_url": "https://github.com/spring-projects/spring-ai/pull/4820",
+          "pull_request": {
+            "url": "https://api.github.com/repos/spring-projects/spring-ai/pulls/4820"
+          }
+        },
+        {
+          "number": 4815,
+          "title": "Vector store metadata filter ignores nested keys",
+          "state": "open",
+          "user": {
+            "login": "contributor-c",
+            "id": 1,
+            "type": "User",
+            "html_url": "https://github.com/contributor-c"
+          },
+          "labels": [
+            {
+              "id": 2,
+              "name": "bug"
+            },
+            {
+              "id": 3,
+              "name": "vector store"
+            }
+          ],
+          "comments": 0,
+          "created_at": "2026-11-07T15:20:00Z",
+          "updated_at": "2026-11-08T09:45:00Z",
+          "html_url": "https://github.com/spring-projects/spring-ai/issues/4815"
+        }
+      ]
+    }
+  ]
+}

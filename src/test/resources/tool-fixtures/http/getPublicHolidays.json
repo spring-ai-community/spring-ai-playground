@@ -1,0 +1,50 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://date\\.nager\\.at/api/v3/PublicHolidays/2026/KR$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "date": "2026-01-01",
+          "localName": "새해",
+          "name": "New Year's Day",
+          "countryCode": "KR",
+          "fixed": false,
+          "global": true,
+          "counties": null,
+          "launchYear": null,
+          "types": [
+            "Public"
+          ]
+        },
+        {
+          "date": "2026-03-01",
+          "localName": "3·1절",
+          "name": "Independence Movement Day",
+          "countryCode": "KR",
+          "fixed": false,
+          "global": true,
+          "counties": null,
+          "launchYear": null,
+          "types": [
+            "Public"
+          ]
+        },
+        {
+          "date": "2026-10-09",
+          "localName": "한글날",
+          "name": "Hangul Day",
+          "countryCode": "KR",
+          "fixed": false,
+          "global": true,
+          "counties": null,
+          "launchYear": null,
+          "types": [
+            "Public"
+          ]
+        }
+      ]
+    }
+  ]
+}

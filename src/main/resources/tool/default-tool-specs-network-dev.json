@@ -1,0 +1,1668 @@
+[
+  {
+    "toolId": "8909543a-40a6-4cb6-8582-1a76825ec3c2",
+    "name": "checkPackageVulns",
+    "description": "Checks open source packages for known vulnerabilities in the OSV database (api.osv.dev, no key, no published rate limit). Single mode queries one package (ecosystem + name, optional version) and returns full summaries; batch mode takes `packages` (up to 100) and returns only vulnerability ids per package. Omitting the version lists vulnerabilities in any version.\n\nReturns (single): { mode, ecosystem, name, version, count, vulns: [{ id, summary, aliases, severity, cvss, published, modified, fixedVersions, url }], nextPageToken }. Returns (batch): { mode, vulnerablePackages, results: [{ ecosystem, name, version, vulnerabilityIds, hasMore }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "ecosystem",
+        "description": "OSV ecosystem name, case-sensitive: npm, PyPI, Maven, Go, crates.io, NuGet, RubyGems, Packagist, Pub, Hex, Hackage, CRAN, SwiftURL, GitHub Actions, ConanCenter, Bioconductor. Ignored when packages is given.",
+        "required": false,
+        "type": "STRING",
+        "testValue": "npm"
+      },
+      {
+        "name": "name",
+        "description": "Package name as the ecosystem spells it, e.g. 'lodash', 'jinja2' or 'org.apache.logging.log4j:log4j-core'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "lodash"
+      },
+      {
+        "name": "version",
+        "description": "Exact version to check, e.g. '4.17.15'. Omit to list vulnerabilities affecting any version.",
+        "required": false,
+        "type": "STRING",
+        "testValue": "4.17.15"
+      },
+      {
+        "name": "packages",
+        "description": "Batch mode: array of { ecosystem, name, version } objects (1-100). When set, ecosystem/name/version are ignored.",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": ""
+      }
+    ],
+    "code": "const ECOSYSTEMS = [\n  'npm',\n  'PyPI',\n  'Maven',\n  'Go',\n  'crates.io',\n  'NuGet',\n  'RubyGems',\n  'Packagist',\n  'Pub',\n  'Hex',\n  'Hackage',\n  'CRAN',\n  'SwiftURL',\n  'GitHub Actions',\n  'ConanCenter',\n  'Bioconductor',\n];\n\nconst requireEcosystem = (value, label) => {\n  if (!ECOSYSTEMS.includes(value)) {\n    throw new Error(\n      label + ' must be one of (case-sensitive): ' + ECOSYSTEMS.join(', ')\n    );\n  }\n  return value;\n};\n\nconst requireText = (value, label) => {\n  if (value == null || String(value).trim() === '')\n    throw new Error(label + ' is required');\n  return String(value).trim();\n};\n\nconst failure = (resp) => ({\n  success: false,\n  status: resp.status,\n  message: String(resp.text()).slice(0, 500),\n});\n\nconst fixedVersionsFor = (vuln, packageName) => {\n  const fixed = new Set();\n  for (const affected of vuln.affected || []) {\n    const affectedName = affected.package && affected.package.name;\n    if (\n      affectedName &&\n      affectedName.toLowerCase() !== packageName.toLowerCase()\n    )\n      continue;\n    for (const range of affected.ranges || []) {\n      for (const event of range.events || []) {\n        if (event.fixed) fixed.add(event.fixed);\n      }\n    }\n  }\n  return [...fixed];\n};\n\nconst summarize = (vuln, packageName) => ({\n  id: vuln.id,\n  summary: vuln.summary || null,\n  aliases: vuln.aliases || [],\n  severity: (vuln.database_specific && vuln.database_specific.severity) || null,\n  cvss:\n    vuln.severity && vuln.severity.length > 0 ? vuln.severity[0].score : null,\n  published: vuln.published || null,\n  modified: vuln.modified || null,\n  fixedVersions: fixedVersionsFor(vuln, packageName),\n  url: 'https://osv.dev/vulnerability/' + vuln.id,\n});\n\nconst headers = {\n  'Content-Type': 'application/json',\n  Accept: 'application/json',\n};\n\nconst packageList = packages == null ? [] : Array.from(packages);\nif (packageList.length > 0) {\n  if (packageList.length > 100)\n    throw new Error('packages accepts at most 100 entries');\n  const queries = packageList.map((entry, index) => {\n    if (entry == null || typeof entry !== 'object')\n      throw new Error('packages[' + index + '] must be an object');\n    const query = {\n      package: {\n        ecosystem: requireEcosystem(\n          entry.ecosystem,\n          'packages[' + index + '].ecosystem'\n        ),\n        name: requireText(entry.name, 'packages[' + index + '].name'),\n      },\n    };\n    if (entry.version != null && String(entry.version).trim() !== '')\n      query.version = String(entry.version).trim();\n    return query;\n  });\n  const resp = await fetch('https://api.osv.dev/v1/querybatch', {\n    method: 'POST',\n    headers,\n    body: JSON.stringify({ queries }),\n    maxLength: 10_000_000,\n  });\n  if (!resp.ok) return failure(resp);\n  const data = JSON.parse(resp.text());\n  const results = (data.results || []).map((result, index) => ({\n    ecosystem: queries[index].package.ecosystem,\n    name: queries[index].package.name,\n    version: queries[index].version || null,\n    vulnerabilityIds: (result.vulns || []).map((vuln) => vuln.id),\n    hasMore: Boolean(result.next_page_token),\n  }));\n  return {\n    mode: 'batch',\n    vulnerablePackages: results.filter(\n      (result) => result.vulnerabilityIds.length > 0\n    ).length,\n    results,\n  };\n}\n\nconst packageName = requireText(name, 'name');\nconst query = {\n  package: {\n    ecosystem: requireEcosystem(ecosystem, 'ecosystem'),\n    name: packageName,\n  },\n};\nif (version != null && String(version).trim() !== '')\n  query.version = String(version).trim();\n\nconst resp = await fetch('https://api.osv.dev/v1/query', {\n  method: 'POST',\n  headers,\n  body: JSON.stringify(query),\n  maxLength: 10_000_000,\n});\nif (!resp.ok) return failure(resp);\nconst data = JSON.parse(resp.text());\nconst vulns = (data.vulns || []).map((vuln) => summarize(vuln, packageName));\nreturn {\n  mode: 'single',\n  ecosystem: query.package.ecosystem,\n  name: packageName,\n  version: query.version || null,\n  count: vulns.length,\n  vulns,\n  nextPageToken: data.next_page_token || null,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "dev"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.osv.dev"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.osv.dev"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "42f921fd-24a3-4ace-ba13-d610d8e210a0",
+    "name": "getPackageInfo",
+    "description": "Looks up an open source package version on deps.dev (api.deps.dev, Google API Terms of Service, no key): licenses, security advisories, deprecation, links and recent versions. Without a version it describes the registry's default (usually latest) version.\n\nReturns: { ecosystem, name, version, publishedAt, isDefault, isDeprecated, deprecatedReason, licenses, advisories: [{ id, url }], links: { HOMEPAGE, SOURCE_REPO, ... }, relatedProjects, versionCount, defaultVersion, recentVersions: [{ version, publishedAt }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "ecosystem",
+        "description": "npm | pypi | maven | cargo | go | nuget | rubygems",
+        "required": true,
+        "type": "STRING",
+        "testValue": "npm"
+      },
+      {
+        "name": "name",
+        "description": "Package name, e.g. 'react', 'requests', 'org.springframework:spring-core' (Maven uses groupId:artifactId), 'github.com/gin-gonic/gin'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "lodash"
+      },
+      {
+        "name": "version",
+        "description": "Exact version. Omit for the default version.",
+        "required": false,
+        "type": "STRING",
+        "testValue": "4.17.15"
+      }
+    ],
+    "code": "const SYSTEMS = {\n  npm: 'NPM',\n  pypi: 'PYPI',\n  maven: 'MAVEN',\n  cargo: 'CARGO',\n  go: 'GO',\n  nuget: 'NUGET',\n  rubygems: 'RUBYGEMS',\n};\n\nif (!Object.hasOwn(SYSTEMS, ecosystem ?? '')) {\n  throw new Error(\n    'ecosystem must be one of: ' + Object.keys(SYSTEMS).join(', ')\n  );\n}\nif (name == null || String(name).trim() === '')\n  throw new Error('name is required');\n\nconst canonicalName = (system, raw) => {\n  const trimmed = String(raw).trim();\n  if (system === 'pypi') return trimmed.toLowerCase().replace(/[-_.]+/g, '-');\n  if (system === 'nuget') return trimmed.toLowerCase();\n  return trimmed;\n};\n\nconst system = SYSTEMS[ecosystem];\nconst packageName = canonicalName(ecosystem, name);\nconst base =\n  'https://api.deps.dev/v3/systems/' +\n  system +\n  '/packages/' +\n  encodeURIComponent(packageName);\nconst headers = { Accept: 'application/json' };\nconst failure = (resp) => ({\n  success: false,\n  status: resp.status,\n  message: String(resp.text()).slice(0, 500),\n});\n\nconst packageResp = await fetch(base, { headers, maxLength: 10_000_000 });\nif (!packageResp.ok) return failure(packageResp);\nconst packageData = JSON.parse(packageResp.text());\n\nconst versions = (packageData.versions || [])\n  .map((entry) => ({\n    version: entry.versionKey.version,\n    publishedAt: entry.publishedAt || null,\n    isDefault: Boolean(entry.isDefault),\n  }))\n  .sort((left, right) =>\n    String(right.publishedAt ?? '').localeCompare(\n      String(left.publishedAt ?? '')\n    )\n  );\nconst defaultEntry =\n  versions.find((entry) => entry.isDefault) || versions[0] || null;\n\nconst requested =\n  version == null || String(version).trim() === ''\n    ? null\n    : String(version).trim();\nconst selected = requested ?? (defaultEntry && defaultEntry.version);\nif (selected == null)\n  return {\n    success: false,\n    status: 404,\n    message: 'package has no published versions',\n  };\n\nconst versionResp = await fetch(\n  base + '/versions/' + encodeURIComponent(selected),\n  { headers, maxLength: 5_000_000 }\n);\nif (!versionResp.ok) return failure(versionResp);\nconst detail = JSON.parse(versionResp.text());\n\nconst links = {};\nfor (const link of detail.links || []) links[link.label] = link.url;\n\nreturn {\n  ecosystem,\n  name: packageName,\n  version: selected,\n  publishedAt: detail.publishedAt || null,\n  isDefault: Boolean(detail.isDefault),\n  isDeprecated: Boolean(detail.isDeprecated),\n  deprecatedReason: detail.deprecatedReason || null,\n  licenses: detail.licenses || [],\n  advisories: (detail.advisoryKeys || []).map((key) => ({\n    id: key.id,\n    url: 'https://osv.dev/vulnerability/' + key.id,\n  })),\n  links,\n  relatedProjects: [\n    ...new Set(\n      (detail.relatedProjects || []).map((project) => project.projectKey.id)\n    ),\n  ],\n  versionCount: versions.length,\n  defaultVersion: defaultEntry && defaultEntry.version,\n  recentVersions: versions.slice(0, 10).map((entry) => ({\n    version: entry.version,\n    publishedAt: entry.publishedAt,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "dev"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.deps.dev"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.deps.dev"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "57c1da77-fdde-405a-bb4a-1ed236dc2875",
+    "name": "getPackageVersions",
+    "description": "Lists the published versions of a package straight from its registry: npm (registry.npmjs.org), PyPI (pypi.org), Maven Central (repo1.maven.org), crates.io, Go module proxy (proxy.golang.org), NuGet (api.nuget.org) or RubyGems (rubygems.org). No key. Versions are sorted newest first by version number; publish dates are included where the registry provides them (PyPI, crates.io, RubyGems). Very large npm packages can exceed the 10 MB response limit.\n\nReturns: { ecosystem, name, latest, versionCount, versions: [{ version, publishedAt, prerelease, yanked? }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "ecosystem",
+        "description": "npm | pypi | maven | cargo | go | nuget | rubygems",
+        "required": true,
+        "type": "STRING",
+        "testValue": "cargo"
+      },
+      {
+        "name": "name",
+        "description": "Package name; Maven uses 'groupId:artifactId', Go uses the module path such as 'github.com/gin-gonic/gin'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "serde"
+      },
+      {
+        "name": "limit",
+        "description": "Maximum versions to return (1-200, default 20)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      },
+      {
+        "name": "stableOnly",
+        "description": "true to drop pre-release versions (alpha, beta, rc, milestones)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "const ECOSYSTEMS = ['npm', 'pypi', 'maven', 'cargo', 'go', 'nuget', 'rubygems'];\nconst USER_AGENT =\n  'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)';\n\nif (!ECOSYSTEMS.includes(ecosystem ?? ''))\n  throw new Error('ecosystem must be one of: ' + ECOSYSTEMS.join(', '));\nif (name == null || String(name).trim() === '')\n  throw new Error('name is required');\nconst packageName = String(name).trim();\nconst max = limit == null ? 20 : Number(limit);\nif (!Number.isInteger(max) || max < 1 || max > 200)\n  throw new Error('limit must be an integer between 1 and 200');\n\nconst RELEASE_SUFFIX = /^[.-]?(release|final|ga)$/i;\nconst splitVersion = (text) => {\n  const match = /^v?(\\d+(?:\\.\\d+)*)(.*)$/.exec(text);\n  if (!match) return { core: [], rest: text };\n  return { core: match[1].split('.').map(Number), rest: match[2] };\n};\nconst QUALIFIER_ECOSYSTEMS = ['maven', 'pypi'];\nconst PRERELEASE_QUALIFIER =\n  /(^|[._-])(alpha|beta|milestone|snapshot|preview|pre|rc|cr|ea|dev|a|b|c|m)[._-]?\\d*($|[._+-])/i;\nconst isPrerelease = (text) => {\n  const rest = splitVersion(text).rest;\n  if (rest === '' || rest.startsWith('+')) return false;\n  if (QUALIFIER_ECOSYSTEMS.includes(ecosystem))\n    return PRERELEASE_QUALIFIER.test(rest);\n  return !RELEASE_SUFFIX.test(rest);\n};\nconst compareVersions = (left, right) => {\n  const leftParts = splitVersion(left);\n  const rightParts = splitVersion(right);\n  for (\n    let i = 0;\n    i < Math.max(leftParts.core.length, rightParts.core.length);\n    i++\n  ) {\n    const diff = (leftParts.core[i] ?? 0) - (rightParts.core[i] ?? 0);\n    if (diff !== 0) return diff;\n  }\n  const leftRelease = !isPrerelease(left);\n  const rightRelease = !isPrerelease(right);\n  if (leftRelease !== rightRelease) return leftRelease ? 1 : -1;\n  return leftParts.rest.localeCompare(rightParts.rest, 'en', { numeric: true });\n};\n\nconst get = async (url, accept) =>\n  fetch(url, {\n    headers: { Accept: accept ?? 'application/json', 'User-Agent': USER_AGENT },\n    maxLength: 10_000_000,\n  });\nconst failure = (resp) => ({\n  success: false,\n  status: resp.status,\n  message: String(resp.text()).slice(0, 500),\n});\nconst entry = (version, publishedAt, extra) => ({\n  version,\n  publishedAt: publishedAt ?? null,\n  prerelease: isPrerelease(version),\n  ...extra,\n});\n\nlet registryLatest = null;\nlet entries = [];\n\nif (ecosystem === 'npm') {\n  const path = packageName.startsWith('@')\n    ? '@' + encodeURIComponent(packageName.slice(1))\n    : encodeURIComponent(packageName);\n  const resp = await get(\n    'https://registry.npmjs.org/' + path,\n    'application/vnd.npm.install-v1+json'\n  );\n  if (!resp.ok) return failure(resp);\n  const data = JSON.parse(resp.text());\n  registryLatest = (data['dist-tags'] && data['dist-tags'].latest) || null;\n  entries = Object.keys(data.versions || {}).map((version) =>\n    entry(version, null, {})\n  );\n} else if (ecosystem === 'pypi') {\n  const resp = await get(\n    'https://pypi.org/pypi/' + encodeURIComponent(packageName) + '/json'\n  );\n  if (!resp.ok) return failure(resp);\n  const data = JSON.parse(resp.text());\n  registryLatest = (data.info && data.info.version) || null;\n  entries = Object.entries(data.releases || {}).map(([version, files]) =>\n    entry(version, files.length > 0 ? files[0].upload_time_iso_8601 : null, {\n      yanked: files.length > 0 && files.every((file) => file.yanked),\n    })\n  );\n} else if (ecosystem === 'maven') {\n  const parts = packageName.split(':');\n  if (\n    parts.length !== 2 ||\n    parts.some((part) => !/^[A-Za-z0-9_.-]+$/.test(part))\n  ) {\n    throw new Error(\"maven name must be 'groupId:artifactId'\");\n  }\n  const resp = await get(\n    'https://repo1.maven.org/maven2/' +\n      parts[0].split('.').join('/') +\n      '/' +\n      parts[1] +\n      '/maven-metadata.xml',\n    'application/xml'\n  );\n  if (!resp.ok) return failure(resp);\n  const root = safety.parser.xml(resp.text());\n  const child = (node, tag) =>\n    (node\n      ? [...(node.children || [])].find((item) => item.tag === tag)\n      : null) || null;\n  const versioning = child(root, 'versioning');\n  const release = child(versioning, 'release') || child(versioning, 'latest');\n  registryLatest = release ? release.text : null;\n  const list = child(versioning, 'versions');\n  entries = [...((list && list.children) || [])]\n    .filter((item) => item.tag === 'version')\n    .map((item) => entry(item.text, null, {}));\n} else if (ecosystem === 'cargo') {\n  const resp = await get(\n    'https://crates.io/api/v1/crates/' + encodeURIComponent(packageName)\n  );\n  if (!resp.ok) return failure(resp);\n  const data = JSON.parse(resp.text());\n  registryLatest =\n    (data.crate && (data.crate.max_stable_version || data.crate.max_version)) ||\n    null;\n  entries = (data.versions || []).map((item) =>\n    entry(item.num, item.created_at, { yanked: Boolean(item.yanked) })\n  );\n} else if (ecosystem === 'go') {\n  const escaped = packageName.replace(\n    /[A-Z]/g,\n    (letter) => '!' + letter.toLowerCase()\n  );\n  const resp = await get(\n    'https://proxy.golang.org/' +\n      escaped.split('/').map(encodeURIComponent).join('/') +\n      '/@v/list',\n    'text/plain'\n  );\n  if (!resp.ok) return failure(resp);\n  entries = String(resp.text())\n    .split('\\n')\n    .map((line) => line.trim())\n    .filter(Boolean)\n    .map((version) => entry(version, null, {}));\n} else if (ecosystem === 'nuget') {\n  const resp = await get(\n    'https://api.nuget.org/v3-flatcontainer/' +\n      encodeURIComponent(packageName.toLowerCase()) +\n      '/index.json'\n  );\n  if (!resp.ok) return failure(resp);\n  entries = (JSON.parse(resp.text()).versions || []).map((version) =>\n    entry(version, null, {})\n  );\n} else {\n  const resp = await get(\n    'https://rubygems.org/api/v1/versions/' +\n      encodeURIComponent(packageName) +\n      '.json'\n  );\n  if (!resp.ok) return failure(resp);\n  entries = JSON.parse(resp.text()).map((item) => ({\n    version: item.number,\n    publishedAt: item.created_at ?? null,\n    prerelease: Boolean(item.prerelease),\n  }));\n}\n\nentries.sort((left, right) => compareVersions(right.version, left.version));\nconst computedLatest =\n  (entries.find((item) => !item.prerelease && !item.yanked) || entries[0] || {})\n    .version ?? null;\nconst filtered =\n  stableOnly === true ? entries.filter((item) => !item.prerelease) : entries;\n\nreturn {\n  ecosystem,\n  name: packageName,\n  latest: registryLatest ?? computedLatest,\n  versionCount: entries.length,\n  versions: filtered.slice(0, max),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "dev"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "registry.npmjs.org",
+        "pypi.org",
+        "repo1.maven.org",
+        "crates.io",
+        "proxy.golang.org",
+        "api.nuget.org",
+        "rubygems.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1",
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "registry.npmjs.org",
+            "pypi.org",
+            "repo1.maven.org",
+            "crates.io",
+            "proxy.golang.org",
+            "api.nuget.org",
+            "rubygems.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "c656c275-9825-4ea1-b051-60d4c2ff7282",
+    "name": "getCve",
+    "description": "Fetches CVE records from the NIST National Vulnerability Database (CVE API 2.0, services.nvd.nist.gov). Look up one CVE by id or search descriptions by keyword. No key: NVD allows about 5 requests per 30 seconds without one.\n\nReturns: { totalResults, startIndex, resultsPerPage, cves: [{ id, published, lastModified, status, description, cvssV40, cvssV31 (each { score, severity, vector } or null), cwes, knownExploited: { dateAdded, dueDate, name } or null, references, url }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "cveId",
+        "description": "CVE id such as 'CVE-2021-44228'. Provide this or keyword.",
+        "required": false,
+        "type": "STRING",
+        "testValue": "CVE-2021-44228"
+      },
+      {
+        "name": "keyword",
+        "description": "Words to search in CVE descriptions, e.g. 'log4j jndi'. Provide this or cveId.",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "exactMatch",
+        "description": "With keyword: true to match the keyword phrase exactly",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      },
+      {
+        "name": "resultsPerPage",
+        "description": "Keyword search page size (1-50, default 10)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      },
+      {
+        "name": "startIndex",
+        "description": "Keyword search offset (default 0)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "0"
+      }
+    ],
+    "code": "const hasId = cveId != null && String(cveId).trim() !== '';\nconst hasKeyword = keyword != null && String(keyword).trim() !== '';\nif (hasId === hasKeyword)\n  throw new Error('provide exactly one of cveId or keyword');\n\nconst perPage = resultsPerPage == null ? 10 : Number(resultsPerPage);\nif (!Number.isInteger(perPage) || perPage < 1 || perPage > 50)\n  throw new Error('resultsPerPage must be an integer between 1 and 50');\nconst offset = startIndex == null ? 0 : Number(startIndex);\nif (!Number.isInteger(offset) || offset < 0)\n  throw new Error('startIndex must be a non-negative integer');\n\nlet query;\nif (hasId) {\n  const id = String(cveId).trim().toUpperCase();\n  if (!/^CVE-\\d{4}-\\d{4,}$/.test(id))\n    throw new Error(\"cveId must look like 'CVE-2021-44228'\");\n  query = 'cveId=' + encodeURIComponent(id);\n} else {\n  query =\n    'keywordSearch=' +\n    encodeURIComponent(String(keyword).trim()) +\n    (exactMatch === true ? '&keywordExactMatch' : '') +\n    '&resultsPerPage=' +\n    perPage +\n    '&startIndex=' +\n    offset;\n}\n\nconst resp = await fetch(\n  'https://services.nvd.nist.gov/rest/json/cves/2.0?' + query,\n  {\n    headers: {\n      Accept: 'application/json',\n      'User-Agent':\n        'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n    },\n    maxLength: 10_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\nconst data = JSON.parse(resp.text());\n\nconst pickMetric = (list) => {\n  if (!list || list.length === 0) return null;\n  const chosen = list.find((metric) => metric.type === 'Primary') || list[0];\n  const cvss = chosen.cvssData || {};\n  return {\n    score: cvss.baseScore ?? null,\n    severity: cvss.baseSeverity ?? chosen.baseSeverity ?? null,\n    vector: cvss.vectorString ?? null,\n  };\n};\n\nconst cves = (data.vulnerabilities || []).map((item) => {\n  const cve = item.cve || {};\n  const metrics = cve.metrics || {};\n  const english = (cve.descriptions || []).find((entry) => entry.lang === 'en');\n  const cwes = new Set();\n  for (const weakness of cve.weaknesses || []) {\n    for (const entry of weakness.description || []) {\n      if (/^CWE-\\d+$/.test(entry.value)) cwes.add(entry.value);\n    }\n  }\n  return {\n    id: cve.id,\n    published: cve.published || null,\n    lastModified: cve.lastModified || null,\n    status: cve.vulnStatus || null,\n    description: english ? english.value : null,\n    cvssV40: pickMetric(metrics.cvssMetricV40),\n    cvssV31: pickMetric(metrics.cvssMetricV31),\n    cwes: [...cwes],\n    knownExploited: cve.cisaExploitAdd\n      ? {\n          dateAdded: cve.cisaExploitAdd,\n          dueDate: cve.cisaActionDue || null,\n          name: cve.cisaVulnerabilityName || null,\n        }\n      : null,\n    references: (cve.references || [])\n      .slice(0, 10)\n      .map((reference) => reference.url),\n    url: 'https://nvd.nist.gov/vuln/detail/' + cve.id,\n  };\n});\n\nreturn {\n  totalResults: data.totalResults ?? cves.length,\n  startIndex: data.startIndex ?? offset,\n  resultsPerPage: data.resultsPerPage ?? cves.length,\n  cves,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "dev"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "services.nvd.nist.gov"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "services.nvd.nist.gov"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "5d4830f3-d4d6-4e43-80db-bdebc541506e",
+    "name": "getProductEol",
+    "description": "Gets release cycles and end-of-life dates for a product (language, runtime, framework, OS, database) from endoflife.date (API v1, no key). Pass a release cycle to get just that cycle.\n\nReturns: { product, label, category, link, releasePolicy, releaseCount, maintainedCount, releases: [{ name, label, codename, releaseDate, isLts, isMaintained, isEol, eolFrom, isEoas, eoasFrom, latest, latestDate }] } or, with release, { product, release }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "product",
+        "description": "endoflife.date product id, e.g. 'python', 'nodejs', 'spring-boot', 'postgresql', 'ubuntu'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "python"
+      },
+      {
+        "name": "release",
+        "description": "Release cycle name, e.g. '3.12'. Omit to list all cycles.",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "limit",
+        "description": "Maximum cycles to return, newest first (1-200, default 20)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      }
+    ],
+    "code": "if (\n  product == null ||\n  !/^[a-z0-9][a-z0-9._+-]*$/.test(String(product).trim())\n) {\n  throw new Error(\n    \"product must be an endoflife.date product id such as 'python', 'nodejs' or 'spring-boot'\"\n  );\n}\nconst productId = String(product).trim();\nconst cycle =\n  release == null || String(release).trim() === ''\n    ? null\n    : String(release).trim();\nconst max = limit == null ? 20 : Number(limit);\nif (!Number.isInteger(max) || max < 1 || max > 200)\n  throw new Error('limit must be an integer between 1 and 200');\n\nconst base =\n  'https://endoflife.date/api/v1/products/' + encodeURIComponent(productId);\nconst url =\n  cycle == null ? base : base + '/releases/' + encodeURIComponent(cycle);\nconst resp = await fetch(url, {\n  headers: { Accept: 'application/json' },\n  maxLength: 5_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 300),\n  };\nconst result = JSON.parse(resp.text()).result || {};\n\nconst toRelease = (entry) => ({\n  name: entry.name,\n  label: entry.label ?? entry.name,\n  codename: entry.codename ?? null,\n  releaseDate: entry.releaseDate ?? null,\n  isLts: Boolean(entry.isLts),\n  isMaintained: Boolean(entry.isMaintained),\n  isEol: Boolean(entry.isEol),\n  eolFrom: entry.eolFrom ?? null,\n  isEoas: entry.isEoas ?? null,\n  eoasFrom: entry.eoasFrom ?? null,\n  latest: entry.latest ? entry.latest.name : null,\n  latestDate: entry.latest ? (entry.latest.date ?? null) : null,\n});\n\nif (cycle != null) return { product: productId, release: toRelease(result) };\n\nconst releases = (result.releases || []).map(toRelease);\nreturn {\n  product: result.name ?? productId,\n  label: result.label ?? productId,\n  category: result.category ?? null,\n  link:\n    (result.links && result.links.html) ||\n    'https://endoflife.date/' + productId,\n  releasePolicy: (result.links && result.links.releasePolicy) || null,\n  releaseCount: releases.length,\n  maintainedCount: releases.filter((entry) => entry.isMaintained).length,\n  releases: releases.slice(0, max),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "dev"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "endoflife.date"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "endoflife.date"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "6e8f3253-0157-47b8-ba45-0a6086708a3e",
+    "name": "listImageTags",
+    "description": "Lists tags of a public Docker Hub image repository (hub.docker.com API v2), newest first. Official images such as 'nginx' map to the 'library' namespace. Anonymous requests are rate limited by Docker Hub.\n\nReturns: { image, count, page, hasNext, tags: [{ name, lastUpdated, fullSize, digest, platforms }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "image",
+        "description": "Docker Hub repository: 'nginx' or 'namespace/repository' such as 'bitnami/redis' (no tag, no registry host)",
+        "required": true,
+        "type": "STRING",
+        "testValue": "nginx"
+      },
+      {
+        "name": "pageSize",
+        "description": "Tags per page (1-100, default 25)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      },
+      {
+        "name": "page",
+        "description": "Page number (1-based, default 1)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1"
+      }
+    ],
+    "code": "const NAME_PART = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;\n\nif (image == null || String(image).trim() === '')\n  throw new Error('image is required');\nconst parts = String(image).trim().split('/');\nif (parts.length > 2 || parts.some((part) => !NAME_PART.test(part))) {\n  throw new Error(\n    \"image must be a Docker Hub repository such as 'nginx' or 'bitnami/redis' (no registry host or tag)\"\n  );\n}\nconst [namespace, repository] =\n  parts.length === 1 ? ['library', parts[0]] : parts;\n\nconst size = pageSize == null ? 25 : Number(pageSize);\nif (!Number.isInteger(size) || size < 1 || size > 100)\n  throw new Error('pageSize must be an integer between 1 and 100');\nconst pageNumber = page == null ? 1 : Number(page);\nif (!Number.isInteger(pageNumber) || pageNumber < 1)\n  throw new Error('page must be a positive integer');\n\nconst url =\n  'https://hub.docker.com/v2/namespaces/' +\n  namespace +\n  '/repositories/' +\n  repository +\n  '/tags?page=' +\n  pageNumber +\n  '&page_size=' +\n  size;\nconst resp = await fetch(url, {\n  headers: {\n    Accept: 'application/json',\n    'User-Agent':\n      'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n  },\n  maxLength: 10_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 300),\n  };\nconst data = JSON.parse(resp.text());\n\nconst platformOf = (item) =>\n  [item.os, item.architecture, item.variant].filter(Boolean).join('/');\nreturn {\n  image: namespace + '/' + repository,\n  count: data.count ?? null,\n  page: pageNumber,\n  hasNext: Boolean(data.next),\n  tags: (data.results || []).map((tag) => ({\n    name: tag.name,\n    lastUpdated: tag.last_updated ?? null,\n    fullSize: tag.full_size ?? null,\n    digest: tag.digest ?? null,\n    platforms: [...new Set((tag.images || []).map(platformOf).filter(Boolean))],\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "dev"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "hub.docker.com"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "hub.docker.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "1156f056-bfd3-4b7f-9c70-ffa9d6cda2b7",
+    "name": "searchGithubIssues",
+    "description": "Searches issues and pull requests across public GitHub repositories (GET /search/issues, no auth). Supports GitHub search qualifiers in the query such as repo:, label:, state:, author:. Anonymous search is limited to 10 requests per minute.\n\nReturns: { totalCount, incompleteResults, items: [{ number, title, state, isPullRequest, repository, author, labels, commentCount, createdAt, updatedAt, closedAt, htmlUrl }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "query",
+        "description": "Search text with optional qualifiers, e.g. 'repo:spring-projects/spring-ai is:open memory'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "repo:spring-projects/spring-ai memory"
+      },
+      {
+        "name": "type",
+        "description": "any | issue | pr (default any)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "issue"
+      },
+      {
+        "name": "sort",
+        "description": "comments | reactions | interactions | created | updated (default best match)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "order",
+        "description": "asc | desc (default desc, used with sort)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "perPage",
+        "description": "Results per page (1-100, default 10)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "page",
+        "description": "Page number (1-based, default 1)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1"
+      }
+    ],
+    "code": "if (query == null || String(query).trim() === '')\n  throw new Error('query is required');\nconst kinds = { any: '', issue: ' is:issue', pr: ' is:pr' };\nconst kind = type == null || type === '' ? 'any' : type;\nif (!Object.hasOwn(kinds, kind))\n  throw new Error('type must be one of: any, issue, pr');\nconst sorts = ['comments', 'reactions', 'interactions', 'created', 'updated'];\nif (sort != null && sort !== '' && !sorts.includes(sort))\n  throw new Error('sort must be one of: ' + sorts.join(', '));\nif (order != null && order !== '' && order !== 'asc' && order !== 'desc')\n  throw new Error('order must be asc or desc');\nconst size = perPage == null ? 10 : Number(perPage);\nif (!Number.isInteger(size) || size < 1 || size > 100)\n  throw new Error('perPage must be an integer between 1 and 100');\nconst pageNumber = page == null ? 1 : Number(page);\nif (!Number.isInteger(pageNumber) || pageNumber < 1)\n  throw new Error('page must be a positive integer');\n\nlet url =\n  'https://api.github.com/search/issues?q=' +\n  encodeURIComponent(String(query).trim() + kinds[kind]) +\n  '&per_page=' +\n  size +\n  '&page=' +\n  pageNumber;\nif (sort) url += '&sort=' + sort + '&order=' + (order || 'desc');\n\nconst resp = await fetch(url, {\n  headers: {\n    Accept: 'application/vnd.github+json',\n    'X-GitHub-Api-Version': '2022-11-28',\n    'User-Agent': 'spring-ai-playground',\n  },\n  maxLength: 10_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\nconst data = JSON.parse(resp.text());\n\nreturn {\n  totalCount: data.total_count ?? 0,\n  incompleteResults: Boolean(data.incomplete_results),\n  items: (data.items || []).map((item) => ({\n    number: item.number,\n    title: item.title,\n    state: item.state,\n    isPullRequest: Boolean(item.pull_request),\n    repository: String(item.repository_url || '').replace(\n      'https://api.github.com/repos/',\n      ''\n    ),\n    author: item.user ? item.user.login : null,\n    labels: (item.labels || []).map((label) =>\n      typeof label === 'string' ? label : label.name\n    ),\n    commentCount: item.comments ?? 0,\n    createdAt: item.created_at,\n    updatedAt: item.updated_at,\n    closedAt: item.closed_at ?? null,\n    htmlUrl: item.html_url,\n  })),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "github"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.github.com"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.github.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "a949a821-7838-45c3-b311-4226934c82dc",
+    "name": "listGithubCommits",
+    "description": "Lists commits of a public GitHub repository, newest first (GET /repos/{owner}/{repo}/commits, no auth, anonymous quota 60 requests per hour). Filter by branch or SHA, file path, author and time range.\n\nReturns: [{ sha, shortSha, title, message, authorLogin, authorName, date, htmlUrl }].",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "owner",
+        "description": "Repository owner",
+        "required": true,
+        "type": "STRING",
+        "testValue": "spring-projects"
+      },
+      {
+        "name": "repo",
+        "description": "Repository name",
+        "required": true,
+        "type": "STRING",
+        "testValue": "spring-ai"
+      },
+      {
+        "name": "sha",
+        "description": "Branch name or commit SHA to start from (default: the default branch)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "path",
+        "description": "Only commits touching this file path, e.g. 'README.md'",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "author",
+        "description": "GitHub login or email of the commit author",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "since",
+        "description": "ISO 8601 timestamp, e.g. '2026-01-01T00:00:00Z'",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "until",
+        "description": "ISO 8601 timestamp",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "perPage",
+        "description": "Commits per page (1-100, default 10)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "page",
+        "description": "Page number (1-based, default 1)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1"
+      }
+    ],
+    "code": "const SEGMENT = /^(?!\\.{1,2}$)[A-Za-z0-9_.-]+$/;\nif (owner == null || !SEGMENT.test(owner))\n  throw new Error('owner is required (letters, digits, . _ -)');\nif (repo == null || !SEGMENT.test(repo))\n  throw new Error('repo is required (letters, digits, . _ -)');\nconst size = perPage == null ? 10 : Number(perPage);\nif (!Number.isInteger(size) || size < 1 || size > 100)\n  throw new Error('perPage must be an integer between 1 and 100');\nconst pageNumber = page == null ? 1 : Number(page);\nif (!Number.isInteger(pageNumber) || pageNumber < 1)\n  throw new Error('page must be a positive integer');\n\nconst isoInstant = (value, label) => {\n  if (value == null || value === '') return null;\n  if (Number.isNaN(Date.parse(value)))\n    throw new Error(\n      label + \" must be an ISO 8601 timestamp such as '2026-01-01T00:00:00Z'\"\n    );\n  return new Date(value).toISOString();\n};\n\nlet url =\n  'https://api.github.com/repos/' +\n  owner +\n  '/' +\n  repo +\n  '/commits?per_page=' +\n  size +\n  '&page=' +\n  pageNumber;\nconst filters = {\n  sha,\n  path,\n  author,\n  since: isoInstant(since, 'since'),\n  until: isoInstant(until, 'until'),\n};\nfor (const [key, value] of Object.entries(filters)) {\n  if (value != null && String(value) !== '')\n    url += '&' + key + '=' + encodeURIComponent(String(value));\n}\n\nconst resp = await fetch(url, {\n  headers: {\n    Accept: 'application/vnd.github+json',\n    'X-GitHub-Api-Version': '2022-11-28',\n    'User-Agent': 'spring-ai-playground',\n  },\n  maxLength: 10_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nreturn JSON.parse(resp.text()).map((item) => {\n  const commit = item.commit || {};\n  const message = String(commit.message || '');\n  return {\n    sha: item.sha,\n    shortSha: String(item.sha || '').slice(0, 7),\n    title: message.split('\\n')[0],\n    message: message.length > 1000 ? message.slice(0, 1000) + '...' : message,\n    authorLogin: item.author ? item.author.login : null,\n    authorName: commit.author ? commit.author.name : null,\n    date: commit.author ? commit.author.date : null,\n    htmlUrl: item.html_url,\n  };\n});",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "github"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.github.com"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.github.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "59033445-c7ef-4498-a799-a339b7a7bf7f",
+    "name": "listGithubPulls",
+    "description": "Lists pull requests of a public GitHub repository (GET /repos/{owner}/{repo}/pulls, no auth, anonymous quota 60 requests per hour).\n\nReturns: [{ number, title, state, draft, author, base, head, labels, createdAt, updatedAt, mergedAt, closedAt, htmlUrl }].",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "owner",
+        "description": "Repository owner",
+        "required": true,
+        "type": "STRING",
+        "testValue": "spring-projects"
+      },
+      {
+        "name": "repo",
+        "description": "Repository name",
+        "required": true,
+        "type": "STRING",
+        "testValue": "spring-ai"
+      },
+      {
+        "name": "state",
+        "description": "open | closed | all (default open)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "open"
+      },
+      {
+        "name": "base",
+        "description": "Only pull requests targeting this base branch, e.g. 'main'",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "sort",
+        "description": "created | updated | popularity | long-running (default created)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "direction",
+        "description": "asc | desc (default desc)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "perPage",
+        "description": "Pull requests per page (1-100, default 10)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      },
+      {
+        "name": "page",
+        "description": "Page number (1-based, default 1)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1"
+      }
+    ],
+    "code": "const SEGMENT = /^(?!\\.{1,2}$)[A-Za-z0-9_.-]+$/;\nif (owner == null || !SEGMENT.test(owner))\n  throw new Error('owner is required (letters, digits, . _ -)');\nif (repo == null || !SEGMENT.test(repo))\n  throw new Error('repo is required (letters, digits, . _ -)');\nconst pick = (value, allowed, fallback, label) => {\n  if (value == null || value === '') return fallback;\n  if (!allowed.includes(value))\n    throw new Error(label + ' must be one of: ' + allowed.join(', '));\n  return value;\n};\nconst pullState = pick(state, ['open', 'closed', 'all'], 'open', 'state');\nconst pullSort = pick(\n  sort,\n  ['created', 'updated', 'popularity', 'long-running'],\n  'created',\n  'sort'\n);\nconst pullDirection = pick(direction, ['asc', 'desc'], 'desc', 'direction');\nconst size = perPage == null ? 10 : Number(perPage);\nif (!Number.isInteger(size) || size < 1 || size > 100)\n  throw new Error('perPage must be an integer between 1 and 100');\nconst pageNumber = page == null ? 1 : Number(page);\nif (!Number.isInteger(pageNumber) || pageNumber < 1)\n  throw new Error('page must be a positive integer');\n\nlet url =\n  'https://api.github.com/repos/' +\n  owner +\n  '/' +\n  repo +\n  '/pulls?state=' +\n  pullState +\n  '&sort=' +\n  pullSort +\n  '&direction=' +\n  pullDirection +\n  '&per_page=' +\n  size +\n  '&page=' +\n  pageNumber;\nif (base != null && base !== '') url += '&base=' + encodeURIComponent(base);\n\nconst resp = await fetch(url, {\n  headers: {\n    Accept: 'application/vnd.github+json',\n    'X-GitHub-Api-Version': '2022-11-28',\n    'User-Agent': 'spring-ai-playground',\n  },\n  maxLength: 10_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nreturn JSON.parse(resp.text()).map((pull) => ({\n  number: pull.number,\n  title: pull.title,\n  state: pull.state,\n  draft: Boolean(pull.draft),\n  author: pull.user ? pull.user.login : null,\n  base: pull.base ? pull.base.ref : null,\n  head: pull.head ? pull.head.label : null,\n  labels: (pull.labels || []).map((label) => label.name),\n  createdAt: pull.created_at,\n  updatedAt: pull.updated_at,\n  mergedAt: pull.merged_at ?? null,\n  closedAt: pull.closed_at ?? null,\n  htmlUrl: pull.html_url,\n}));",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "github"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.github.com"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.github.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "4099d437-1755-4213-bed2-ba65ea4dcf53",
+    "name": "getGithubPullFiles",
+    "description": "Lists the files changed by a GitHub pull request with per-file line counts and the diff patch (GET /repos/{owner}/{repo}/pulls/{number}/files, no auth, anonymous quota 60 requests per hour). Each patch is clipped to 2,000 characters; GitHub returns at most 3,000 files per pull request.\n\nReturns: { pullNumber, page, count, additions, deletions, files: [{ filename, status, additions, deletions, changes, previousFilename, patch }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "owner",
+        "description": "Repository owner",
+        "required": true,
+        "type": "STRING",
+        "testValue": "spring-projects"
+      },
+      {
+        "name": "repo",
+        "description": "Repository name",
+        "required": true,
+        "type": "STRING",
+        "testValue": "spring-ai"
+      },
+      {
+        "name": "number",
+        "description": "Pull request number",
+        "required": true,
+        "type": "INTEGER",
+        "testValue": "1"
+      },
+      {
+        "name": "includePatch",
+        "description": "false to omit diff patches (default true)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      },
+      {
+        "name": "perPage",
+        "description": "Files per page (1-100, default 30)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "30"
+      },
+      {
+        "name": "page",
+        "description": "Page number (1-based, default 1)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1"
+      }
+    ],
+    "code": "const SEGMENT = /^(?!\\.{1,2}$)[A-Za-z0-9_.-]+$/;\nconst MAX_PATCH_CHARS = 2000;\nif (owner == null || !SEGMENT.test(owner))\n  throw new Error('owner is required (letters, digits, . _ -)');\nif (repo == null || !SEGMENT.test(repo))\n  throw new Error('repo is required (letters, digits, . _ -)');\nconst pullNumber = Number(number);\nif (!Number.isInteger(pullNumber) || pullNumber < 1)\n  throw new Error('number must be a positive pull request number');\nconst size = perPage == null ? 30 : Number(perPage);\nif (!Number.isInteger(size) || size < 1 || size > 100)\n  throw new Error('perPage must be an integer between 1 and 100');\nconst pageNumber = page == null ? 1 : Number(page);\nif (!Number.isInteger(pageNumber) || pageNumber < 1)\n  throw new Error('page must be a positive integer');\n\nconst url =\n  'https://api.github.com/repos/' +\n  owner +\n  '/' +\n  repo +\n  '/pulls/' +\n  pullNumber +\n  '/files?per_page=' +\n  size +\n  '&page=' +\n  pageNumber;\nconst resp = await fetch(url, {\n  headers: {\n    Accept: 'application/vnd.github+json',\n    'X-GitHub-Api-Version': '2022-11-28',\n    'User-Agent': 'spring-ai-playground',\n  },\n  maxLength: 10_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst clipPatch = (patch) => {\n  if (includePatch === false || patch == null) return null;\n  const text = String(patch);\n  return text.length <= MAX_PATCH_CHARS\n    ? text\n    : text.slice(0, MAX_PATCH_CHARS) +\n        '\\n...[patch truncated, ' +\n        text.length +\n        ' chars]';\n};\nconst files = JSON.parse(resp.text()).map((file) => ({\n  filename: file.filename,\n  status: file.status,\n  additions: file.additions,\n  deletions: file.deletions,\n  changes: file.changes,\n  previousFilename: file.previous_filename ?? null,\n  patch: clipPatch(file.patch),\n}));\nreturn {\n  pullNumber,\n  page: pageNumber,\n  count: files.length,\n  additions: files.reduce((sum, file) => sum + (file.additions || 0), 0),\n  deletions: files.reduce((sum, file) => sum + (file.deletions || 0), 0),\n  files,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "github"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.github.com"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.github.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "e30191ff-5dc2-4a9e-b75b-7790d9bb2abe",
+    "name": "listGithubAdvisories",
+    "description": "Lists GitHub's global security advisories (GET /advisories, no auth, anonymous quota 60 requests per hour), newest first. Filter by GHSA id, CVE id, ecosystem, affected package and severity. Malware advisories are excluded unless type is malware.\n\nReturns: [{ ghsaId, cveId, summary, severity, cvssScore, publishedAt, updatedAt, withdrawnAt, htmlUrl, vulnerabilities: [{ ecosystem, package, vulnerableVersionRange, firstPatchedVersion }] }].",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "ghsaId",
+        "description": "GHSA id such as 'GHSA-29mw-wpgm-hmr9'",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "cveId",
+        "description": "CVE id such as 'CVE-2021-44228'",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "ecosystem",
+        "description": "rubygems | npm | pip | maven | nuget | composer | go | rust | erlang | actions | pub | swift | other",
+        "required": false,
+        "type": "STRING",
+        "testValue": "npm"
+      },
+      {
+        "name": "packageName",
+        "description": "Affected package name, or 'name@version' to match a specific version",
+        "required": false,
+        "type": "STRING",
+        "testValue": "lodash"
+      },
+      {
+        "name": "severity",
+        "description": "low | medium | high | critical | unknown",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "type",
+        "description": "reviewed | malware | unreviewed (default reviewed)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "perPage",
+        "description": "Advisories per page (1-100, default 10)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5"
+      }
+    ],
+    "code": "const ECOSYSTEMS = [\n  'rubygems',\n  'npm',\n  'pip',\n  'maven',\n  'nuget',\n  'composer',\n  'go',\n  'rust',\n  'erlang',\n  'actions',\n  'pub',\n  'swift',\n  'other',\n];\nconst SEVERITIES = ['low', 'medium', 'high', 'critical', 'unknown'];\nconst TYPES = ['reviewed', 'malware', 'unreviewed'];\nconst given = (value) => value != null && String(value).trim() !== '';\n\nconst params = [];\nif (given(ghsaId)) {\n  if (!/^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/.test(ghsaId))\n    throw new Error(\"ghsaId must look like 'GHSA-29mw-wpgm-hmr9'\");\n  params.push('ghsa_id=' + ghsaId);\n}\nif (given(cveId)) {\n  if (!/^CVE-\\d{4}-\\d{4,}$/.test(cveId))\n    throw new Error(\"cveId must look like 'CVE-2021-44228'\");\n  params.push('cve_id=' + cveId);\n}\nif (given(ecosystem)) {\n  if (!ECOSYSTEMS.includes(ecosystem))\n    throw new Error('ecosystem must be one of: ' + ECOSYSTEMS.join(', '));\n  params.push('ecosystem=' + ecosystem);\n}\nif (given(packageName))\n  params.push('affects=' + encodeURIComponent(String(packageName).trim()));\nif (given(severity)) {\n  if (!SEVERITIES.includes(severity))\n    throw new Error('severity must be one of: ' + SEVERITIES.join(', '));\n  params.push('severity=' + severity);\n}\nif (given(type)) {\n  if (!TYPES.includes(type))\n    throw new Error('type must be one of: ' + TYPES.join(', '));\n  params.push('type=' + type);\n}\nconst size = perPage == null ? 10 : Number(perPage);\nif (!Number.isInteger(size) || size < 1 || size > 100)\n  throw new Error('perPage must be an integer between 1 and 100');\nparams.push('per_page=' + size);\n\nconst resp = await fetch(\n  'https://api.github.com/advisories?' + params.join('&'),\n  {\n    headers: {\n      Accept: 'application/vnd.github+json',\n      'X-GitHub-Api-Version': '2022-11-28',\n      'User-Agent': 'spring-ai-playground',\n    },\n    maxLength: 10_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 500),\n  };\n\nconst patchedVersion = (value) =>\n  value != null && typeof value === 'object'\n    ? (value.identifier ?? null)\n    : (value ?? null);\nreturn JSON.parse(resp.text()).map((advisory) => ({\n  ghsaId: advisory.ghsa_id,\n  cveId: advisory.cve_id ?? null,\n  summary: advisory.summary,\n  severity: advisory.severity,\n  cvssScore: (advisory.cvss && advisory.cvss.score) || null,\n  publishedAt: advisory.published_at,\n  updatedAt: advisory.updated_at,\n  withdrawnAt: advisory.withdrawn_at ?? null,\n  htmlUrl: advisory.html_url,\n  vulnerabilities: (advisory.vulnerabilities || []).map((entry) => ({\n    ecosystem: entry.package ? entry.package.ecosystem : null,\n    package: entry.package ? entry.package.name : null,\n    vulnerableVersionRange: entry.vulnerable_version_range ?? null,\n    firstPatchedVersion: patchedVersion(entry.first_patched_version),\n  })),\n}));",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "github",
+      "dev"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "api.github.com"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "api.github.com"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "e1a749ba-dda1-4075-a64a-5257f3e3ec42",
+    "name": "dnsLookup",
+    "description": "Resolves DNS records over HTTPS using the public JSON APIs of Cloudflare (cloudflare-dns.com) or Google Public DNS (dns.google). Supports A, AAAA, MX, TXT, CNAME, NS and CAA. TXT strings are unquoted and joined.\n\nReturns: { name, type, resolver, status (NOERROR, NXDOMAIN, ...), authenticatedData, truncated, answers: [{ name, type, ttl, data }], matchingAnswers, authority }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "name",
+        "description": "Host name, e.g. 'example.com' (ASCII; use punycode for internationalized names)",
+        "required": true,
+        "type": "STRING",
+        "testValue": "example.com"
+      },
+      {
+        "name": "type",
+        "description": "A | AAAA | MX | TXT | CNAME | NS | CAA (default A)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "MX"
+      },
+      {
+        "name": "resolver",
+        "description": "cloudflare | google (default cloudflare)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "cloudflare"
+      }
+    ],
+    "code": "const TYPES = {\n  A: 1,\n  NS: 2,\n  CNAME: 5,\n  SOA: 6,\n  MX: 15,\n  TXT: 16,\n  AAAA: 28,\n  CAA: 257,\n};\nconst QUERYABLE = ['A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS', 'CAA'];\nconst STATUS = [\n  'NOERROR',\n  'FORMERR',\n  'SERVFAIL',\n  'NXDOMAIN',\n  'NOTIMP',\n  'REFUSED',\n];\nconst RESOLVERS = {\n  cloudflare: 'https://cloudflare-dns.com/dns-query',\n  google: 'https://dns.google/resolve',\n};\n\nconst host = String(name ?? '')\n  .trim()\n  .replace(/\\.$/, '')\n  .toLowerCase();\nconst LABEL = /^(?!-)[a-z0-9_-]{1,63}(?<!-)$/;\nif (\n  host === '' ||\n  host.length > 253 ||\n  !host.split('.').every((label) => LABEL.test(label))\n) {\n  throw new Error(\n    \"name must be an ASCII host name such as 'example.com' (use punycode for IDN)\"\n  );\n}\nconst recordType = type == null || type === '' ? 'A' : String(type);\nif (!QUERYABLE.includes(recordType))\n  throw new Error('type must be one of: ' + QUERYABLE.join(', '));\nconst resolverName =\n  resolver == null || resolver === '' ? 'cloudflare' : String(resolver);\nif (!Object.hasOwn(RESOLVERS, resolverName))\n  throw new Error('resolver must be cloudflare or google');\n\nconst resp = await fetch(\n  RESOLVERS[resolverName] +\n    '?name=' +\n    encodeURIComponent(host) +\n    '&type=' +\n    recordType,\n  {\n    headers: { Accept: 'application/dns-json' },\n    maxLength: 1_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 300),\n  };\nconst data = JSON.parse(resp.text());\n\nconst typeName = (code) =>\n  Object.keys(TYPES).find((key) => TYPES[key] === code) ?? String(code);\nconst unquoteTxt = (text) => {\n  const segments = String(text).match(/\"((?:[^\"\\\\]|\\\\.)*)\"/g);\n  return segments\n    ? segments\n        .map((segment) => segment.slice(1, -1).replace(/\\\\(.)/g, '$1'))\n        .join('')\n    : String(text);\n};\nconst toRecord = (record) => ({\n  name: String(record.name).replace(/\\.$/, ''),\n  type: typeName(record.type),\n  ttl: record.TTL,\n  data:\n    record.type === TYPES.TXT ? unquoteTxt(record.data) : String(record.data),\n});\n\nconst answers = (data.Answer || []).map(toRecord);\nreturn {\n  name: host,\n  type: recordType,\n  resolver: resolverName,\n  status: STATUS[data.Status] ?? String(data.Status),\n  authenticatedData: Boolean(data.AD),\n  truncated: Boolean(data.TC),\n  answers,\n  matchingAnswers: answers.filter((record) => record.type === recordType)\n    .length,\n  authority: answers.length === 0 ? (data.Authority || []).map(toRecord) : [],\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "network"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "cloudflare-dns.com",
+        "dns.google"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "cloudflare-dns.com",
+            "dns.google"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "43adbc0b-8c56-4502-bf18-26254e9fd470",
+    "name": "whoisLookup",
+    "description": "Looks up registration data for a domain, IP address or autonomous system over RDAP, the successor to WHOIS. Finds the authoritative registry through the IANA bootstrap files (data.iana.org), then queries that registry's RDAP server, so the host varies (strict network mode). Personal contact details are not returned.\n\nReturns (domain): { query, kind, rdapServer, handle, name, status, registeredAt, updatedAt, expiresAt, registrar: { name, ianaId }, nameservers, dnssec }. Returns (IP): { ..., name, type, startAddress, endAddress, cidrs, country, entities: [{ handle, roles, name }] }. Returns (AS): { ..., name, startAutnum, endAutnum, country, entities }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "query",
+        "description": "Domain ('example.com'), IPv4/IPv6 address ('8.8.8.8') or AS number ('AS15169')",
+        "required": true,
+        "type": "STRING",
+        "testValue": "example.com"
+      }
+    ],
+    "code": "const raw = String(query ?? '').trim();\nif (raw === '')\n  throw new Error(\n    'query is required: a domain, an IPv4/IPv6 address or an AS number'\n  );\nconst headers = { Accept: 'application/rdap+json, application/json' };\n\nconst parseIpv4 = (text) => {\n  const parts = text.split('.');\n  if (\n    parts.length !== 4 ||\n    !parts.every((part) => /^\\d{1,3}$/.test(part) && Number(part) <= 255)\n  )\n    return null;\n  return parts.reduce(\n    (total, part) => (total << 8n) + BigInt(Number(part)),\n    0n\n  );\n};\nconst parseIpv6 = (text) => {\n  if (!/^[0-9a-fA-F:]+$/.test(text) || text.split('::').length > 2) return null;\n  const [head, tail] = text.includes('::') ? text.split('::') : [text, null];\n  const headGroups = head === '' ? [] : head.split(':');\n  const tailGroups = tail == null || tail === '' ? [] : tail.split(':');\n  const missing = 8 - headGroups.length - tailGroups.length;\n  if (tail == null ? missing !== 0 : missing < 1) return null;\n  const groups = [\n    ...headGroups,\n    ...Array(tail == null ? 0 : missing).fill('0'),\n    ...tailGroups,\n  ];\n  if (!groups.every((group) => /^[0-9a-fA-F]{1,4}$/.test(group))) return null;\n  return groups.reduce(\n    (total, group) => (total << 16n) + BigInt(parseInt(group, 16)),\n    0n\n  );\n};\n\nlet kind;\nlet value;\nlet path;\nconst asnMatch = /^(?:AS)?(\\d{1,10})$/i.exec(raw);\nif (parseIpv4(raw) != null) {\n  kind = 'ipv4';\n  value = parseIpv4(raw);\n  path = 'ip/' + raw;\n} else if (raw.includes(':') && parseIpv6(raw) != null) {\n  kind = 'ipv6';\n  value = parseIpv6(raw);\n  path = 'ip/' + raw;\n} else if (asnMatch) {\n  kind = 'asn';\n  value = BigInt(asnMatch[1]);\n  path = 'autnum/' + asnMatch[1];\n} else {\n  const domain = raw.replace(/\\.$/, '').toLowerCase();\n  const labels = domain.split('.');\n  if (\n    labels.length < 2 ||\n    !labels.every((label) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(label))\n  ) {\n    throw new Error(\n      \"query must be a domain such as 'example.com', an IP address or an AS number such as 'AS15169'\"\n    );\n  }\n  kind = 'domain';\n  value = domain;\n  path = 'domain/' + domain;\n}\n\nconst bootstrapName = kind === 'domain' ? 'dns' : kind;\nconst bootstrapResp = await fetch(\n  'https://data.iana.org/rdap/' + bootstrapName + '.json',\n  { headers, maxLength: 2_000_000 }\n);\nif (!bootstrapResp.ok)\n  return {\n    success: false,\n    status: bootstrapResp.status,\n    message: 'IANA RDAP bootstrap file unavailable',\n  };\nconst services = JSON.parse(bootstrapResp.text()).services || [];\n\nconst matchScore = (entry) => {\n  if (kind === 'domain') {\n    return entry === value || value.endsWith('.' + entry)\n      ? entry.split('.').length\n      : -1;\n  }\n  if (kind === 'asn') {\n    const [low, high] = entry.split('-').map(BigInt);\n    return value >= low && value <= (high ?? low) ? 1 : -1;\n  }\n  const [network, prefixText] = entry.split('/');\n  const width = kind === 'ipv4' ? 32n : 128n;\n  const prefix = BigInt(prefixText);\n  const networkValue =\n    kind === 'ipv4' ? parseIpv4(network) : parseIpv6(network);\n  if (networkValue == null) return -1;\n  const shift = width - prefix;\n  return value >> shift === networkValue >> shift ? Number(prefix) : -1;\n};\n\nlet best = null;\nfor (const [entries, urls] of services) {\n  for (const entry of entries) {\n    const score = matchScore(String(entry).toLowerCase());\n    if (score >= 0 && (best == null || score > best.score))\n      best = { score, urls };\n  }\n}\nif (best == null)\n  return {\n    success: false,\n    status: 404,\n    message: 'no RDAP service is registered for ' + raw,\n  };\nconst server =\n  best.urls.find((url) => url.startsWith('https://')) || best.urls[0];\n\nconst resp = await fetch(server.replace(/\\/?$/, '/') + path, {\n  headers,\n  maxLength: 5_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    rdapServer: server,\n    message: String(resp.text()).slice(0, 300),\n  };\nconst data = JSON.parse(resp.text());\n\nconst eventDate = (action) =>\n  ((data.events || []).find((event) => event.eventAction === action) || {})\n    .eventDate ?? null;\nconst vcardName = (entity) => {\n  const vcard = entity.vcardArray && entity.vcardArray[1];\n  const fn = vcard ? vcard.find((item) => item[0] === 'fn') : null;\n  return fn ? fn[3] : null;\n};\nconst entities = (data.entities || []).map((entity) => ({\n  handle: entity.handle ?? null,\n  roles: entity.roles || [],\n  name: vcardName(entity),\n}));\nconst common = {\n  query: raw,\n  kind,\n  rdapServer: server,\n  handle: data.handle ?? null,\n  status: data.status || [],\n  registeredAt: eventDate('registration'),\n  updatedAt: eventDate('last changed'),\n};\n\nif (kind === 'domain') {\n  const registrar = (data.entities || []).find((entity) =>\n    (entity.roles || []).includes('registrar')\n  );\n  const ianaId = registrar\n    ? (((registrar.publicIds || []).find((id) => /IANA/i.test(id.type)) || {})\n        .identifier ?? null)\n    : null;\n  return {\n    ...common,\n    name: data.ldhName ?? value,\n    expiresAt: eventDate('expiration'),\n    registrar: registrar ? { name: vcardName(registrar), ianaId } : null,\n    nameservers: (data.nameservers || []).map((nameserver) =>\n      String(nameserver.ldhName).toLowerCase()\n    ),\n    dnssec: data.secureDNS ? Boolean(data.secureDNS.delegationSigned) : null,\n  };\n}\nif (kind === 'asn') {\n  return {\n    ...common,\n    name: data.name ?? null,\n    startAutnum: data.startAutnum ?? null,\n    endAutnum: data.endAutnum ?? null,\n    country: data.country ?? null,\n    entities: entities.slice(0, 10),\n  };\n}\nreturn {\n  ...common,\n  name: data.name ?? null,\n  type: data.type ?? null,\n  startAddress: data.startAddress ?? null,\n  endAddress: data.endAddress ?? null,\n  cidrs: (data.cidr0_cidrs || []).map(\n    (cidr) => (cidr.v4prefix || cidr.v6prefix) + '/' + cidr.length\n  ),\n  country: data.country ?? null,\n  entities: entities.slice(0, 10),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "network"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "strict",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "strict",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "43e4f6bc-8eee-46b9-803d-40b1fd11e20f",
+    "name": "getArchivedSnapshot",
+    "description": "Finds the Internet Archive Wayback Machine snapshot closest to a date for a URL (Wayback availability API, archive.org, no key). Without a timestamp it returns the most recent snapshot.\n\nReturns: { url, requestedTimestamp, available, snapshot: { url, timestamp, capturedAt, status } or null }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "Page URL, e.g. 'example.com' or 'https://spring.io/projects/spring-ai'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "example.com"
+      },
+      {
+        "name": "timestamp",
+        "description": "Target date as 1-14 digits YYYYMMDDhhmmss, e.g. '20150101'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "20150101"
+      }
+    ],
+    "code": "const target = String(url ?? '').trim();\nif (target === '' || /\\s/.test(target))\n  throw new Error(\n    \"url is required, for example 'example.com' or 'https://example.com/page'\"\n  );\nconst stamp =\n  timestamp == null || String(timestamp).trim() === ''\n    ? null\n    : String(timestamp).trim();\nif (stamp != null && !/^\\d{1,14}$/.test(stamp))\n  throw new Error(\n    'timestamp must be 1-14 digits in YYYYMMDDhhmmss form, e.g. 20200101'\n  );\n\nconst toIso = (value) => {\n  const match = /^(\\d{4})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})$/.exec(value);\n  return match\n    ? match[1] +\n        '-' +\n        match[2] +\n        '-' +\n        match[3] +\n        'T' +\n        match[4] +\n        ':' +\n        match[5] +\n        ':' +\n        match[6] +\n        'Z'\n    : null;\n};\n\nconst resp = await fetch(\n  'https://archive.org/wayback/available?url=' +\n    encodeURIComponent(target) +\n    (stamp == null ? '' : '&timestamp=' + stamp),\n  {\n    headers: { Accept: 'application/json' },\n    maxLength: 1_000_000,\n  }\n);\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 300),\n  };\nconst data = JSON.parse(resp.text());\nconst closest = data.archived_snapshots && data.archived_snapshots.closest;\n\nif (!closest || closest.available === false) {\n  return {\n    url: target,\n    requestedTimestamp: stamp,\n    available: false,\n    snapshot: null,\n  };\n}\nreturn {\n  url: target,\n  requestedTimestamp: stamp,\n  available: true,\n  snapshot: {\n    url: String(closest.url).replace(/^http:\\/\\//, 'https://'),\n    timestamp: closest.timestamp,\n    capturedAt: toIso(closest.timestamp),\n    status: closest.status ?? null,\n  },\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "network"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "archive.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "archive.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "8ba44be7-062d-418f-b934-82f069fe36ca",
+    "name": "listSnapshots",
+    "description": "Lists Wayback Machine captures of a URL from the Internet Archive CDX server (web.archive.org, no key), oldest first. Collapses captures to one per day by default.\n\nReturns: { url, matchType, collapse, count, snapshots: [{ timestamp, capturedAt, original, mimetype, statusCode, length, archiveUrl }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "URL or URL prefix, e.g. 'example.com' or 'example.com/blog/'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "example.com"
+      },
+      {
+        "name": "from",
+        "description": "Start as 1-14 digits YYYYMMDDhhmmss, e.g. '2010'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "2010"
+      },
+      {
+        "name": "to",
+        "description": "End as 1-14 digits YYYYMMDDhhmmss, e.g. '2012'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "2012"
+      },
+      {
+        "name": "matchType",
+        "description": "exact | prefix | host | domain (default exact)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "exact"
+      },
+      {
+        "name": "collapse",
+        "description": "none | hour | day | month | year: keep one capture per period (default day)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "month"
+      },
+      {
+        "name": "statusCode",
+        "description": "Only captures with this HTTP status, e.g. '200'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "200"
+      },
+      {
+        "name": "limit",
+        "description": "Maximum captures (1-200, default 20)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      }
+    ],
+    "code": "const target = String(url ?? '').trim();\nif (target === '' || /\\s/.test(target))\n  throw new Error(\n    \"url is required, for example 'example.com' or 'example.com/blog/'\"\n  );\nconst stampOrNull = (value, label) => {\n  if (value == null || String(value).trim() === '') return null;\n  const text = String(value).trim();\n  if (!/^\\d{1,14}$/.test(text))\n    throw new Error(\n      label +\n        ' must be 1-14 digits in YYYYMMDDhhmmss form, e.g. 2015 or 20150601'\n    );\n  return text;\n};\nconst fromStamp = stampOrNull(from, 'from');\nconst toStamp = stampOrNull(to, 'to');\nconst max = limit == null ? 20 : Number(limit);\nif (!Number.isInteger(max) || max < 1 || max > 200)\n  throw new Error('limit must be an integer between 1 and 200');\nconst match = matchType == null || matchType === '' ? 'exact' : matchType;\nif (!['exact', 'prefix', 'host', 'domain'].includes(match))\n  throw new Error('matchType must be one of: exact, prefix, host, domain');\nconst collapsing = { none: null, hour: 10, day: 8, month: 6, year: 4 };\nconst collapseBy = collapse == null || collapse === '' ? 'day' : collapse;\nif (!Object.hasOwn(collapsing, collapseBy))\n  throw new Error(\n    'collapse must be one of: ' + Object.keys(collapsing).join(', ')\n  );\nif (\n  statusCode != null &&\n  statusCode !== '' &&\n  !/^[1-5]\\d\\d$/.test(String(statusCode))\n)\n  throw new Error('statusCode must be a 3-digit HTTP status such as 200');\n\nlet query =\n  'url=' +\n  encodeURIComponent(target) +\n  '&output=json&fl=timestamp,original,mimetype,statuscode,length' +\n  '&matchType=' +\n  match +\n  '&limit=' +\n  max;\nif (fromStamp) query += '&from=' + fromStamp;\nif (toStamp) query += '&to=' + toStamp;\nif (collapsing[collapseBy] != null)\n  query += '&collapse=timestamp:' + collapsing[collapseBy];\nif (statusCode != null && statusCode !== '')\n  query += '&filter=statuscode:' + statusCode;\n\nconst resp = await fetch('https://web.archive.org/cdx/search/cdx?' + query, {\n  headers: { Accept: 'application/json' },\n  maxLength: 5_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: String(resp.text()).slice(0, 300),\n  };\nconst body = String(resp.text()).trim();\nconst rows = body === '' ? [] : JSON.parse(body);\n\nconst toIso = (value) => {\n  const parts = /^(\\d{4})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})$/.exec(value);\n  return parts\n    ? parts[1] +\n        '-' +\n        parts[2] +\n        '-' +\n        parts[3] +\n        'T' +\n        parts[4] +\n        ':' +\n        parts[5] +\n        ':' +\n        parts[6] +\n        'Z'\n    : null;\n};\nconst [header, ...records] = rows;\nconst snapshots = records\n  .filter((row) => Array.isArray(row) && row.length === (header || []).length)\n  .map((row) => {\n    const record = Object.fromEntries(\n      header.map((field, index) => [field, row[index]])\n    );\n    return {\n      timestamp: record.timestamp,\n      capturedAt: toIso(record.timestamp),\n      original: record.original,\n      mimetype: record.mimetype,\n      statusCode: record.statuscode === '-' ? null : record.statuscode,\n      length:\n        record.length == null || record.length === '-'\n          ? null\n          : Number(record.length),\n      archiveUrl:\n        'https://web.archive.org/web/' +\n        record.timestamp +\n        '/' +\n        record.original,\n    };\n  });\nreturn {\n  url: target,\n  matchType: match,\n  collapse: collapseBy,\n  count: snapshots.length,\n  snapshots,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "network"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "allowlist",
+      "hostsAllow": [
+        "web.archive.org"
+      ],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "allowlist",
+          "hosts": [
+            "web.archive.org"
+          ]
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "dd81e8a6-5405-402b-8a99-7f3cc5a5b9cd",
+    "name": "scanSecurityHeaders",
+    "description": "Fetches a URL (strict network mode, any public host) and grades its HTTP security headers locally: Content-Security-Policy, Strict-Transport-Security, X-Content-Type-Options, frame-ancestors or X-Frame-Options, Referrer-Policy and Permissions-Policy. The 0-100 score and A-F grade come from this tool's own checklist, not from an external scanner.\n\nReturns: { url, finalUrl, httpStatus, https, score, grade, checks: [{ header, present, value, status (pass, warn, fail), note }], disclosure: [{ header, value }], failed }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "Absolute URL, e.g. 'https://example.com'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "https://spring.io"
+      }
+    ],
+    "code": "let target;\ntry {\n  target = new URL(String(url ?? '').trim());\n} catch {\n  throw new Error(\n    \"url must be an absolute http(s) URL such as 'https://example.com'\"\n  );\n}\nif (target.protocol !== 'https:' && target.protocol !== 'http:')\n  throw new Error('url must use http or https');\n\nconst resp = await fetch(target.href, {\n  headers: {\n    'User-Agent':\n      'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n  },\n  maxLength: 1024,\n});\nconst finalUrl = String(resp.url || target.href);\nconst isHttps = finalUrl.startsWith('https://');\nconst header = (headerName) => {\n  const value = resp.headers.get(headerName);\n  return value == null || String(value).trim() === ''\n    ? null\n    : String(value).trim();\n};\n\nconst checks = [];\nlet score = 100;\nconst record = (name, value, status, penalty, note) => {\n  checks.push({ header: name, present: value != null, value, status, note });\n  score -= penalty;\n};\n\nconst csp = header('Content-Security-Policy');\nconst directive = (name) => {\n  if (csp == null) return null;\n  const found = csp\n    .split(';')\n    .map((part) => part.trim())\n    .find(\n      (part) =>\n        part.toLowerCase().startsWith(name + ' ') || part.toLowerCase() === name\n    );\n  return found == null ? null : found.slice(name.length).trim();\n};\nconst scriptSources = directive('script-src') ?? directive('default-src');\nif (csp == null) {\n  record(\n    'Content-Security-Policy',\n    null,\n    'fail',\n    25,\n    'No CSP: injected scripts run without restriction.'\n  );\n} else if (\n  scriptSources != null &&\n  /'unsafe-inline'/.test(scriptSources) &&\n  !/'nonce-|'sha(256|384|512)-|'strict-dynamic'/.test(scriptSources)\n) {\n  record(\n    'Content-Security-Policy',\n    csp,\n    'warn',\n    10,\n    \"script-src allows 'unsafe-inline' without nonces or hashes.\"\n  );\n} else {\n  record('Content-Security-Policy', csp, 'pass', 0, 'CSP present.');\n}\n\nconst hsts = header('Strict-Transport-Security');\nif (!isHttps) {\n  record(\n    'Strict-Transport-Security',\n    hsts,\n    'fail',\n    20,\n    'Page is served over plain HTTP, so HSTS cannot protect it.'\n  );\n} else if (hsts == null) {\n  record(\n    'Strict-Transport-Security',\n    null,\n    'fail',\n    20,\n    'No HSTS: first visits can be downgraded to HTTP.'\n  );\n} else {\n  const maxAge = Number((/max-age=(\\d+)/i.exec(hsts) || [])[1] ?? 0);\n  if (maxAge < 15552000)\n    record(\n      'Strict-Transport-Security',\n      hsts,\n      'warn',\n      5,\n      'max-age is below 180 days (15552000 seconds).'\n    );\n  else\n    record(\n      'Strict-Transport-Security',\n      hsts,\n      'pass',\n      0,\n      'HSTS max-age is at least 180 days.'\n    );\n}\n\nconst contentTypeOptions = header('X-Content-Type-Options');\nif (\n  contentTypeOptions != null &&\n  contentTypeOptions.toLowerCase() === 'nosniff'\n) {\n  record(\n    'X-Content-Type-Options',\n    contentTypeOptions,\n    'pass',\n    0,\n    'MIME sniffing disabled.'\n  );\n} else {\n  record(\n    'X-Content-Type-Options',\n    contentTypeOptions,\n    'fail',\n    10,\n    \"Expected 'nosniff'.\"\n  );\n}\n\nconst frameOptions = header('X-Frame-Options');\nconst frameAncestors = directive('frame-ancestors');\nif (frameAncestors != null) {\n  record(\n    'frame-ancestors / X-Frame-Options',\n    'frame-ancestors ' + frameAncestors,\n    'pass',\n    0,\n    'Framing controlled by CSP frame-ancestors.'\n  );\n} else if (frameOptions != null && /^(deny|sameorigin)$/i.test(frameOptions)) {\n  record(\n    'frame-ancestors / X-Frame-Options',\n    frameOptions,\n    'pass',\n    0,\n    'Framing controlled by X-Frame-Options.'\n  );\n} else {\n  record(\n    'frame-ancestors / X-Frame-Options',\n    frameOptions,\n    'fail',\n    15,\n    'No clickjacking protection (frame-ancestors or X-Frame-Options DENY/SAMEORIGIN).'\n  );\n}\n\nconst referrerPolicy = header('Referrer-Policy');\nif (referrerPolicy == null) {\n  record(\n    'Referrer-Policy',\n    null,\n    'fail',\n    10,\n    'No Referrer-Policy: browser default applies.'\n  );\n} else if (/unsafe-url|no-referrer-when-downgrade/i.test(referrerPolicy)) {\n  record(\n    'Referrer-Policy',\n    referrerPolicy,\n    'warn',\n    5,\n    'Policy leaks full URLs to other origins.'\n  );\n} else {\n  record(\n    'Referrer-Policy',\n    referrerPolicy,\n    'pass',\n    0,\n    'Referrer-Policy present.'\n  );\n}\n\nconst permissionsPolicy = header('Permissions-Policy');\nrecord(\n  'Permissions-Policy',\n  permissionsPolicy,\n  permissionsPolicy == null ? 'warn' : 'pass',\n  permissionsPolicy == null ? 5 : 0,\n  permissionsPolicy == null\n    ? 'No Permissions-Policy: powerful features are not explicitly restricted.'\n    : 'Permissions-Policy present.'\n);\n\nconst disclosure = ['Server', 'X-Powered-By', 'X-AspNet-Version']\n  .map((name) => ({ header: name, value: header(name) }))\n  .filter((entry) => entry.value != null);\n\nconst finalScore = Math.max(0, score);\nconst grade =\n  finalScore >= 90\n    ? 'A'\n    : finalScore >= 75\n      ? 'B'\n      : finalScore >= 60\n        ? 'C'\n        : finalScore >= 45\n          ? 'D'\n          : 'F';\nreturn {\n  url: target.href,\n  finalUrl,\n  httpStatus: resp.status,\n  https: isHttps,\n  score: finalScore,\n  grade,\n  checks,\n  disclosure,\n  failed: checks\n    .filter((check) => check.status === 'fail')\n    .map((check) => check.header),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [
+      "network"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "strict",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "strict",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to request a web page to check its security headers. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "4fc4736f-1ae2-42a2-96df-77852694e28b",
+    "name": "fetchAsMarkdown",
+    "description": "Fetches a web page (strict network mode, any public host) and converts its main content to Markdown: headings, paragraphs, lists, tables, code blocks, links and images, with navigation, headers, footers and scripts removed. Non-HTML text responses (plain text, JSON, XML, YAML) are returned as-is. Long pages are paged with startIndex and maxLength.\n\nReturns: { url, title, contentType, content, startIndex, totalLength, nextStartIndex (null on the last page), truncated }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "Absolute http(s) URL, e.g. 'https://spring.io/projects/spring-ai'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "https://spring.io/projects/spring-ai"
+      },
+      {
+        "name": "startIndex",
+        "description": "Character offset to start from; pass the previous nextStartIndex to continue (default 0)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "0"
+      },
+      {
+        "name": "maxLength",
+        "description": "Maximum characters to return (1-100000, default 5000)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "5000"
+      },
+      {
+        "name": "raw",
+        "description": "true to return the HTML source instead of Markdown (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "let target;\ntry {\n  target = new URL(String(url ?? '').trim());\n} catch {\n  throw new Error(\n    \"url must be an absolute http(s) URL such as 'https://example.com/docs'\"\n  );\n}\nif (target.protocol !== 'https:' && target.protocol !== 'http:')\n  throw new Error('url must use http or https');\nconst start = startIndex == null ? 0 : Number(startIndex);\nif (!Number.isInteger(start) || start < 0)\n  throw new Error('startIndex must be a non-negative integer');\nconst length = maxLength == null ? 5000 : Number(maxLength);\nif (!Number.isInteger(length) || length < 1 || length > 100000)\n  throw new Error('maxLength must be between 1 and 100000');\n\nconst resp = await fetch(target.href, {\n  headers: {\n    'User-Agent':\n      'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n  },\n  maxLength: 5_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: 'fetch failed with HTTP ' + resp.status,\n  };\nconst finalUrl = String(resp.url || target.href);\nconst contentType = String(\n  resp.headers.get('content-type') || ''\n).toLowerCase();\nconst body = String(resp.text());\nconst looksHtml =\n  contentType.includes('html') || (contentType === '' && /^\\s*</.test(body));\nif (!looksHtml && !/^text\\/|json|xml|yaml/.test(contentType)) {\n  return {\n    success: false,\n    status: resp.status,\n    message: 'unsupported content type: ' + contentType,\n  };\n}\n\nconst SKIP = new Set([\n  'script',\n  'style',\n  'noscript',\n  'template',\n  'iframe',\n  'svg',\n  'canvas',\n  'form',\n  'button',\n  'select',\n  'textarea',\n]);\nconst CONTAINERS = new Set([\n  'div',\n  'section',\n  'article',\n  'main',\n  'figure',\n  'figcaption',\n  'details',\n  'summary',\n  'dl',\n  'dt',\n  'dd',\n  'address',\n  'body',\n]);\nconst LEAF_BLOCKS = new Set([\n  'h1',\n  'h2',\n  'h3',\n  'h4',\n  'h5',\n  'h6',\n  'p',\n  'pre',\n  'blockquote',\n  'ul',\n  'ol',\n  'table',\n  'hr',\n]);\n\nconst absolute = (href) => {\n  if (!href) return '';\n  try {\n    return new URL(href, finalUrl).href;\n  } catch {\n    return href;\n  }\n};\nconst childrenOf = (node) =>\n  Array.from({ length: node.childNodeSize() }, (_, index) =>\n    node.childNode(index)\n  );\nconst listOf = (elements) =>\n  Array.from({ length: elements.size() }, (_, index) => elements.get(index));\nconst tagOf = (node) =>\n  String(node.nodeName()).startsWith('#')\n    ? String(node.nodeName())\n    : String(node.normalName());\nconst wrap = (mark, text) =>\n  text.trim() === ''\n    ? text\n    : (/^\\s/.test(text) ? ' ' : '') +\n      mark +\n      text.trim() +\n      mark +\n      (/\\s$/.test(text) ? ' ' : '');\n\nconst inline = (node) => {\n  const tag = tagOf(node);\n  if (tag === '#text') return String(node.text());\n  if (tag.startsWith('#') || SKIP.has(tag)) return '';\n  if (tag === 'br') return '\\n';\n  if (tag === 'img') {\n    const src = absolute(node.attr('src'));\n    return src ? '![' + String(node.attr('alt')).trim() + '](' + src + ')' : '';\n  }\n  if (tag === 'code') return '`' + String(node.text()) + '`';\n  const inner = childrenOf(node).map(inline).join('');\n  if (tag === 'a') {\n    const href = absolute(node.attr('href'));\n    const text = inner.trim();\n    if (text === '') return '';\n    return href === '' || href.startsWith('javascript:')\n      ? text\n      : '[' + text + '](' + href + ')';\n  }\n  if (tag === 'strong' || tag === 'b') return wrap('**', inner);\n  if (tag === 'em' || tag === 'i') return wrap('*', inner);\n  if (LEAF_BLOCKS.has(tag) || CONTAINERS.has(tag) || tag === 'li')\n    return ' ' + inner + ' ';\n  return inner;\n};\nconst oneLine = (text) => text.replace(/\\s+/g, ' ').trim();\n\nconst list = (element, depth) => {\n  const ordered = tagOf(element) === 'ol';\n  const isList = (child) => tagOf(child) === 'ul' || tagOf(child) === 'ol';\n  const lines = [];\n  let position = 1;\n  for (const item of childrenOf(element).filter(\n    (child) => tagOf(child) === 'li'\n  )) {\n    const children = childrenOf(item);\n    const text = oneLine(\n      children\n        .filter((child) => !isList(child))\n        .map(inline)\n        .join('')\n    );\n    lines.push(\n      '  '.repeat(depth) + (ordered ? position++ + '.' : '-') + ' ' + text\n    );\n    for (const sub of children.filter(isList)) lines.push(list(sub, depth + 1));\n  }\n  return lines.join('\\n');\n};\nconst table = (element) => {\n  const rows = listOf(element.select('tr'))\n    .map((row) =>\n      listOf(row.select('th, td')).map((cell) =>\n        oneLine(String(cell.text())).replace(/\\|/g, '\\\\|')\n      )\n    )\n    .filter((cells) => cells.length > 0);\n  if (rows.length === 0) return '';\n  const width = Math.max(...rows.map((cells) => cells.length));\n  const line = (cells) =>\n    '| ' +\n    [...cells, ...Array(width - cells.length).fill('')].join(' | ') +\n    ' |';\n  return [\n    line(rows[0]),\n    line(Array(width).fill('---')),\n    ...rows.slice(1).map(line),\n  ].join('\\n');\n};\n\nconst blocks = (element, out) => {\n  let buffer = '';\n  const flush = () => {\n    const text = buffer\n      .replace(/[ \\t]*\\n[ \\t]*/g, '\\n')\n      .replace(/[ \\t]+/g, ' ')\n      .replace(/\\n{3,}/g, '\\n\\n')\n      .trim();\n    if (text !== '') out.push(text);\n    buffer = '';\n  };\n  for (const child of childrenOf(element)) {\n    const tag = tagOf(child);\n    if (!LEAF_BLOCKS.has(tag) && !CONTAINERS.has(tag)) {\n      buffer += inline(child);\n      continue;\n    }\n    flush();\n    const heading = /^h([1-6])$/.exec(tag);\n    if (heading)\n      out.push('#'.repeat(Number(heading[1])) + ' ' + oneLine(inline(child)));\n    else if (tag === 'p') {\n      buffer = inline(child);\n      flush();\n    } else if (tag === 'pre')\n      out.push(\n        '```\\n' + String(child.wholeText()).replace(/\\n+$/, '') + '\\n```'\n      );\n    else if (tag === 'blockquote') {\n      const quoted = [];\n      blocks(child, quoted);\n      out.push(quoted.join('\\n\\n').replace(/^/gm, '> '));\n    } else if (tag === 'ul' || tag === 'ol') out.push(list(child, 0));\n    else if (tag === 'table') out.push(table(child));\n    else if (tag === 'hr') out.push('---');\n    else blocks(child, out);\n  }\n  flush();\n};\n\nlet title = null;\nlet markdown;\nif (looksHtml && raw !== true) {\n  const doc = safety.parser.html(body);\n  doc\n    .select(\n      'nav, header, footer, aside, [role=navigation], [role=banner], [role=contentinfo], [aria-hidden=true]'\n    )\n    .remove();\n  const textLength = (element) => String(element.text()).length;\n  const best = listOf(\n    doc.select('main, article, [role=main], #content, .content')\n  ).sort((left, right) => textLength(right) - textLength(left))[0];\n  const main =\n    best && textLength(best) >= textLength(doc.body()) * 0.3\n      ? best\n      : doc.body();\n  const firstHeading = main.selectFirst('h1');\n  const heading =\n    doc.select('meta[property=og:title]').attr('content') ||\n    (firstHeading ? String(firstHeading.text()) : '');\n  title = String(doc.title() || '').trim() || oneLine(heading) || null;\n  const out = [];\n  blocks(main, out);\n  markdown = out.filter((text) => text !== '').join('\\n\\n');\n} else {\n  markdown = body;\n}\n\nif (start > 0 && start >= markdown.length)\n  throw new Error(\n    'startIndex is past the end of the content (' +\n      markdown.length +\n      ' characters)'\n  );\nconst content = markdown.slice(start, start + length);\nconst next = start + content.length;\nreturn {\n  url: finalUrl,\n  title,\n  contentType: contentType || null,\n  content,\n  startIndex: start,\n  totalLength: markdown.length,\n  nextStartIndex: next < markdown.length ? next : null,\n  truncated: next < markdown.length,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "strict",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1",
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "strict",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to fetch a web page and convert it to Markdown. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "651af118-583e-49a7-bdaa-0260f9cbece1",
+    "name": "readSitemap",
+    "description": "Reads a website's XML sitemap or sitemap index (strict network mode, any public host). A bare site URL reads /sitemap.xml. Gzip-compressed sitemaps are not supported.\n\nReturns: { url, type (urlset or sitemapindex), total, truncated, entries: [{ loc, lastmod, changefreq, priority }] } (sitemap index entries have loc and lastmod).",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "Sitemap URL such as 'https://example.com/sitemap.xml', or a site root",
+        "required": true,
+        "type": "STRING",
+        "testValue": "https://spring.io/sitemap-index.xml"
+      },
+      {
+        "name": "limit",
+        "description": "Maximum entries to return (1-1000, default 100)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "50"
+      }
+    ],
+    "code": "let target;\ntry {\n  target = new URL(String(url ?? '').trim());\n} catch {\n  throw new Error(\n    \"url must be an absolute http(s) URL such as 'https://example.com/sitemap.xml'\"\n  );\n}\nif (target.protocol !== 'https:' && target.protocol !== 'http:')\n  throw new Error('url must use http or https');\nconst max = limit == null ? 100 : Number(limit);\nif (!Number.isInteger(max) || max < 1 || max > 1000)\n  throw new Error('limit must be an integer between 1 and 1000');\nconst sitemapUrl =\n  target.pathname === '' || target.pathname === '/'\n    ? target.origin + '/sitemap.xml'\n    : target.href;\nif (/\\.gz$/i.test(target.pathname))\n  throw new Error('gzip-compressed sitemaps (.xml.gz) are not supported');\n\nconst resp = await fetch(sitemapUrl, {\n  headers: {\n    'User-Agent':\n      'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n    Accept: 'application/xml,text/xml;q=0.9,*/*;q=0.5',\n  },\n  maxLength: 10_000_000,\n});\nif (!resp.ok)\n  return {\n    success: false,\n    status: resp.status,\n    message: 'sitemap fetch failed with HTTP ' + resp.status,\n  };\nconst contentType = String(\n  resp.headers.get('content-type') || ''\n).toLowerCase();\nif (contentType.includes('gzip'))\n  throw new Error('gzip-compressed sitemaps are not supported');\n\nconst root = safety.parser.xml(String(resp.text()));\nconst localName = (node) => String(node.tag).replace(/^.*:/, '');\nconst childText = (node, name) => {\n  const found = [...(node.children || [])].find(\n    (child) => localName(child) === name\n  );\n  return found ? String(found.text).trim() || null : null;\n};\n\nconst rootName = localName(root);\nif (rootName !== 'urlset' && rootName !== 'sitemapindex') {\n  throw new Error(\n    'not a sitemap: root element is <' +\n      root.tag +\n      '> (expected <urlset> or <sitemapindex>)'\n  );\n}\nconst isIndex = rootName === 'sitemapindex';\nconst items = [...(root.children || [])].filter(\n  (child) => localName(child) === (isIndex ? 'sitemap' : 'url')\n);\nconst entries = items.slice(0, max).map((item) =>\n  isIndex\n    ? { loc: childText(item, 'loc'), lastmod: childText(item, 'lastmod') }\n    : {\n        loc: childText(item, 'loc'),\n        lastmod: childText(item, 'lastmod'),\n        changefreq: childText(item, 'changefreq'),\n        priority:\n          childText(item, 'priority') == null\n            ? null\n            : Number(childText(item, 'priority')),\n      }\n);\n\nreturn {\n  url: String(resp.url || sitemapUrl),\n  type: isIndex ? 'sitemapindex' : 'urlset',\n  total: items.length,\n  truncated: items.length > max,\n  entries,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "strict",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1",
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "strict",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to fetch a website's sitemap. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "a9fdb338-c47f-467e-828e-65e65e26d04b",
+    "name": "checkRobotsTxt",
+    "description": "Reads a site's robots.txt (strict network mode, any public host) and decides whether a user agent may crawl a URL, following RFC 9309: the most specific matching group, longest matching rule, Allow winning ties, '*' and '$' wildcards. An unavailable (4xx) robots.txt allows everything; a server error (5xx) disallows everything.\n\nReturns: { robotsUrl, status, userAgent, path, allowed, matchedRule: { type, pattern } or null, matchedGroup, crawlDelay, sitemaps, rules, note? }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "URL whose path to check, e.g. 'https://example.com/private/page'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "https://spring.io/projects"
+      },
+      {
+        "name": "userAgent",
+        "description": "Crawler product token, e.g. 'Googlebot' or '*' (default '*')",
+        "required": false,
+        "type": "STRING",
+        "testValue": "*"
+      }
+    ],
+    "code": "let target;\ntry {\n  target = new URL(String(url ?? '').trim());\n} catch {\n  throw new Error(\n    \"url must be an absolute http(s) URL such as 'https://example.com/private/page'\"\n  );\n}\nif (target.protocol !== 'https:' && target.protocol !== 'http:')\n  throw new Error('url must use http or https');\nconst agent =\n  userAgent == null || String(userAgent).trim() === ''\n    ? '*'\n    : String(userAgent).trim();\nif (!/^(\\*|[A-Za-z_-]+)$/.test(agent))\n  throw new Error(\n    \"userAgent must be a product token such as 'Googlebot' or '*' (letters, '_' and '-' only)\"\n  );\nconst path = (target.pathname || '/') + (target.search || '');\nconst robotsUrl = target.origin + '/robots.txt';\n\nconst resp = await fetch(robotsUrl, {\n  headers: {\n    'User-Agent':\n      'spring-ai-playground (+https://github.com/spring-ai-community/spring-ai-playground)',\n  },\n  maxLength: 500_000,\n});\nconst base = { robotsUrl, status: resp.status, userAgent: agent, path };\nif (resp.status >= 400 && resp.status < 500) {\n  return {\n    ...base,\n    allowed: true,\n    matchedRule: null,\n    matchedGroup: [],\n    crawlDelay: null,\n    sitemaps: [],\n    rules: [],\n    note: 'robots.txt is unavailable (4xx), so every path is allowed (RFC 9309).',\n  };\n}\nif (!resp.ok) {\n  return {\n    ...base,\n    allowed: false,\n    matchedRule: null,\n    matchedGroup: [],\n    crawlDelay: null,\n    sitemaps: [],\n    rules: [],\n    note:\n      'robots.txt is unreachable (' +\n      resp.status +\n      '), so crawlers must assume everything is disallowed (RFC 9309).',\n  };\n}\n\nconst groups = [];\nconst sitemaps = [];\nlet current = null;\nfor (const rawLine of String(resp.text()).split(/\\r?\\n/)) {\n  const line = rawLine.replace(/#.*$/, '').trim();\n  const separator = line.indexOf(':');\n  if (separator < 0) continue;\n  const key = line.slice(0, separator).trim().toLowerCase();\n  const value = line.slice(separator + 1).trim();\n  if (key === 'sitemap') {\n    if (value) sitemaps.push(value);\n    continue;\n  }\n  if (key === 'user-agent') {\n    if (current == null || current.closed) {\n      current = { agents: [], rules: [], crawlDelay: null, closed: false };\n      groups.push(current);\n    }\n    current.agents.push(value.split('/')[0].trim().toLowerCase());\n  } else if (current != null && (key === 'allow' || key === 'disallow')) {\n    current.closed = true;\n    if (value !== '') current.rules.push({ type: key, pattern: value });\n  } else if (current != null && key === 'crawl-delay') {\n    current.closed = true;\n    const delay = Number(value);\n    if (Number.isFinite(delay)) current.crawlDelay = delay;\n  }\n}\n\nconst token = agent.toLowerCase();\nlet selected =\n  token === '*' ? [] : groups.filter((group) => group.agents.includes(token));\nif (selected.length === 0)\n  selected = groups.filter((group) => group.agents.includes('*'));\nconst rules = selected.flatMap((group) => group.rules);\n\nconst toRegex = (pattern) => {\n  const anchored = pattern.endsWith('$');\n  const body = (anchored ? pattern.slice(0, -1) : pattern)\n    .split('*')\n    .map((part) => part.replace(/[.+?^${}()|[\\]\\\\]/g, '\\\\$&'))\n    .join('.*');\n  return new RegExp('^' + body + (anchored ? '$' : ''));\n};\nlet matched = null;\nif (target.pathname !== '/robots.txt') {\n  for (const rule of rules) {\n    if (!toRegex(rule.pattern).test(path)) continue;\n    const longer =\n      matched == null || rule.pattern.length > matched.pattern.length;\n    const tieAllow =\n      matched != null &&\n      rule.pattern.length === matched.pattern.length &&\n      rule.type === 'allow';\n    if (longer || tieAllow) matched = rule;\n  }\n}\n\nreturn {\n  ...base,\n  allowed: matched == null || matched.type === 'allow',\n  matchedRule: matched,\n  matchedGroup: [...new Set(selected.flatMap((group) => group.agents))],\n  crawlDelay:\n    selected.map((group) => group.crawlDelay).find((delay) => delay != null) ??\n    null,\n  sitemaps,\n  rules: rules.slice(0, 100),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "WEB",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "strict",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.http/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "WEB"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "strict",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to fetch a website's robots.txt. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  }
+]
