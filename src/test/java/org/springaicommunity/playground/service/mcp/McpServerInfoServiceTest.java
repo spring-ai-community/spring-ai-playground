@@ -30,7 +30,7 @@ import org.springaicommunity.playground.service.mcp.client.McpClientService.Serv
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.oauth.McpClientRegistrationRepository;
 import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticRegistrationService;
-import org.springaicommunity.playground.service.oauth.OAuthTokenEncryptor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
@@ -506,7 +506,7 @@ class McpServerInfoServiceTest {
                 new McpClientPropertiesService<?>[] {stdio, streamable}, clientService,
                 mock(McpCatalogService.class), provider, repository, automaticRegistration, 8282,
                 new McpServerProperties(), playgroundOptions, new McpServerAuthTokenService(playgroundOptions,
-                        homeDir, new OAuthTokenEncryptor(homeDir), event -> { }));
+                        homeDir, new SecretEncryptor(homeDir), event -> { }));
     }
 
     @Test
@@ -596,7 +596,7 @@ class McpServerInfoServiceTest {
                 mock(McpClientRegistrationRepository.class), mock(McpOAuthAutomaticRegistrationService.class),
                 8282, serverProperties,
                 playgroundOptions, new McpServerAuthTokenService(playgroundOptions, homeDir,
-                        new OAuthTokenEncryptor(homeDir), event -> { }));
+                        new SecretEncryptor(homeDir), event -> { }));
     }
 
     @Test

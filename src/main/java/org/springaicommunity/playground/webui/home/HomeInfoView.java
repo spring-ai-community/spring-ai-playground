@@ -40,6 +40,7 @@ import org.springaicommunity.playground.service.chat.ChatHistory;
 import org.springaicommunity.playground.service.chat.ChatHistoryService;
 import org.springaicommunity.playground.webui.chat.ChatHistoryView;
 import org.springaicommunity.playground.service.chat.ProviderReadinessService;
+import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.service.home.ReleaseCheckService;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
@@ -84,7 +85,7 @@ public class HomeInfoView extends Div {
             SystemMetricsSnapshot systemMetricsSnapshot,
             McpRiskEventRingBuffer mcpRiskEventRingBuffer,
             ReleaseCheckService releaseCheckService,
-            Environment environment) {
+            Environment environment, ConsoleIdentity identity) {
         setSizeFull();
         this.releaseCheckService = releaseCheckService;
 
@@ -127,7 +128,7 @@ public class HomeInfoView extends Div {
         content.add(
                 this.alertBannerSlot,
                 this.updateBannerSlot,
-                createHero(chatModelProvider, chatHistoryService),
+                createHero(chatModelProvider, chatHistoryService, identity),
                 surfaceCards,
                 systemPanel,
                 this.checklist,
@@ -165,7 +166,7 @@ public class HomeInfoView extends Div {
 
 
     private Component createHero(ObjectProvider<ChatModel> chatModelProvider,
-            ChatHistoryService chatHistoryService) {
+            ChatHistoryService chatHistoryService, ConsoleIdentity identity) {
         Div hero = new Div();
         hero.getStyle()
                 .set("display", "flex")
@@ -178,7 +179,10 @@ public class HomeInfoView extends Div {
                 .set("font-size", "2.25rem")
                 .set("letter-spacing", "-0.02em");
 
-        Paragraph tagline = new Paragraph("Safe Local Execution Layer for AI Agent Tools");
+        Paragraph tagline = new Paragraph(identity.shipped()
+                ? "Shipped from " + ConsoleIdentity.APP_NAME + " as the MCP server " + identity.serverName()
+                        + (identity.target() == null ? "" : ", running on target " + identity.target())
+                : "Safe Local Execution Layer for AI Agent Tools");
         tagline.getStyle()
                 .set("margin", "0")
                 .set("font-size", "var(--lumo-font-size-l)")

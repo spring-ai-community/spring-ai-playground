@@ -214,15 +214,22 @@ class BundleExportServiceTest {
 
         String serverJson = Files.readString(result.bundleDir().resolve("server.json"));
         assertThat(serverJson).contains("io.github.OWNER/bundle-test-server")
+                .contains("schemas/2025-12-11/server.schema.json")
+                .contains("\"identifier\" : \"ghcr.io/OWNER/bundle-test-server:0.1.0\"")
                 .contains("\"registryType\"").contains("\"oci\"")
                 .contains("BUNDLE_TEST_API_KEY")
                 .contains("mcp-stdio").doesNotContain("SPRING_AI_MODEL_CHAT");
+
+        assertThat(PersistenceServiceInterface.OBJECT_MAPPER.readTree(serverJson).path("packages").path(0)
+                .has("version")).isFalse();
 
         String readme = Files.readString(result.bundleDir().resolve("README.md"));
         assertThat(readme).contains("docker compose up -d --build")
                 .contains("\"--add-host\", \"host.docker.internal:host-gateway\"")
                 .contains("\"saip-mcp/bundle-test-server:0.1.0\"").doesNotContain("\"-v\"")
-                .contains("docker tag saip-mcp/bundle-test-server:0.1.0 ghcr.io/OWNER/bundle-test-server:0.1.0");
+                .contains("docker build --label io.modelcontextprotocol.server.name="
+                        + "io.github.OWNER/bundle-test-server -t ghcr.io/OWNER/bundle-test-server:0.1.0 .")
+                .contains("docker push ghcr.io/OWNER/bundle-test-server:0.1.0");
 
         assertThat(bundleRegistryService.list())
                 .anyMatch(entry -> entry.name().equals("bundle-test-server"));

@@ -32,6 +32,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecPersistenceService;
@@ -84,7 +85,8 @@ public class ToolStudioView extends ContentWorkspaceView {
             ToolSpecService toolSpecService, ToolCategoryCatalog toolCategoryCatalog,
             ToolActivationCalculator toolActivationCalculator, SpringAiPlaygroundOptions playgroundOptions,
             SandboxPostureCalculator sandboxPostureCalculator,
-            ToolSpecPersistenceService toolSpecPersistenceService, UsageEventTracker usageEventTracker) {
+            ToolSpecPersistenceService toolSpecPersistenceService, UsageEventTracker usageEventTracker,
+            ConsoleIdentity consoleIdentity) {
         this.toolSpecService = toolSpecService;
         this.toolCategoryCatalog = toolCategoryCatalog;
         this.playgroundOptions = playgroundOptions;
@@ -126,7 +128,9 @@ public class ToolStudioView extends ContentWorkspaceView {
                         .filter(spec -> !spec.draft() && spec.toolId() != null)
                         .map(spec -> List.of(spec.toolId()))
                         .orElseGet(List::of)));
-        getHeaderEndMenuBar().addItem(shipServerButton);
+        if (!consoleIdentity.shipped()) {
+            getHeaderEndMenuBar().addItem(shipServerButton);
+        }
 
         String mcpTitle = "Built-in MCP Server Native Tools";
         this.toolMcpServerSettingView = new ToolMcpServerSettingView(

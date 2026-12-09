@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.playground.service.PersistenceExecutor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -48,7 +49,7 @@ class EncryptedFileOAuth2AuthorizedClientRepositoryTest {
 
     @Test
     void saveLoadRemoveRoundTrip(@TempDir Path tempDir) throws Exception {
-        OAuthTokenEncryptor encryptor = new OAuthTokenEncryptor(tempDir);
+        SecretEncryptor encryptor = new SecretEncryptor(tempDir);
         EncryptedFileOAuth2AuthorizedClientRepository repo =
                 new EncryptedFileOAuth2AuthorizedClientRepository(tempDir, encryptor, persistenceExecutor, null);
 
@@ -78,7 +79,7 @@ class EncryptedFileOAuth2AuthorizedClientRepositoryTest {
 
     @Test
     void persistsAcrossInstances(@TempDir Path tempDir) throws Exception {
-        OAuthTokenEncryptor encryptor = new OAuthTokenEncryptor(tempDir);
+        SecretEncryptor encryptor = new SecretEncryptor(tempDir);
         EncryptedFileOAuth2AuthorizedClientRepository firstRepo =
                 new EncryptedFileOAuth2AuthorizedClientRepository(tempDir, encryptor, persistenceExecutor, null);
 
@@ -101,7 +102,7 @@ class EncryptedFileOAuth2AuthorizedClientRepositoryTest {
 
     @Test
     void corruptFileIsSkippedAndLogged(@TempDir Path tempDir) throws Exception {
-        OAuthTokenEncryptor encryptor = new OAuthTokenEncryptor(tempDir);
+        SecretEncryptor encryptor = new SecretEncryptor(tempDir);
         Path tokenDir = tempDir.resolve("mcp").resolve("oauth-tokens");
         Files.createDirectories(tokenDir);
         Files.writeString(tokenDir.resolve("mcp-streamable_http-bogus.enc"), "this-is-not-encrypted-json");
@@ -115,7 +116,7 @@ class EncryptedFileOAuth2AuthorizedClientRepositoryTest {
 
     @Test
     void unsafeRegistrationIdIsRejected(@TempDir Path tempDir) throws Exception {
-        OAuthTokenEncryptor encryptor = new OAuthTokenEncryptor(tempDir);
+        SecretEncryptor encryptor = new SecretEncryptor(tempDir);
         EncryptedFileOAuth2AuthorizedClientRepository repo =
                 new EncryptedFileOAuth2AuthorizedClientRepository(tempDir, encryptor, persistenceExecutor, null);
 

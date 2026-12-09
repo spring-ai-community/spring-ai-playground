@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.service.mcp.bundle;
 
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerDetails;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerState;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerStatus;
@@ -138,7 +139,8 @@ class DockerCliServiceTest {
                     public Optional<BundleDependencyMonitor.Status> bundleStatus(String baseUrl,
                             Optional<String> authToken) {
                         tokens.add(authToken);
-                        return Optional.of(new BundleDependencyMonitor.Status(true, "my-server", List.of(down, up)));
+                        return Optional.of(new BundleDependencyMonitor.Status(true, "my-server", List.of(down, up),
+                                BundleDependencyMonitor.Status.UI_TOKEN));
                     }
                 });
         service.up(LOCAL, Path.of("/tmp/bundle"), "my-server", Map.of(DockerCliService.AUTH_TOKEN_ENV, "run-token"));
@@ -147,7 +149,39 @@ class DockerCliServiceTest {
 
         assertThat(status.state()).isEqualTo(ContainerState.RUNNING);
         assertThat(status.unavailable()).containsExactly(down);
+        assertThat(status.uiAccess()).isEqualTo("token");
         assertThat(tokens).containsExactly(Optional.of("run-token"));
+    }
+
+    @Test
+    void anOlderImageThatReportsNoScreenAccessIsToldApartFromAStatusThatCouldNotBeRead() {
+        HealthProbe olderImage = new HealthProbe() {
+            @Override
+            public boolean serving(String baseUrl) {
+                return true;
+            }
+
+            @Override
+            public Optional<BundleDependencyMonitor.Status> bundleStatus(String baseUrl, Optional<String> authToken) {
+                return Optional.of(new BundleDependencyMonitor.Status(true, "my-server", List.of(), null));
+            }
+        };
+        HealthProbe unreadable = new HealthProbe() {
+            @Override
+            public boolean serving(String baseUrl) {
+                return true;
+            }
+
+            @Override
+            public Optional<BundleDependencyMonitor.Status> bundleStatus(String baseUrl, Optional<String> authToken) {
+                return Optional.empty();
+            }
+        };
+        ProcResult running = new ProcResult(0, "running|0.0.0.0:49200->8282/tcp\n", "");
+
+        assertThat(service(running, olderImage).status(LOCAL, "my-server").uiAccess())
+                .isEqualTo(BundleDependencyMonitor.Status.UI_NOT_REPORTED);
+        assertThat(service(running, unreadable).status(LOCAL, "my-server").uiAccess()).isNull();
     }
 
     @Test
@@ -209,6 +243,13 @@ class DockerCliServiceTest {
         service(new ProcResult(0, "", "")).up(LOCAL, Path.of("/tmp/bundle"), "my-server",
                 Map.of("API_KEY", "", DockerCliService.AUTH_TOKEN_ENV, " ", "REGION", "eu"));
         assertThat(envs.getLast()).containsOnlyKeys("REGION");
+    }
+
+    @Test
+    void upKeepsABlankCollectorEndpointSoTheContainerDoesNotInheritTheHostOne() {
+        service(new ProcResult(0, "", "")).up(LOCAL, Path.of("/tmp/bundle"), "my-server",
+                Map.of("API_KEY", "", OtlpCollector.ENDPOINT_ENV, "", "REGION", "eu"));
+        assertThat(envs.getLast()).containsOnly(Map.entry(OtlpCollector.ENDPOINT_ENV, ""), Map.entry("REGION", "eu"));
     }
 
     @Test

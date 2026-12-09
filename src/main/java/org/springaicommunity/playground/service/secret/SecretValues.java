@@ -13,13 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.springaicommunity.playground.service.mcp.bundle;
+package org.springaicommunity.playground.service.secret;
 
 import org.springaicommunity.playground.service.util.EnvVarResolver;
 
 import java.util.regex.Pattern;
 
-final class BundleSecrets {
+public final class SecretValues {
 
     private static final Pattern SECRET_NAME_PATTERN =
             Pattern.compile(".*(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL).*", Pattern.CASE_INSENSITIVE);
@@ -27,20 +27,27 @@ final class BundleSecrets {
     private static final Pattern SECRET_HEADER_PATTERN = Pattern.compile(
             "authorization|.*(key|token|secret|password|credential|cookie).*", Pattern.CASE_INSENSITIVE);
 
-    private BundleSecrets() {}
+    private SecretValues() {}
 
-    static boolean secretName(String name) {
-        return SECRET_NAME_PATTERN.matcher(name).matches();
+    public static boolean secretName(String name) {
+        return name != null && SECRET_NAME_PATTERN.matcher(name).matches();
     }
 
-    static boolean literalSecretVariable(String name, String value) {
-        if (value == null || value.isBlank() || !EnvVarResolver.findRefs(value).isEmpty()) return false;
+    public static boolean secretHeaderName(String name) {
+        return name != null && SECRET_HEADER_PATTERN.matcher(name).matches();
+    }
+
+    public static boolean literalSecretVariable(String name, String value) {
+        if (!literal(value)) return false;
         return secretName(name) || LITERAL_SECRET_PATTERN.matcher(value).matches();
     }
 
-    static boolean literalSecretHeader(String name, String value) {
-        if (value == null || value.isBlank() || !EnvVarResolver.findRefs(value).isEmpty()) return false;
-        return SECRET_HEADER_PATTERN.matcher(name).matches() || LITERAL_SECRET_PATTERN.matcher(value).matches();
+    public static boolean literalSecretHeader(String name, String value) {
+        if (!literal(value)) return false;
+        return secretHeaderName(name) || LITERAL_SECRET_PATTERN.matcher(value).matches();
     }
 
+    private static boolean literal(String value) {
+        return value != null && !value.isBlank() && EnvVarResolver.findRefs(value).isEmpty();
+    }
 }

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.chat.ChatService;
+import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerState;
@@ -95,6 +96,9 @@ class ShipyardServiceTest {
     @Autowired
     private ToolSpecPersistenceService toolSpecPersistenceService;
 
+    @Autowired
+    private ConsoleHandoffClient consoleHandoffClient;
+
     @TempDir
     Path home;
 
@@ -119,7 +123,8 @@ class ShipyardServiceTest {
         return new ShipyardService(this.bundleRegistryService, this.bundleExportService, targets,
                 this.freshnessService, this.configuredBundleExporter, this.mcpClientService,
                 this.mcpServerInfoService, this.compositionService, this.chatService, this.vectorStoreService,
-                this.toolSpecService, this.activationCalculator, this.toolSpecPersistenceService);
+                this.toolSpecService, this.activationCalculator, this.toolSpecPersistenceService,
+                this.consoleHandoffClient);
     }
 
     private ShipyardService absentContainers() {
@@ -136,7 +141,7 @@ class ShipyardServiceTest {
         }, baseUrl -> true, "docker");
         SpringAiPlaygroundOptions options = new Binder(new MapConfigurationPropertySource(Map.of()))
                 .bindOrCreate("spring.ai.playground", SpringAiPlaygroundOptions.class);
-        return service(new DeployTargetService(docker, options, this.home, new MockEnvironment()));
+        return service(new DeployTargetService(docker, options, this.home, new MockEnvironment(), event -> {}));
     }
 
     @Test
@@ -288,6 +293,43 @@ class ShipyardServiceTest {
                     assertThat(info.serverName()).isEqualTo(SERVER_NAME);
                     assertThat(info.connectionAsJson()).contains("http://127.0.0.1:18400").doesNotContain("Bearer");
                 });
+    }
+
+    private void addConnection(String url, String authorization) {
+        this.mcpServerInfoService.updateMcpServerInfo(McpTransportType.STREAMABLE_HTTP, SERVER_NAME,
+                new McpServerInfo(McpTransportType.STREAMABLE_HTTP, SERVER_NAME, "", 1L, 1L, "{\"url\":\"" + url
+                        + "\",\"endpoint\":\"/mcp\",\"headers\":{\"Authorization\":\"" + authorization + "\"}}"));
+    }
+
+    private String addedConnection() {
+        return this.mcpServerInfoService.findByServerName(SERVER_NAME).orElseThrow().connectionAsJson();
+    }
+
+    @Test
+    void aServerStartedWithANewTokenUpdatesTheConnectionAddedToThisApp() {
+        addConnection("http://127.0.0.1:18400", "Bearer old-token");
+
+        runningContainer().onServerStarted(new ShipyardServerStarted(SERVER_NAME));
+
+        assertThat(addedConnection()).contains("Bearer tok").doesNotContain("old-token");
+    }
+
+    @Test
+    void aConnectionThatReadsItsTokenFromTheEnvironmentIsLeftAsItIs() {
+        addConnection("http://127.0.0.1:18400", "Bearer ${UNIT_DESK_TOKEN}");
+
+        runningContainer().onServerStarted(new ShipyardServerStarted(SERVER_NAME));
+
+        assertThat(addedConnection()).contains("${UNIT_DESK_TOKEN}");
+    }
+
+    @Test
+    void aConnectionOfTheSameNameToAnotherAddressIsLeftAsItIs() {
+        addConnection("https://unit-desk.example.com", "Bearer someone-elses-token");
+
+        runningContainer().onServerStarted(new ShipyardServerStarted(SERVER_NAME));
+
+        assertThat(addedConnection()).contains("someone-elses-token");
     }
 
 }

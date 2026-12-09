@@ -29,6 +29,7 @@ import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.Cont
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerStatus;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.DockerAvailability;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.DockerContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
@@ -69,13 +70,15 @@ public class DeployTargetService {
     private final Path targetsFile;
     private final Path deploymentsFile;
     private final Environment environment;
+    private final ApplicationEventPublisher eventPublisher;
     private volatile List<DeployTarget> cachedContexts;
     private volatile long contextsReadAt;
 
     public DeployTargetService(DockerCliService dockerCliService, SpringAiPlaygroundOptions playgroundOptions,
-            Path springAiPlaygroundHomeDir, Environment environment) {
+            Path springAiPlaygroundHomeDir, Environment environment, ApplicationEventPublisher eventPublisher) {
         this.dockerCliService = dockerCliService;
         this.environment = environment;
+        this.eventPublisher = eventPublisher;
         this.configuredTargets = playgroundOptions.shipyard().targets();
         this.configuredServers = playgroundOptions.shipyard().servers();
         Path mcpDir = springAiPlaygroundHomeDir.resolve("mcp");
@@ -186,6 +189,7 @@ public class DeployTargetService {
         }
         this.dockerCliService.up(target, entry.dir(), entry.name(), effective);
         remember(entry.name(), target.name());
+        this.eventPublisher.publishEvent(new ShipyardServerStarted(entry.name()));
     }
 
     public SourceIdentity shippedIdentity(String serverName, DeployTarget target) {

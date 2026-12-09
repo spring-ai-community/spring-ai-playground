@@ -19,12 +19,15 @@ import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.ModalityMode;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.UIDetachedException;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -41,16 +44,21 @@ import org.springaicommunity.playground.service.mcp.bundle.KnowledgeSuggestServi
 import org.springaicommunity.playground.service.mcp.bundle.RunPlanner;
 import org.springaicommunity.playground.service.mcp.bundle.ShipRequest;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService;
+import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleInfo;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ServerSummary;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.tool.ToolCategoryCatalog;
 import org.springaicommunity.playground.webui.vectorstore.VectorStoreView;
 import org.springaicommunity.playground.service.vectorstore.KnowledgeSearchService;
 import org.springaicommunity.playground.webui.SpringAiPlaygroundAppLayout;
+import org.springaicommunity.playground.webui.ConsoleLinks;
 import org.springaicommunity.playground.webui.VaadinUtils;
 import org.springaicommunity.playground.webui.common.ContentWorkspaceView;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @AnonymousAllowed
 @PageTitle("Shipyard")
@@ -68,7 +76,10 @@ public class ShipyardView extends ContentWorkspaceView {
     private final KnowledgeSearchService knowledgeSearchService;
     private final KnowledgeSuggestService knowledgeSuggestService;
 
+    private record ConsoleControl(Span dot, Anchor link) {}
+
     private final VerticalLayout serverList = new VerticalLayout();
+    private final Map<String, ConsoleControl> consoleControls = new HashMap<>();
     private final Button shipButton;
     private String selectedName;
 
@@ -119,6 +130,7 @@ public class ShipyardView extends ContentWorkspaceView {
     @Override
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
+        loadConsoleStates(List.copyOf(this.consoleControls.keySet()));
         Object preselection = ComponentUtil.getData(attachEvent.getUI(), FLOW_PRESELECTION_KEY);
         if (preselection instanceof ShipFlowPrefill prefill) {
             ComponentUtil.setData(attachEvent.getUI(), FLOW_PRESELECTION_KEY, null);
@@ -171,12 +183,35 @@ public class ShipyardView extends ContentWorkspaceView {
                 && entries.stream().noneMatch(entry -> entry.name().equals(this.selectedName))) {
             this.selectedName = entries.getFirst().name();
         }
+        this.consoleControls.clear();
         for (ServerSummary server : servers) {
             this.serverList.add(server.entry()
                     .map(entry -> listCard(entry, server.outOfDate(), server.problem()))
                     .orElseGet(() -> declaredCard(server.name(), server.problem())));
         }
+        loadConsoleStates(entries.stream().map(BundleEntry::name).toList());
         return entries;
+    }
+
+    private void loadConsoleStates(List<String> serverNames) {
+        Optional<UI> ui = getUI();
+        if (ui.isEmpty() || serverNames.isEmpty()) return;
+        this.shipyardService.loadConsoleInfo(serverNames, (serverName, console) -> {
+            try {
+                ui.get().access(() -> showConsoleState(serverName, console));
+            } catch (UIDetachedException e) {
+                return;
+            }
+        });
+    }
+
+    private void showConsoleState(String serverName, ConsoleInfo console) {
+        ConsoleControl control = this.consoleControls.get(serverName);
+        if (control == null) return;
+        control.dot().getStyle().set("background", console.available()
+                ? "var(--lumo-success-color)" : "var(--lumo-contrast-30pct)");
+        control.dot().setTitle(console.available() ? "Console can be opened" : console.reasonText());
+        ConsoleLinks.availability(control.link(), serverName, console);
     }
 
     private Div declaredCard(String name, String problem) {
@@ -217,9 +252,20 @@ public class ShipyardView extends ContentWorkspaceView {
             text.add(warning);
         }
 
-        HorizontalLayout row = new HorizontalLayout(avatar, text);
+        Span stateDot = new Span();
+        stateDot.getStyle().set("width", "8px").set("height", "8px").set("border-radius", "50%")
+                .set("flex", "none").set("background", "var(--lumo-contrast-10pct)");
+        stateDot.setTitle("Checking the container");
+        Icon openIcon = VaadinIcon.EXTERNAL_LINK.create();
+        openIcon.setSize("var(--lumo-icon-size-s)");
+        Anchor openConsole = ConsoleLinks.launch(entry.name(), openIcon);
+        openConsole.getStyle().set("display", "flex").set("color", "var(--lumo-primary-text-color)");
+        openConsole.setTitle(ConsoleLinks.OPEN_LABEL);
+        this.consoleControls.put(entry.name(), new ConsoleControl(stateDot, openConsole));
+        HorizontalLayout row = new HorizontalLayout(avatar, text, stateDot, openConsole);
         row.setAlignItems(HorizontalLayout.Alignment.CENTER);
         row.setWidthFull();
+        row.expand(text);
         row.getStyle().set("gap", "var(--lumo-space-s)");
 
         Div card = new Div(row);

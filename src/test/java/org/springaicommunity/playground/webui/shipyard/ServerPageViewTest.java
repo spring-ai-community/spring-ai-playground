@@ -117,7 +117,8 @@ class ServerPageViewTest extends SpringBrowserlessTest {
         roundTrip();
         assertThat(textAreaValue(page, "server.json")).contains("io.github.OWNER/" + SERVER_NAME);
         assertThat(textAreaValue(page, "Publish")).contains("mcp-publisher publish")
-                .contains("docker tag saip-mcp/" + SERVER_NAME + ":0.2.0 ghcr.io/OWNER/" + SERVER_NAME + ":0.2.0");
+                .contains("--label io.modelcontextprotocol.server.name=io.github.OWNER/" + SERVER_NAME
+                        + " -t ghcr.io/OWNER/" + SERVER_NAME + ":0.2.0");
 
         test(tabs).select("Files");
         roundTrip();
@@ -138,12 +139,74 @@ class ServerPageViewTest extends SpringBrowserlessTest {
         assertThat(spanTexts(connect)).contains("Endpoint", "http://localhost:18400/mcp");
         assertThat(buttonTexts(connect)).contains("Test connection", "Add to this app", "Copy");
 
-        List<Anchor> installs = $(Anchor.class, connect).all();
+        List<Anchor> installs = $(Anchor.class, connect).all().stream()
+                .filter(anchor -> anchor.getText().startsWith("Install in")).toList();
         assertThat(installs).extracting(Anchor::getText)
                 .containsExactly("Install in Cursor", "Install in VS Code");
+        Anchor openConsole = $(Anchor.class, connect).all().stream()
+                .filter(anchor -> anchor.getElement().hasAttribute("router-ignore")).findFirst().orElseThrow();
+        assertThat(openConsole.getHref()).as("not running: no launch link").isEmpty();
+        assertThat(openConsole.getElement().getAttribute("aria-disabled")).isEqualTo("true");
+        assertThat(spanTexts(connect)).contains("Console", "http://localhost:18400", "Run the server first");
         assertThat(installs.getFirst().getHref())
                 .startsWith("cursor://anysphere.cursor-deeplink/mcp/install?name=" + SERVER_NAME);
         assertThat(installs.getLast().getHref()).startsWith("vscode:mcp/install?%7B%22name%22%3A%22" + SERVER_NAME);
+    }
+
+    @Test
+    void aRunningServerSaysWhetherItsScreensAreLockedByTheTokenOrOpen() {
+        shipBundle(Transport.BOTH, 18400);
+        BundleEntry entry = this.bundleRegistryService.find(SERVER_NAME).orElseThrow();
+
+        ConnectSection locked = runningConnectSection(entry, BundleDependencyMonitor.Status.UI_TOKEN);
+        ConnectSection open = runningConnectSection(entry, BundleDependencyMonitor.Status.UI_OPEN);
+
+        assertThat(spanTexts(locked)).contains("screens locked by the bearer token; Open console unlocks them for you")
+                .doesNotContain("screens open to anyone who can reach the port");
+        assertThat(spanTexts(open)).contains("screens open to anyone who can reach the port");
+        for (ConnectSection connect : List.of(locked, open)) {
+            Anchor openConsole = $(Anchor.class, connect).all().stream()
+                    .filter(anchor -> anchor.getElement().hasAttribute("router-ignore")).findFirst().orElseThrow();
+            assertThat(openConsole.getHref()).isEqualTo("/ui/console/" + SERVER_NAME);
+        }
+    }
+
+    @Test
+    void aServerRunWithATokenShowsItMaskedWithShowAndCopyOfItsOwn() {
+        shipBundle(Transport.BOTH, 18400);
+        BundleEntry entry = this.bundleRegistryService.find(SERVER_NAME).orElseThrow();
+        ConnectSection connect = runningConnectSection(entry, BundleDependencyMonitor.Status.UI_TOKEN);
+
+        assertThat(spanTexts(connect)).contains(ConnectSection.TOKEN_ROW_LABEL, ConnectSection.MASK)
+                .doesNotContain("tok");
+        assertThat(buttonTexts(connect)).contains(ConnectSection.SHOW_LABEL, ConnectSection.COPY_TOKEN_LABEL, "Copy");
+        assertThat($(TextArea.class, connect).first().getValue()).contains("Bearer " + ConnectSection.MASK);
+
+        $(Button.class, connect).all().stream()
+                .filter(button -> ConnectSection.SHOW_LABEL.equals(button.getText())).findFirst().orElseThrow()
+                .click();
+
+        assertThat(spanTexts(connect)).contains("tok").doesNotContain(ConnectSection.MASK);
+        assertThat(buttonTexts(connect)).contains(ConnectSection.HIDE_LABEL);
+        assertThat($(TextArea.class, connect).first().getValue()).contains("Bearer tok");
+    }
+
+    @Test
+    void aServerWithoutATokenHasNoTokenRow() {
+        shipBundle(Transport.BOTH, 18400);
+        ServerPageView page = openServerPage();
+        ConnectSection connect = $(ConnectSection.class, page).first();
+
+        assertThat(spanTexts(connect)).doesNotContain(ConnectSection.TOKEN_ROW_LABEL);
+        assertThat(buttonTexts(connect)).doesNotContain(ConnectSection.COPY_TOKEN_LABEL);
+    }
+
+    private ConnectSection runningConnectSection(BundleEntry entry, String uiAccess) {
+        ServerPageView page = new ServerPageView(entry, DeployTarget.local(), new DockerAvailability(true, true, "29.3.1"),
+                new ContainerStatus(ContainerState.RUNNING, 18400, List.of(), uiAccess), false, "latest",
+                Optional.of("tok"), this.connectionSnippetService, this.shipyardService, new Span(), List.of(),
+                noActions());
+        return $(ConnectSection.class, page).first();
     }
 
     @Test

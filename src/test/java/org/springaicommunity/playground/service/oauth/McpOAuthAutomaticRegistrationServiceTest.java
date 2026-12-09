@@ -15,13 +15,19 @@
  */
 package org.springaicommunity.playground.service.oauth;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras.OAuth;
 import org.springaicommunity.playground.service.oauth.McpOAuthServerDiscovery.ProtectedResource;
 import org.springaicommunity.playground.service.oauth.McpOAuthServerDiscovery.RegisteredClient;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.web.server.WebServer;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -32,10 +38,17 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -63,7 +76,7 @@ class McpOAuthAutomaticRegistrationServiceTest {
     void setUp() throws Exception {
         this.oauthServer = new FakeOAuthServer();
         this.authorizedClientService = mock(OAuth2AuthorizedClientService.class);
-        this.store = new McpOAuthAutomaticClientStore(this.homeDir, new OAuthTokenEncryptor(this.homeDir));
+        this.store = new McpOAuthAutomaticClientStore(this.homeDir, new SecretEncryptor(this.homeDir));
     }
 
     @AfterEach
@@ -118,7 +131,7 @@ class McpOAuthAutomaticRegistrationServiceTest {
     void reusesTheStoredClientUntilTheRedirectPortChanges() throws Exception {
         service(8282).ensureRegistered(REGISTRATION_ID, this.oauthServer.resourceUrl(), AUTOMATIC);
         McpOAuthAutomaticClientStore reloaded = new McpOAuthAutomaticClientStore(this.homeDir,
-                new OAuthTokenEncryptor(this.homeDir));
+                new SecretEncryptor(this.homeDir));
         assertThat(reloaded.find(REGISTRATION_ID)).get()
                 .extracting(McpOAuthAutomaticClient::clientId).isEqualTo("client-1");
 
@@ -378,5 +391,70 @@ class McpOAuthAutomaticRegistrationServiceTest {
                 this.oauthServer.resourceUrl(), AUTOMATIC);
 
         assertThat(registration.getClientAuthenticationMethod()).isEqualTo(ClientAuthenticationMethod.NONE);
+    }
+
+    @Test
+    void theStoredClientIsCiphertextOnDiskAndTheIssuedSecretNeverReachesTheLog() throws Exception {
+        String issuedSecret = "issued-secret-9f61e73d22436abd9";
+        this.oauthServer.issuedSecret = issuedSecret;
+        this.oauthServer.issuedAuthMethod = "client_secret_post";
+        Logger oauthLogger = (Logger) LoggerFactory.getLogger(
+                McpOAuthAutomaticRegistrationService.class.getPackageName());
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        oauthLogger.addAppender(appender);
+        try {
+            service(8282).ensureRegistered(REGISTRATION_ID, this.oauthServer.resourceUrl(), AUTOMATIC);
+            Path clientFile = this.homeDir.resolve("mcp").resolve("oauth-clients").resolve(REGISTRATION_ID + ".enc");
+            String onDisk = Files.readString(clientFile, StandardCharsets.UTF_8);
+            new EncryptedFileDirectory(clientFile.getParent(), new SecretEncryptor(this.homeDir))
+                    .write("mcp-streamable_http-Broken", "{\"clientSecret\":\"" + issuedSecret + "\", broken");
+            new McpOAuthAutomaticClientStore(this.homeDir, new SecretEncryptor(this.homeDir));
+            service(8282).forget(REGISTRATION_ID);
+
+            assertThat(onDisk).doesNotContain(issuedSecret, "client-1", this.oauthServer.issuer());
+            assertThat(appender.list).isNotEmpty().allSatisfy(event -> {
+                assertThat(event.getFormattedMessage()).doesNotContain(issuedSecret);
+                assertThat(String.valueOf(ThrowableProxyUtil.asString(event.getThrowableProxy())))
+                        .doesNotContain(issuedSecret);
+            });
+        } finally {
+            oauthLogger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void forgettingAClientDeletesItsFileAndKeepsNoLockForIt() {
+        McpOAuthAutomaticRegistrationService service = service(8282);
+        service.ensureRegistered(REGISTRATION_ID, this.oauthServer.resourceUrl(), AUTOMATIC);
+        assertThat(service.registrationLockCount()).isEqualTo(1);
+
+        service.forget(REGISTRATION_ID);
+        service.forget("mcp-streamable_http-NeverRegistered");
+
+        assertThat(this.homeDir.resolve("mcp").resolve("oauth-clients")).isEmptyDirectory();
+        assertThat(service.registrationLockCount()).isZero();
+    }
+
+    @Test
+    void severalConnectionsOfOneServerAtOnceRegisterASingleClient() throws Exception {
+        McpOAuthAutomaticRegistrationService service = service(8282);
+        int callers = 6;
+        ExecutorService pool = Executors.newFixedThreadPool(callers);
+        try {
+            List<Future<ClientRegistration>> registrations = new ArrayList<>();
+            for (int i = 0; i < callers; i++) {
+                registrations.add(pool.submit(() -> service.ensureRegistered(REGISTRATION_ID,
+                        this.oauthServer.resourceUrl(), AUTOMATIC)));
+            }
+            for (Future<ClientRegistration> registration : registrations) {
+                assertThat(registration.get(30, TimeUnit.SECONDS).getClientId()).isEqualTo("client-1");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(this.oauthServer.registrationBodies).hasSize(1);
     }
 }

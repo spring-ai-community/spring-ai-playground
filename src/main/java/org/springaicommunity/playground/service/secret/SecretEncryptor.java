@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.springaicommunity.playground.service.oauth;
+package org.springaicommunity.playground.service.secret;
 
 import org.springframework.security.crypto.encrypt.Encryptors;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
@@ -30,14 +30,16 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
 
 @Component
-public class OAuthTokenEncryptor {
+public class SecretEncryptor {
 
-    private static final String SECURITY_DIR_NAME = ".security";
-    private static final String SALT_FILE_NAME = "oauth.salt";
+    public static final String SEALED_PREFIX = "enc:";
+
+    static final String SECURITY_DIR_NAME = ".security";
+    static final String SALT_FILE_NAME = "oauth.salt";
 
     private final TextEncryptor textEncryptor;
 
-    public OAuthTokenEncryptor(Path springAiPlaygroundHomeDir) throws IOException {
+    public SecretEncryptor(Path springAiPlaygroundHomeDir) throws IOException {
         Path securityDir = springAiPlaygroundHomeDir.resolve(SECURITY_DIR_NAME);
         Files.createDirectories(securityDir);
         Path saltPath = securityDir.resolve(SALT_FILE_NAME);
@@ -47,13 +49,17 @@ public class OAuthTokenEncryptor {
         } else {
             salt = KeyGenerators.string().generateKey();
             Files.writeString(saltPath, salt, StandardCharsets.UTF_8);
-            try {
-                Files.setPosixFilePermissions(saltPath,
-                        EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-            } catch (UnsupportedOperationException ignore) {
-            }
+            ownerOnly(saltPath);
         }
         this.textEncryptor = Encryptors.text(derivePassphrase(), salt);
+    }
+
+    public static void ownerOnly(Path file) throws IOException {
+        try {
+            Files.setPosixFilePermissions(file,
+                    EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException ignored) {
+        }
     }
 
     private static String derivePassphrase() {
@@ -67,10 +73,24 @@ public class OAuthTokenEncryptor {
     }
 
     public String encrypt(String plaintext) {
-        return textEncryptor.encrypt(plaintext);
+        return this.textEncryptor.encrypt(plaintext);
     }
 
     public String decrypt(String ciphertext) {
-        return textEncryptor.decrypt(ciphertext);
+        return this.textEncryptor.decrypt(ciphertext);
+    }
+
+    public String seal(String plaintext) {
+        if (plaintext == null || sealed(plaintext)) return plaintext;
+        return SEALED_PREFIX + encrypt(plaintext);
+    }
+
+    public String unseal(String value) {
+        if (!sealed(value)) return value;
+        return decrypt(value.substring(SEALED_PREFIX.length()));
+    }
+
+    public static boolean sealed(String value) {
+        return value != null && value.startsWith(SEALED_PREFIX);
     }
 }

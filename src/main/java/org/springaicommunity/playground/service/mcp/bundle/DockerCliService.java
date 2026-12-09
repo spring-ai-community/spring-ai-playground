@@ -17,8 +17,8 @@ package org.springaicommunity.playground.service.mcp.bundle;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -90,14 +90,19 @@ public class DockerCliService {
     public enum ContainerState { RUNNING, STARTING, STOPPED, ABSENT }
 
     public record ContainerStatus(ContainerState state, Integer hostPort,
-            List<BundleDependencyMonitor.Dependency> unavailable) {
+            List<BundleDependencyMonitor.Dependency> unavailable, String uiAccess) {
 
         public ContainerStatus {
             unavailable = unavailable == null ? List.of() : List.copyOf(unavailable);
         }
 
         public ContainerStatus(ContainerState state, Integer hostPort) {
-            this(state, hostPort, null);
+            this(state, hostPort, null, null);
+        }
+
+        public ContainerStatus(ContainerState state, Integer hostPort,
+                List<BundleDependencyMonitor.Dependency> unavailable) {
+            this(state, hostPort, unavailable, null);
         }
     }
 
@@ -247,10 +252,12 @@ public class DockerCliService {
         if (hostPort != null && !this.healthProbe.serving(target.probeUrl(hostPort))) {
             return new ContainerStatus(ContainerState.STARTING, hostPort);
         }
-        List<BundleDependencyMonitor.Dependency> unavailable = hostPort == null ? List.of()
-                : this.healthProbe.bundleStatus(target.probeUrl(hostPort), token)
-                        .map(BundleDependencyMonitor.Status::unavailable).orElse(List.of());
-        return new ContainerStatus(ContainerState.RUNNING, hostPort, unavailable);
+        Optional<BundleDependencyMonitor.Status> bundle = hostPort == null ? Optional.empty()
+                : this.healthProbe.bundleStatus(target.probeUrl(hostPort), token);
+        return new ContainerStatus(ContainerState.RUNNING, hostPort,
+                bundle.map(BundleDependencyMonitor.Status::unavailable).orElse(List.of()),
+                bundle.map(status -> status.uiAccess() == null
+                        ? BundleDependencyMonitor.Status.UI_NOT_REPORTED : status.uiAccess()).orElse(null));
     }
 
     Optional<String> containerAuthToken(DeployTarget target, String serverName) {

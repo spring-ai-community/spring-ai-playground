@@ -18,8 +18,10 @@ package org.springaicommunity.playground.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "spring.ai.playground.ui")
-public record UiProperties(Boolean enabled) {
+public record UiProperties(Boolean enabled, Access access) {
 
     public static final String ENABLED_PROPERTY = "spring.ai.playground.ui.enabled";
+
+    public enum Access { OPEN, TOKEN }
 
 }

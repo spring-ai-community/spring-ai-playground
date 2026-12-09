@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.PersistenceExecutor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.jackson.SecurityJacksonModules;
@@ -48,7 +49,7 @@ public class EncryptedFileOAuth2AuthorizedClientRepository
     private final ConcurrentHashMap<String, OAuth2AuthorizedClient> cache = new ConcurrentHashMap<>();
 
     public EncryptedFileOAuth2AuthorizedClientRepository(Path springAiPlaygroundHomeDir,
-            OAuthTokenEncryptor encryptor, PersistenceExecutor persistenceExecutor,
+            SecretEncryptor encryptor, PersistenceExecutor persistenceExecutor,
             @Nullable ApplicationEventPublisher eventPublisher) throws IOException {
         this.tokenFiles = new EncryptedFileDirectory(springAiPlaygroundHomeDir.resolve("mcp").resolve("oauth-tokens"),
                 encryptor);
@@ -118,11 +119,11 @@ public class EncryptedFileOAuth2AuthorizedClientRepository
     }
 
     private void loadAllFromDisk() throws IOException {
-        this.tokenFiles.readAll().forEach((regId, json) -> {
+        this.tokenFiles.readAll().forEach((registrationId, json) -> {
             try {
-                cache.put(regId, objectMapper.readValue(json, OAuth2AuthorizedClient.class));
+                cache.put(registrationId, objectMapper.readValue(json, OAuth2AuthorizedClient.class));
             } catch (Exception e) {
-                logger.warn("Failed to load OAuth client {} - will require re-authorization", regId, e);
+                logger.warn("Failed to load OAuth client {} - will require re-authorization", registrationId, e);
             }
         });
     }

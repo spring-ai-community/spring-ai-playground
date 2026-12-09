@@ -26,8 +26,8 @@ class UiAccessFilterTest {
 
     @Test
     void theScreensAreServedUnlessTheUiPropertyTurnsThemOff() throws Exception {
-        UiAccessFilter unset = new UiAccessFilter(new UiProperties(null));
-        UiAccessFilter on = new UiAccessFilter(new UiProperties(true));
+        UiAccessFilter unset = new UiAccessFilter(new UiProperties(null, null));
+        UiAccessFilter on = new UiAccessFilter(new UiProperties(true, null));
 
         MockFilterChain unsetChain = new MockFilterChain();
         unset.doFilter(request("/"), new MockHttpServletResponse(), unsetChain);
@@ -40,7 +40,7 @@ class UiAccessFilterTest {
 
     @Test
     void aHeadlessServerAnswersNotFoundForEveryScreen() throws Exception {
-        UiAccessFilter filter = new UiAccessFilter(new UiProperties(false));
+        UiAccessFilter filter = new UiAccessFilter(new UiProperties(false, null));
 
         MockHttpServletResponse root = new MockHttpServletResponse();
         MockFilterChain rootChain = new MockFilterChain();
@@ -59,7 +59,7 @@ class UiAccessFilterTest {
 
     @Test
     void aHeadlessServerKeepsItsMcpAndActuatorPathsReachable() throws Exception {
-        UiAccessFilter filter = new UiAccessFilter(new UiProperties(false));
+        UiAccessFilter filter = new UiAccessFilter(new UiProperties(false, null));
 
         for (String path : new String[] {"/mcp", "/sse", "/actuator/health", "/actuator/bundle",
                 "/oauth2/authorization/github", "/login/oauth2/code/github"}) {

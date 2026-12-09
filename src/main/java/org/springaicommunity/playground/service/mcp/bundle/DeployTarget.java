@@ -29,8 +29,8 @@ public record DeployTarget(String name, Kind kind, String dockerContext, String 
     public static final Pattern NAME_PATTERN = Pattern.compile("[a-z0-9][a-z0-9_.-]{0,39}");
     private static final Set<String> HOST_SCHEMES = Set.of("ssh", "tcp", "unix", "npipe");
     private static final Set<String> NETWORK_SCHEMES = Set.of("ssh", "tcp");
-    private static final String LOCAL_HOST = "localhost";
-    private static final String LOOPBACK = "127.0.0.1";
+    static final String LOCAL_HOST = "localhost";
+    static final String LOOPBACK = "127.0.0.1";
     private static final String CONTAINER_HOST = "host.docker.internal";
 
     public enum Kind { DOCKER }

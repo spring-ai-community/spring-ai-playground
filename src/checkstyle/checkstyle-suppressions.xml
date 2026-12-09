@@ -47,7 +47,6 @@
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]oauth[\\/]McpOAuth2AuthorizationCodeRequestCustomizer\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]oauth[\\/]McpOAuthAuthorizedEvent\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]oauth[\\/]OAuthClientRegistrations\.java$" checks=".*"/>
-    <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]oauth[\\/]OAuthTokenEncryptor\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]tool[\\/]ChipListBinding\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]tool[\\/]DefaultToolsPreference\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]tool[\\/]DefaultToolsPreferenceResolver\.java$" checks=".*"/>
@@ -78,7 +77,6 @@
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]webui[\\/]mcp[\\/]inspector[\\/]primitives[\\/]server[\\/]PromptPrimitive\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]webui[\\/]mcp[\\/]inspector[\\/]primitives[\\/]server[\\/]ResourcePrimitive\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]webui[\\/]mcp[\\/]inspector[\\/]primitives[\\/]server[\\/]ResourceTemplatePrimitive\.java$" checks=".*"/>
-    <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]webui[\\/]tool[\\/]StaticVariableForm\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]webui[\\/]vectorstore[\\/]VectorStoreContentItem\.java$" checks=".*"/>
     <suppress files="src[\\/]main[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]webui[\\/]vectorstore[\\/]VectorStoreSearchSettingView\.java$" checks=".*"/>
     <suppress files="src[\\/]test[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]ShutdownLifecycleTest\.java$" checks=".*"/>
@@ -92,7 +90,6 @@
     <suppress files="src[\\/]test[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]oauth[\\/]McpClientRegistrationRepositoryTest\.java$" checks=".*"/>
     <suppress files="src[\\/]test[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]oauth[\\/]McpOAuth2AuthorizationCodeRequestCustomizerTest\.java$" checks=".*"/>
     <suppress files="src[\\/]test[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]oauth[\\/]OAuthClientRegistrationsTest\.java$" checks=".*"/>
-    <suppress files="src[\\/]test[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]oauth[\\/]OAuthTokenEncryptorTest\.java$" checks=".*"/>
     <suppress files="src[\\/]test[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]tool[\\/]ChipListBindingTest\.java$" checks=".*"/>
     <suppress files="src[\\/]test[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]tool[\\/]DefaultToolsPreferenceResolverTest\.java$" checks=".*"/>
     <suppress files="src[\\/]test[\\/]java[\\/]org[\\/]springaicommunity[\\/]playground[\\/]service[\\/]tool[\\/]McpToolDefinitionTest\.java$" checks=".*"/>

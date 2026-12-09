@@ -21,6 +21,7 @@ import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.risk.CanonicalHasher;
 import org.springaicommunity.playground.service.mcp.risk.DefaultIntegrityVerifier;
+import org.springaicommunity.playground.service.secret.SecretValues;
 import org.springaicommunity.playground.service.tool.ToolActivationCalculator;
 import org.springaicommunity.playground.service.tool.ToolManifest;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
@@ -100,7 +101,7 @@ public class ToolsContribution implements BundleContribution {
                     + "); it is bundled without a verified local run");
         }
         for (Map.Entry<String, String> variable : spec.staticVariables()) {
-            if (BundleSecrets.literalSecretVariable(variable.getKey(), variable.getValue())) {
+            if (SecretValues.literalSecretVariable(variable.getKey(), variable.getValue())) {
                 draft.warn("Tool '" + spec.name() + "' static variable '" + variable.getKey()
                         + "' looks like a literal secret; reference it as ${ENV_VAR} instead");
             }
@@ -110,7 +111,7 @@ public class ToolsContribution implements BundleContribution {
         refs.addAll(EnvVarResolver.findRefs(spec.code()));
         for (String ref : refs) {
             draft.requireEnv(new BundleManifest.EnvVar(ref, "referenced by tool '" + spec.name() + "'",
-                    BundleSecrets.secretName(ref)));
+                    SecretValues.secretName(ref)));
         }
     }
 

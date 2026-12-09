@@ -50,10 +50,23 @@ public class BundleDependencyMonitor {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Status(boolean serving, String server, List<Dependency> dependencies) {
+    public record Status(boolean serving, String server, List<Dependency> dependencies, String uiAccess) {
+
+        public static final String UI_OFF = "off";
+        public static final String UI_OPEN = "open";
+        public static final String UI_TOKEN = "token";
+        public static final String UI_NOT_REPORTED = "not-reported";
 
         public Status {
             dependencies = dependencies == null ? List.of() : List.copyOf(dependencies);
+        }
+
+        public Status(boolean serving, String server, List<Dependency> dependencies) {
+            this(serving, server, dependencies, null);
+        }
+
+        public Status withUiAccess(String access) {
+            return new Status(this.serving, this.server, this.dependencies, access);
         }
 
         public List<Dependency> unavailable() {
