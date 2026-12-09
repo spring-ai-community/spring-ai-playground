@@ -178,6 +178,39 @@ class McpCatalogServiceTest {
     }
 
     @Test
+    void everyCatalogEntryIsRecognisedOnceItIsInstalled() {
+        for (McpCatalogEntry entry : service.getCatalog()) {
+            for (McpCatalogEntry.TransportSpec transport : entry.transports()) {
+                McpServerInfo installed = service.instantiate(entry, transport, Map.of());
+
+                assertThat(service.findByConnection(installed)).as(entry.id()).map(McpCatalogEntry::id)
+                        .contains(entry.id());
+            }
+        }
+    }
+
+    @Test
+    void anEntryWithItsOwnEndpointIsRecognisedByTheWholeAddress() {
+        McpServerInfo installed = service.instantiate(service.findById("KOSIS").orElseThrow(), null, Map.of());
+        McpServerInfo otherPath = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "KOSIS", "", 0L, 0L,
+                "{\"url\":\"https://kosismcp2026.vercel.app\",\"endpoint\":\"/other\"}");
+
+        assertThat(service.findByConnection(installed)).map(McpCatalogEntry::id).contains("KOSIS");
+        assertThat(service.findByConnection(otherPath)).isEmpty();
+    }
+
+    @Test
+    void anotherAddressOnACatalogHostIsNotThatEntry() {
+        McpServerInfo customAgent = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Microsoft-Teams", "", 0L,
+                0L, "{\"url\":\"https://agent365.svc.cloud.microsoft/agents/tenants/contoso/servers/mcp_Custom\"}");
+        McpServerInfo hiddenHost = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://evil.example?${HOME}@mcp.notion.com/mcp\"}");
+
+        assertThat(service.findByConnection(customAgent)).isEmpty();
+        assertThat(service.findByConnection(hiddenHost)).isEmpty();
+    }
+
+    @Test
     void aStdioServerIsACatalogEntryOnlyWhenItRunsTheSamePackage() {
         McpCatalogEntry git = service.findByServerName("Git").orElseThrow();
         McpServerInfo genuine = service.instantiate(git, null, Map.of());

@@ -16,10 +16,12 @@
 package org.springaicommunity.playground.service.mcp.risk;
 
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogEntry;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.catalog.McpRiskFactors;
 import org.springaicommunity.playground.service.mcp.catalog.McpTrustSignal;
+import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springframework.stereotype.Component;
@@ -48,6 +50,7 @@ public class McpRegistrationRiskPreview {
             String serverName,
             McpTransportType transport,
             String url,
+            String endpoint,
             Map<String, String> headers,
             boolean oauthEnabled) {
 
@@ -71,13 +74,17 @@ public class McpRegistrationRiskPreview {
 
     public RegistrationPreview preview(RegistrationInput input) {
         if (isBuiltIn(input.serverName())) return new RegistrationPreview(RiskLevel.L0, null, Map.of(), true);
-        String url = input.transport() == McpTransportType.STDIO ? null : input.url();
+        String url = input.transport() == McpTransportType.STDIO ? null : addressOf(input.url(), input.endpoint());
         WizardInput wizard = new WizardInput(input.serverName(), input.transport(), url,
                 McpAuthClassifier.fromHeaders(input.headers(), input.oauthEnabled()),
                 null, null, null, true, true, null, List.of());
         PreviewResult result = preview(wizard);
         return new RegistrationPreview(result.serverResult().level(), result.serverResult().floorTrigger(),
                 result.rationale(), false);
+    }
+
+    private static String addressOf(String url, String endpoint) {
+        return url == null || endpoint == null ? url : url + endpoint;
     }
 
     public boolean isBuiltIn(String serverName) {
@@ -142,18 +149,10 @@ public class McpRegistrationRiskPreview {
                     ? catalogService.findByServerName(input.displayName().trim())
                     : Optional.empty();
         }
-        if (input.url() == null) return Optional.empty();
-        String host = McpHostClassifier.extractHost(input.url());
-        if (host == null) return Optional.empty();
-        for (McpCatalogEntry entry : catalogService.getCatalog()) {
-            for (McpCatalogEntry.TransportSpec transport : entry.transports()) {
-                String catalogHost = McpHostClassifier.extractHost(transport.urlTemplate());
-                if (catalogHost != null && catalogHost.equalsIgnoreCase(host)) {
-                    return Optional.of(entry);
-                }
-            }
-        }
-        return Optional.empty();
+        if (input.url() == null || input.transport() == null) return Optional.empty();
+        String connectionJson = McpConnectionSpec.http(input.transport(), input.url(), "", Map.of(), null).toJson();
+        return catalogService.findByConnection(new McpServerInfo(input.transport(),
+                notBlank(input.displayName()) ? input.displayName().trim() : "", "", 0L, 0L, connectionJson));
     }
 
     Set<McpTrustSignal> resolveTrustSignals(WizardInput input, Optional<McpCatalogEntry> catalogMatch) {

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   consoleLaunchTarget, consoleNavigationAction, pinnedOriginAfter, consolePermissionAllowed, loggableUrl,
-  ipcAllowedFor, mainWindowOpenTarget, consoleChildOpenGoesToBrowser, reuseConsoleWindow,
+  ipcAllowedFor, mainWindowOpenTarget, isAiAppLink, consoleChildOpenGoesToBrowser, reuseConsoleWindow,
 } = require('../console-window');
 
 const ROOT = 'http://localhost:51234';
@@ -100,6 +100,17 @@ test('the main window sends a launch link to a console window and everything els
   });
   assert.deepEqual(mainWindowOpenTarget('https://docs.example/guide', ROOT), { action: 'external' });
   assert.deepEqual(mainWindowOpenTarget('http://evil.example/ui/console/cafe-desk', ROOT), { action: 'external' });
+});
+
+test('only the install links of AI apps leave the main window for the operating system', () => {
+  for (const url of ['vscode:mcp/install?%7B%7D', 'vscode-insiders:mcp/install?%7B%7D', 'lmstudio://add_mcp?name=a',
+    'cursor://anysphere.cursor-deeplink/mcp/install?name=a', 'goose://extension?url=a', 'trae://trae.ai-ide/mcp-import']) {
+    assert.equal(isAiAppLink(url), true, url);
+  }
+  for (const url of [`${ROOT}/mcp-server`, 'https://docs.example/', 'file:///etc/passwd', 'javascript:alert(1)',
+    'ms-settings:privacy', 'not a url', null]) {
+    assert.equal(isAiAppLink(url), false, String(url));
+  }
 });
 
 test('a console window opens only http and https links in the browser', () => {

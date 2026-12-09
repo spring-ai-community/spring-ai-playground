@@ -140,7 +140,7 @@ class McpRegistrationRiskPreviewTest {
     void registrationPreviewBypassesTheRiskModelForTheBuiltInServer() {
         McpRegistrationRiskPreview.RegistrationPreview result = preview.preview(
                 new McpRegistrationRiskPreview.RegistrationInput("BUILTIN", McpTransportType.STREAMABLE_HTTP,
-                        "http://127.0.0.1:8282", Map.of(), false));
+                        "http://127.0.0.1:8282", null, Map.of(), false));
 
         assertTrue(result.builtIn());
         assertEquals(RiskLevel.L0, result.level());
@@ -152,7 +152,7 @@ class McpRegistrationRiskPreviewTest {
     void registrationPreviewClassifiesAuthFromHeadersAndFlagsHighRisk() {
         McpRegistrationRiskPreview.RegistrationPreview unauthenticated = preview.preview(
                 new McpRegistrationRiskPreview.RegistrationInput("Random MCP", McpTransportType.STREAMABLE_HTTP,
-                        "https://random-host-not-in-catalog.example.com/mcp", Map.of(), false));
+                        "https://random-host-not-in-catalog.example.com/mcp", null, Map.of(), false));
         assertFalse(unauthenticated.builtIn());
         assertEquals(RiskLevel.L5, unauthenticated.level());
         assertTrue(unauthenticated.requiresConfirmation());
@@ -160,14 +160,27 @@ class McpRegistrationRiskPreviewTest {
 
         McpRegistrationRiskPreview.RegistrationPreview bearer = preview.preview(
                 new McpRegistrationRiskPreview.RegistrationInput("Random MCP", McpTransportType.STREAMABLE_HTTP,
-                        "https://random-host-not-in-catalog.example.com/mcp",
+                        "https://random-host-not-in-catalog.example.com/mcp", null,
                         Map.of("Authorization", "Bearer x"), false));
         assertTrue(bearer.rationale().get("auth").startsWith("bearer"));
 
         McpRegistrationRiskPreview.RegistrationPreview stdio = preview.preview(
                 new McpRegistrationRiskPreview.RegistrationInput("local-tool", McpTransportType.STDIO,
-                        "ignored-for-stdio", Map.of(), false));
+                        "ignored-for-stdio", null, Map.of(), false));
         assertTrue(stdio.rationale().containsKey("transport"));
         assertNotNull(stdio.level());
+    }
+
+    @Test
+    void aCatalogEntryWithItsOwnEndpointIsPreviewedAsThatEntry() {
+        McpRegistrationRiskPreview.RegistrationPreview fromCatalog = preview.preview(
+                new McpRegistrationRiskPreview.RegistrationInput("KOSIS", McpTransportType.STREAMABLE_HTTP,
+                        "https://kosismcp2026.vercel.app", "/api/mcp", Map.of(), false));
+        McpRegistrationRiskPreview.RegistrationPreview anotherPath = preview.preview(
+                new McpRegistrationRiskPreview.RegistrationInput("KOSIS", McpTransportType.STREAMABLE_HTTP,
+                        "https://kosismcp2026.vercel.app", "/other", Map.of(), false));
+
+        assertFalse(fromCatalog.requiresConfirmation());
+        assertTrue(anotherPath.requiresConfirmation());
     }
 }

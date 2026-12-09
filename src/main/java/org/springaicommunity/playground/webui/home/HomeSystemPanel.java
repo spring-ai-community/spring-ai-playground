@@ -18,6 +18,7 @@ package org.springaicommunity.playground.webui.home;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
@@ -34,9 +35,12 @@ import org.springaicommunity.playground.service.chat.ProviderReadinessService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService.ExternalServerSummary;
+import org.springaicommunity.playground.service.mcp.connect.AddToAiService;
 import org.springaicommunity.playground.service.mcp.risk.McpRiskEvents;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springaicommunity.playground.service.tool.ToolSpecService.BuiltinEnvSnapshot;
+import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.AddToAiButton;
 import org.springaicommunity.playground.webui.mcp.McpServerView;
 import org.springaicommunity.playground.webui.observability.ObservabilityView;
 import org.springaicommunity.playground.webui.tool.ToolStudioView;
@@ -58,6 +62,7 @@ class HomeSystemPanel extends Div {
             new RiskLevel("L5", "critical", "#A32D2D"));
 
     private final Environment environment;
+    private final AddToAiService addToAiService;
     private final ToolSpecService toolSpecService;
     private final McpServerInfoService mcpServerInfoService;
     private final ObservabilityTimeSeries observabilityTimeSeries;
@@ -77,8 +82,10 @@ class HomeSystemPanel extends Div {
             McpServerInfoService mcpServerInfoService,
             ObservabilityTimeSeries observabilityTimeSeries,
             SystemMetricsSnapshot systemMetricsSnapshot,
-            McpRiskEventRingBuffer mcpRiskEventRingBuffer) {
+            McpRiskEventRingBuffer mcpRiskEventRingBuffer,
+            AddToAiService addToAiService) {
         this.environment = environment;
+        this.addToAiService = addToAiService;
         this.toolSpecService = toolSpecService;
         this.mcpServerInfoService = mcpServerInfoService;
         this.observabilityTimeSeries = observabilityTimeSeries;
@@ -134,7 +141,11 @@ class HomeSystemPanel extends Div {
                 .set("gap", "0.6rem");
         H3 title = new H3("System & Observability");
         title.getStyle().set("margin", "0").set("font-size", "var(--lumo-font-size-m)");
-        left.add(title, buildServerPill(), buildBindPosture());
+        left.add(title, buildServerPill());
+        if (this.addToAiService.offersBuiltInServer()) {
+            left.add(buildAddToAiButton());
+        }
+        left.add(buildBindPosture());
 
         RouterLink dashboards = new RouterLink("Open all 14 dashboards", ObservabilityView.class);
         dashboards.getStyle()
@@ -144,6 +155,13 @@ class HomeSystemPanel extends Div {
 
         header.add(left, dashboards);
         return header;
+    }
+
+    private Component buildAddToAiButton() {
+        AddToAiButton button = new AddToAiButton(() -> this.addToAiService.builtInServer(
+                VaadinUtils.browserOrigin(), VaadinUtils.isDirectLocalBrowser()));
+        button.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY);
+        return button;
     }
 
     private Component buildServerPill() {

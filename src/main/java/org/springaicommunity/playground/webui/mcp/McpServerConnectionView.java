@@ -17,6 +17,7 @@ package org.springaicommunity.playground.webui.mcp;
 
 import tools.jackson.core.type.TypeReference;
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -27,11 +28,16 @@ import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.listbox.ListBox;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.shared.Tooltip;
+import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.component.textfield.TextFieldVariant;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.catalog.CategoryDef;
@@ -40,6 +46,9 @@ import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.catalog.McpCategoryService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.StatusEntry;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryPickService;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryPickService.PickResult;
+import org.springaicommunity.playground.service.mcp.registry.McpRegistryService;
 import org.springaicommunity.playground.webui.PersistentUiDataStorage;
 import org.springaicommunity.playground.webui.VaadinUtils;
 import org.springaicommunity.playground.webui.common.Pills;
@@ -66,9 +75,13 @@ import static org.springaicommunity.playground.webui.mcp.McpServerView.MCP_CONNE
 
 public class McpServerConnectionView extends WorkspaceSidebar implements BeforeEnterObserver {
 
+    public static final String REGISTRY_SEARCH_LABEL = "Find in the MCP Registry";
+    public static final String REGISTRY_GROUP_LABEL = "From MCP Registry";
+
     private static final String BUILTIN_KEY = "__builtin__";
     private static final String ACTIVE_KEY_PREFIX = "active::";
     private static final String CATALOG_KEY_PREFIX = "catalog::";
+    private static final String REGISTRY_KEY = "registry::";
 
     private final PersistentUiDataStorage persistentUiDataStorage;
     private final PropertyChangeSupport mcpServerInfoChangeSupport;
@@ -76,9 +89,12 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
     private final McpClientService mcpClientService;
     private final McpCategoryService mcpCategoryService;
     private final McpCatalogService mcpCatalogService;
+    private final McpRegistryService mcpRegistryService;
+    private final McpRegistryPickService mcpRegistryPickService;
 
     private final Map<String, ListBox<McpServerInfo>> mcpServerInfoListBoxMap = new LinkedHashMap<>();
     private final Set<String> ghostNames = new HashSet<>();
+    private final Set<String> registryPickNames = new HashSet<>();
     private McpServerInfo selectedMcpServerInfo;
 
     private final SidebarFilterBar filterBar;
@@ -106,6 +122,7 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
     public McpServerConnectionView(PersistentUiDataStorage persistentUiDataStorage,
             McpServerInfoService mcpServerInfoService, McpClientService mcpClientService,
             McpCategoryService mcpCategoryService, McpCatalogService mcpCatalogService,
+            McpRegistryService mcpRegistryService, McpRegistryPickService mcpRegistryPickService,
             PropertyChangeSupport mcpServerInfoChangeSupport) {
         super("MCP Server Connections");
         this.persistentUiDataStorage = persistentUiDataStorage;
@@ -113,6 +130,8 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         this.mcpClientService = mcpClientService;
         this.mcpCategoryService = mcpCategoryService;
         this.mcpCatalogService = mcpCatalogService;
+        this.mcpRegistryService = mcpRegistryService;
+        this.mcpRegistryPickService = mcpRegistryPickService;
         this.mcpServerInfoChangeSupport = mcpServerInfoChangeSupport;
 
         addHeaderIcon(VaadinIcon.CLOSE, "Delete Selected MCP Server", e -> deleteSelected());
@@ -147,12 +166,77 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
                 .set("min-height", "0")
                 .set("gap", "0");
 
-        VerticalLayout body = new VerticalLayout(this.filterBar, verticalScroller(this.groupContainer));
+        VerticalLayout body = new VerticalLayout(this.filterBar);
+        if (this.mcpRegistryService.enabled()) body.add(buildRegistrySearch());
+        body.add(verticalScroller(this.groupContainer));
         body.setPadding(false);
         body.setSpacing(false);
         body.setSizeFull();
         body.getStyle().set("min-height", "0").set("gap", "0").set("overflow-x", "hidden");
         return body;
+    }
+
+    private VerticalLayout buildRegistrySearch() {
+        Span label = new Span(REGISTRY_SEARCH_LABEL);
+        label.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextColor.SECONDARY);
+        label.getStyle().set("text-transform", "uppercase").set("letter-spacing", "0.06em");
+
+        TextField queryField = new TextField();
+        queryField.setPlaceholder("Server name, e.g. weather");
+        queryField.setClearButtonVisible(true);
+        queryField.addThemeVariants(TextFieldVariant.LUMO_SMALL);
+        queryField.setWidthFull();
+        queryField.getElement().setAttribute("aria-label", REGISTRY_SEARCH_LABEL);
+        Button searchButton = new Button(VaadinIcon.SEARCH.create(),
+                event -> openRegistrySearch(queryField.getValue()));
+        searchButton.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY);
+        searchButton.setTooltipText(REGISTRY_SEARCH_LABEL);
+        searchButton.getElement().setAttribute("aria-label", REGISTRY_SEARCH_LABEL);
+        queryField.addKeyPressListener(Key.ENTER, event -> openRegistrySearch(queryField.getValue()));
+
+        HorizontalLayout row = new HorizontalLayout(queryField, searchButton);
+        row.setWidthFull();
+        row.setSpacing(false);
+        row.addClassNames(LumoUtility.Gap.XSMALL);
+        row.setAlignItems(FlexComponent.Alignment.CENTER);
+        row.setFlexGrow(1, queryField);
+
+        Span hint = new Span("A server you add goes to Inactive MCP first.");
+        hint.addClassNames(LumoUtility.FontSize.XXSMALL, LumoUtility.TextColor.SECONDARY);
+
+        VerticalLayout box = new VerticalLayout(label, row, hint);
+        box.setPadding(false);
+        box.setSpacing(false);
+        box.setWidthFull();
+        box.addClassNames(LumoUtility.Gap.XSMALL, LumoUtility.BoxSizing.BORDER);
+        box.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-m) var(--lumo-space-s)")
+                .set("border-bottom", "1px solid var(--lumo-contrast-10pct)");
+        return box;
+    }
+
+    private void openRegistrySearch(String query) {
+        new McpRegistrySearchDialog(this.mcpRegistryService, query, this::addRegistryPick).open();
+    }
+
+    private void addRegistryPick(McpServerInfo draft) {
+        PickResult result = this.mcpRegistryPickService.add(draft);
+        this.filterBar.clear();
+        updateMcpConnections();
+        McpServerInfo target = result.server();
+        switch (result.placement()) {
+            case ACTIVE -> VaadinUtils.showInfoNotification(
+                    "'" + target.serverName() + "' is already in Active MCP.");
+            case INACTIVE_CATALOG -> VaadinUtils.showInfoNotification("'" + target.serverName()
+                    + "' is a Playground catalog entry in Inactive MCP. Review it, then Save & Connect.");
+            case PICKED -> VaadinUtils.showInfoNotification("Added '" + target.serverName()
+                    + "' to Inactive MCP. Review it, then Save & Connect.");
+        }
+        selectMcpConnectionContent(target);
+    }
+
+    public boolean isRegistryPick(McpServerInfo info) {
+        return info != null && this.registryPickNames.contains(info.serverName());
     }
 
     public void updateMcpConnections() {
@@ -194,6 +278,7 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
     private void renderCategoryGroups() {
         this.mcpServerInfoListBoxMap.clear();
         this.ghostNames.clear();
+        this.registryPickNames.clear();
         this.groupContainer.removeAll();
 
         McpServerInfo builtinInfo = this.mcpServerInfoService.getDefaultMcpServerInfo();
@@ -220,11 +305,21 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
             totalCount++;
         }
 
+        List<McpServerInfo> registryPicks = this.mcpRegistryPickService.pending();
+        for (McpServerInfo pick : registryPicks) {
+            this.ghostNames.add(pick.serverName());
+            this.registryPickNames.add(pick.serverName());
+            totalCount++;
+        }
+        List<McpServerInfo> registryFiltered = filterByCategory(groupByCategory(registryPicks)).values().stream()
+                .flatMap(List::stream).toList();
+
         Map<String, List<McpServerInfo>> userFiltered = filterByCategory(userByCategory);
         Map<String, List<McpServerInfo>> catalogFiltered = filterByCategory(catalogByCategory);
 
         int activeFilteredCount = userFiltered.values().stream().mapToInt(List::size).sum();
-        int catalogFilteredCount = catalogFiltered.values().stream().mapToInt(List::size).sum();
+        int catalogFilteredCount = catalogFiltered.values().stream().mapToInt(List::size).sum()
+                + registryFiltered.size();
         int filteredCount = (builtinMatchesFilters ? 1 : 0) + activeFilteredCount + catalogFilteredCount;
 
         boolean showBuiltin = builtinInfo != null && builtinMatchesFilters;
@@ -238,7 +333,7 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         this.groupContainer.add(wrapSection(activeSection, anyCatalog));
 
         if (anyCatalog) {
-            Details catalogSection = buildCatalogSection(catalogFiltered, catalogFilteredCount);
+            Details catalogSection = buildCatalogSection(registryFiltered, catalogFiltered, catalogFilteredCount);
             this.groupContainer.add(wrapSection(catalogSection, true));
         }
 
@@ -270,6 +365,13 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
                 .set("padding-bottom", "var(--lumo-space-xs)")
                 .set("border-bottom", "1px solid var(--lumo-contrast-10pct)");
         return group;
+    }
+
+    private static Map<String, List<McpServerInfo>> groupByCategory(List<McpServerInfo> servers) {
+        Map<String, List<McpServerInfo>> grouped = new LinkedHashMap<>();
+        servers.forEach(server -> grouped.computeIfAbsent(server.category(), category -> new ArrayList<>())
+                .add(server));
+        return grouped;
     }
 
     private Map<String, List<McpServerInfo>> filterByCategory(Map<String, List<McpServerInfo>> source) {
@@ -314,10 +416,11 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         return wrapParentDetails("Active MCP", sectionCount, body, false);
     }
 
-    private Details buildCatalogSection(Map<String, List<McpServerInfo>> filteredByCategory, int sectionCount) {
+    private Details buildCatalogSection(List<McpServerInfo> registryPicks,
+            Map<String, List<McpServerInfo>> filteredByCategory, int sectionCount) {
         VerticalLayout body = parentSectionBody();
 
-        Span hint = new Span("Catalog entries - click an item to activate.");
+        Span hint = new Span("Catalog and registry entries - click an item to activate.");
         hint.getStyle()
                 .set("display", "block")
                 .set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
@@ -325,6 +428,13 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
                 .set("color", "var(--lumo-secondary-text-color)")
                 .set("font-style", "italic");
         body.add(hint);
+
+        if (!registryPicks.isEmpty()) {
+            ListBox<McpServerInfo> registryBox = buildMcpServerInfoListBox();
+            registryBox.setItems(registryPicks);
+            this.mcpServerInfoListBoxMap.put(REGISTRY_KEY, registryBox);
+            body.add(CategoryGroupDetails.buildUserDefined(REGISTRY_GROUP_LABEL, registryPicks.size(), registryBox));
+        }
 
         List<CategoryDef> ordered = this.mcpCategoryService.getAllCategories(filteredByCategory.keySet());
         for (CategoryDef def : ordered) {
@@ -527,7 +637,8 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
             case MISSING_CONFIG ->
                     appendLine(sb, status.error() == null ? "Missing required configuration" : status.error());
             default -> {
-                if (ghost) appendLine(sb, "Catalog entry - click to activate.");
+                if (isRegistryPick(info)) appendLine(sb, "Added from the MCP Registry - click to review it.");
+                else if (ghost) appendLine(sb, "Catalog entry - click to activate.");
             }
         }
         return sb.toString();
@@ -546,6 +657,7 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         if (info == null) return null;
         McpServerInfo def = this.mcpServerInfoService.getDefaultMcpServerInfo();
         if (def != null && def.serverName().equals(info.serverName())) return BUILTIN_KEY;
+        if (this.registryPickNames.contains(info.serverName())) return REGISTRY_KEY;
         if (this.ghostNames.contains(info.serverName())) {
             return CATALOG_KEY_PREFIX + info.category();
         }
@@ -601,6 +713,10 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
             VaadinUtils.showErrorNotification("No MCP server selected.");
             return;
         }
+        if (isRegistryPick(target)) {
+            confirmRegistryPickRemoval(target);
+            return;
+        }
         Optional<String> blocker = this.mcpServerInfoService.deleteBlocker(target.serverName());
         if (blocker.isPresent()) {
             VaadinUtils.showErrorNotification(blocker.get());
@@ -620,6 +736,22 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
                 return;
             }
             this.mcpServerInfoChangeSupport.firePropertyChange(McpServerView.MCP_CONNECTION_DELETE_EVENT, null, target);
+        });
+        dialog.open();
+    }
+
+    private void confirmRegistryPickRemoval(McpServerInfo target) {
+        ConfirmDialog dialog = new ConfirmDialog();
+        dialog.setHeader("Remove: " + target.serverName());
+        dialog.setText("Remove this MCP Registry entry from Inactive MCP? You can add it again from the registry.");
+        dialog.setCancelable(true);
+        dialog.setConfirmText("Remove");
+        dialog.setConfirmButtonTheme("error primary");
+        dialog.addConfirmListener(e -> {
+            this.mcpRegistryPickService.remove(target.serverName());
+            this.selectedMcpServerInfo = null;
+            this.mcpServerInfoChangeSupport.firePropertyChange(McpServerView.MCP_CONNECTION_REGISTRY_REMOVE_EVENT,
+                    null, target);
         });
         dialog.open();
     }

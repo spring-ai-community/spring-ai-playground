@@ -65,6 +65,16 @@ function mainWindowOpenTarget(url, rootUrl) {
   return launch ? { action: 'console', launch } : { action: 'external' };
 }
 
+const AI_APP_LINK_PROTOCOLS = new Set(['vscode:', 'vscode-insiders:', 'cursor:', 'goose:', 'lmstudio:', 'trae:']);
+
+function isAiAppLink(url) {
+  try {
+    return AI_APP_LINK_PROTOCOLS.has(new URL(String(url)).protocol);
+  } catch (error) {
+    return false;
+  }
+}
+
 function consoleChildOpenGoesToBrowser(url) {
   return parseHttpUrl(url) !== null;
 }
@@ -88,6 +98,7 @@ module.exports = {
   loggableUrl,
   ipcAllowedFor,
   mainWindowOpenTarget,
+  isAiAppLink,
   consoleChildOpenGoesToBrowser,
   reuseConsoleWindow,
 };

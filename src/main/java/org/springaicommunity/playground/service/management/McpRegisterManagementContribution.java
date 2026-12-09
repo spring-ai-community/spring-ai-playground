@@ -51,6 +51,10 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
             @Nullable @JsonPropertyDescription("Values for URL placeholders such as a tenant name. Never secrets: secrets come from environment variables on the machine that runs this app.") Map<String, String> values) {
     }
 
+    public record RegistryInput(
+            @JsonPropertyDescription("Name from saip_mcp_registry_search.") String registryName) {
+    }
+
     public record CustomInput(
             @JsonPropertyDescription("Unique server name: letters, digits, '.', '_' and '-'.") String name,
             @JsonPropertyDescription("STREAMABLE_HTTP or SSE.") McpTransportType transport,
@@ -93,7 +97,8 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
 
     @Override
     public List<ManagementTool> tools() {
-        return List.of(testConnection(), addFromCatalog(), addCustom(), removeServer(), reconnect());
+        return List.of(testConnection(), addFromCatalog(), addFromRegistry(), addCustom(), removeServer(),
+                reconnect());
     }
 
     private ManagementTool testConnection() {
@@ -129,6 +134,22 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
                             + describe(plan), plan, ApprovalLevel.DESTRUCTIVE);
                 })
                 .handle((input, caller) -> registered(this.registrationService.register(catalogPlanOf(input))));
+    }
+
+    private ManagementTool addFromRegistry() {
+        return ManagementTool.named("saip_mcp_add_from_registry", CATEGORY, RegistryInput.class)
+                .data(RegistrationData.class)
+                .description("Register an MCP Registry server by its HTTP or SSE address and connect. Not "
+                        + "vetted here, so risk is usually high. Local packages cannot be added this way.")
+                .openWorld()
+                .approval(ApprovalLevel.DESTRUCTIVE, input -> {
+                    RegistrationPlan plan = this.registrationService.planRegistry(input.registryName());
+                    return approvalFor("Register MCP server '" + plan.info().serverName()
+                            + "' from the MCP Registry entry " + input.registryName() + ": " + describe(plan), plan,
+                            ApprovalLevel.DESTRUCTIVE);
+                })
+                .handle((input, caller) -> registered(this.registrationService.register(
+                        this.registrationService.planRegistry(input.registryName()))));
     }
 
     private ManagementTool addCustom() {

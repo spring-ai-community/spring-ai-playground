@@ -26,7 +26,9 @@ import org.springaicommunity.playground.service.mcp.bundle.ShipyardService;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleAccess;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleInfo;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleReason;
+import org.springaicommunity.playground.webui.common.AddToAiButton;
 import org.springaicommunity.playground.webui.common.ContentWorkspaceView;
+import org.springaicommunity.playground.webui.common.WorkspaceSettingsDrawer;
 import org.springaicommunity.playground.webui.home.HomeView;
 import org.springaicommunity.playground.webui.mcp.McpServerView;
 import org.springaicommunity.playground.webui.tool.ToolStudioView;
@@ -63,6 +65,16 @@ class RootConsoleLayoutTest extends SpringBrowserlessTest {
         Component mcpServer = navigate(McpServerView.class);
         assertThat(UI.getCurrent().getInternals().getTitle()).isEqualTo("MCP Server");
         assertThat(shipActions(mcpServer)).containsExactly("Ship MCP Server");
+    }
+
+    @Test
+    void theRootAppsHomeAndBuiltInServerDrawerOfferAddToAi() {
+        assertThat($(AddToAiButton.class, navigate(HomeView.class)).all()).hasSize(1);
+
+        WorkspaceSettingsDrawer drawer = $(WorkspaceSettingsDrawer.class, navigate(McpServerView.class)).first();
+        drawer.open();
+        assertThat($(AddToAiButton.class, drawer).all()).hasSize(1);
+        assertThat(drawer.getElement().getTextRecursively()).contains("Connect an AI app");
     }
 
     @Test

@@ -145,7 +145,8 @@ class ManagementToolsBootTest {
         assertThat(this.registrar.status().active()).isTrue();
         assertThat(toolNames()).contains("saip_mcp_list_servers", "saip_mcp_server_tools", "saip_expose_get",
                 "saip_expose_add_tools", "saip_monitor_management_log")
-                .doesNotContain("saip_mcp_add_custom", "saip_mcp_add_from_catalog", "saip_mcp_remove_server");
+                .doesNotContain("saip_mcp_add_custom", "saip_mcp_add_from_catalog", "saip_mcp_add_from_registry",
+                        "saip_mcp_remove_server");
     }
 
     @Test

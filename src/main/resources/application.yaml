@@ -212,6 +212,11 @@ spring:
       mcp-server:
         composed-tools-max-risk: L5
         composed-tools: []
+      mcp-registry:
+        enabled: true
+        url: https://registry.modelcontextprotocol.io/v0.1/servers
+      add-to-ai:
+        app-icons: true
       hitl:
         approval-wait-seconds: 180
     mcp:
