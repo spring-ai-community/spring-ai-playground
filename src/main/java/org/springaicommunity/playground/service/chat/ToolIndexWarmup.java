@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.mcp.risk.McpCompositionToolCallbackProvider;
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
-import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.toolsearch.ToolIndex;
 import org.springframework.ai.tool.toolsearch.ToolReference;
@@ -63,7 +63,7 @@ public class ToolIndexWarmup implements ApplicationRunner {
         }
         List<ToolReference> references = references();
         try {
-            persistentToolIndex.indexTools(ChatMemory.CONVERSATION_ID, references);
+            persistentToolIndex.indexTools(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, references);
             logger.debug("Tool index reconciled: {} tools", references.size());
         } catch (RuntimeException e) {
             logger.warn("Tool index refresh skipped, tools will be indexed on first use ({})", e.getMessage());

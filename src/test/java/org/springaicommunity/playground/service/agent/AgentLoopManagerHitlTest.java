@@ -300,6 +300,31 @@ class AgentLoopManagerHitlTest {
     }
 
     @Test
+    void approvalQuestionShowsLongArgumentsInFull() {
+        String arguments = "{\"content\":\"" + "x".repeat(5_000) + "\"}";
+        assertEquals("Run 'writeFile' with arguments " + arguments + "?", capturedApprovalQuestion(arguments));
+    }
+
+    @Test
+    void approvalQuestionMarksArgumentsBeyondTheDisplayLimit() {
+        String arguments = "y".repeat(HitlApprovalInterceptor.ARGS_DISPLAY_MAX_CHARS + 25);
+        assertEquals("Run 'writeFile' with arguments " + "y".repeat(HitlApprovalInterceptor.ARGS_DISPLAY_MAX_CHARS)
+                + "\n...[25 more characters not shown]?", capturedApprovalQuestion(arguments));
+    }
+
+    private String capturedApprovalQuestion(String arguments) {
+        ChatResponse response = responseWith(new ToolCall("1", "function", "writeFile", arguments));
+        AtomicReference<String> captured = new AtomicReference<>();
+        Prompt prompt = promptWith(questions -> {
+            captured.set(questions.get(0).question());
+            return answerAll(questions, "Decline");
+        });
+        when(toolSpecService.requiresApproval("writeFile")).thenReturn(true);
+        manager().executeToolCalls(prompt, response);
+        return captured.get();
+    }
+
+    @Test
     void oversizedToolResponseIsTruncatedWithMarker() {
         ChatResponse response = responseWith(toolCall("1", "fetchPage"));
         Prompt prompt = promptWith(questions -> Map.of());

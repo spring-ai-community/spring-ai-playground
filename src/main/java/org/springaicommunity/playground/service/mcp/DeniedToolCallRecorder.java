@@ -55,10 +55,20 @@ public class DeniedToolCallRecorder {
     }
 
     public void recordChatDenial(String toolName, String toolCallId, String argumentsJson, String outcome) {
+        observation(chatContext(toolName, toolCallId, argumentsJson), outcome).start().stop();
+    }
+
+    public void recordChatAnswer(String toolName, String toolCallId, String argumentsJson) {
+        ToolCallingObservationContext context = chatContext(toolName, toolCallId, argumentsJson);
+        ToolCallingObservationDocumentation.TOOL_CALL
+                .observation(null, CONVENTION, () -> context, this.observationRegistry).start().stop();
+    }
+
+    private ToolCallingObservationContext chatContext(String toolName, String toolCallId, String argumentsJson) {
         ToolCallingObservationContext.Builder context = contextOf(toolName,
                 argumentsJson == null || argumentsJson.isBlank() ? EMPTY_ARGUMENTS : argumentsJson);
         if (toolCallId != null && !toolCallId.isBlank()) context.toolCallId(toolCallId);
-        observation(context.build(), outcome).start().stop();
+        return context.build();
     }
 
     public void recordExternalClientDenial(CallToolRequest request, Implementation clientInfo, String outcome) {

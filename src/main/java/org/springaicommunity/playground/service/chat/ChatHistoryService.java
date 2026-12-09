@@ -16,7 +16,6 @@
 package org.springaicommunity.playground.service.chat;
 
 
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.model.ChatModel;
@@ -25,28 +24,30 @@ import org.springframework.ai.chat.prompt.DefaultChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class ChatHistoryService {
 
-    private final ChatMemory chatMemory;
+    private final ConversationMemory conversationMemory;
     private final ChatHistoryPersistenceService chatHistoryPersistenceService;
     private final ChatModel chatModel;
     private final ObjectProvider<ChatDocumentIntakeService> documentIntakeServiceProvider;
 
     private final Map<String, ChatHistory> conversationIdHistoryMap;
+    private final Set<String> deletedConversationIds = ConcurrentHashMap.newKeySet();
 
-    public ChatHistoryService(ChatMemory chatMemory, ChatHistoryPersistenceService chatHistoryPersistenceService,
+    public ChatHistoryService(ConversationMemory conversationMemory,
+            ChatHistoryPersistenceService chatHistoryPersistenceService,
             ChatModel chatModel, ObjectProvider<ChatDocumentIntakeService> documentIntakeServiceProvider) {
-        this.chatMemory = chatMemory;
+        this.conversationMemory = conversationMemory;
         this.chatHistoryPersistenceService = chatHistoryPersistenceService;
         this.chatModel = chatModel;
         this.documentIntakeServiceProvider = documentIntakeServiceProvider;
@@ -59,10 +60,20 @@ public class ChatHistoryService {
 
     public ChatHistory updateChatHistory(ChatHistory chatHistory) {
         String conversationId = chatHistory.conversationId();
+        if (isDeleted(conversationId)) {
+            this.conversationMemory.forget(conversationId);
+            return chatHistory;
+        }
+        this.conversationMemory.trimToHistoryLimit(conversationId);
         ChatHistory updatedChatHistory = changeChatHistory(chatHistory);
         this.conversationIdHistoryMap.put(conversationId, updatedChatHistory);
         this.chatHistoryPersistenceService.saveAsync(updatedChatHistory);
         return updatedChatHistory;
+    }
+
+    public Optional<ChatHistory> updateUnlessDeleted(ChatHistory chatHistory) {
+        ChatHistory updated = updateChatHistory(chatHistory);
+        return isDeleted(chatHistory.conversationId()) ? Optional.empty() : Optional.of(updated);
     }
 
     private ChatHistory changeChatHistory(ChatHistory chatHistory) {
@@ -86,11 +97,16 @@ public class ChatHistoryService {
     }
 
     private List<Message> getMessages(String conversationId) {
-        return Optional.ofNullable(this.chatMemory.get(conversationId)).orElseGet(ArrayList::new);
+        return this.conversationMemory.messages(conversationId);
+    }
+
+    public boolean isDeleted(String conversationId) {
+        return this.deletedConversationIds.contains(conversationId);
     }
 
     public void deleteChatHistory(ChatHistory chatHistory, boolean deleteWorkspace) {
-        this.chatMemory.clear(chatHistory.conversationId());
+        this.deletedConversationIds.add(chatHistory.conversationId());
+        this.conversationMemory.forget(chatHistory.conversationId());
         this.conversationIdHistoryMap.remove(chatHistory.conversationId());
         this.documentIntakeServiceProvider.ifAvailable(intakeService ->
                 intakeService.removeConversation(chatHistory.conversationId()));
@@ -126,8 +142,9 @@ public class ChatHistoryService {
     }
 
     public void putIfAbsentChatHistory(ChatHistory chatHistory) {
+        this.deletedConversationIds.remove(chatHistory.conversationId());
         this.conversationIdHistoryMap.computeIfAbsent(chatHistory.conversationId(), conversationId -> {
-            this.chatMemory.add(conversationId, chatHistory.messagesSupplier().get());
+            this.conversationMemory.restore(conversationId, chatHistory.messagesSupplier().get());
             return chatHistory.mutate(() -> getMessages(conversationId));
         });
     }

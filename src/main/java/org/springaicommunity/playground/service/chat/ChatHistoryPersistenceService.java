@@ -140,7 +140,7 @@ public class ChatHistoryPersistenceService implements PersistenceServiceInterfac
     @Override
     public ChatHistory convertTo(Map<String, Object> saveObjectMap) {
         String conversationId = saveObjectMap.get(CONVERSATION_ID).toString();
-        String title = saveObjectMap.get("title").toString();
+        String title = Objects.toString(saveObjectMap.get("title"), null);
         long createTimestamp = ((Number) saveObjectMap.get("createTimestamp")).longValue();
         long updateTimestamp = ((Number) saveObjectMap.get("updateTimestamp")).longValue();
         String systemPrompt = saveObjectMap.computeIfAbsent("systemPrompt", s -> "").toString();

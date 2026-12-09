@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.chat;
 import tools.jackson.databind.ObjectMapper;
 import com.openai.core.JsonValue;
 import com.openai.models.chat.completions.ChatCompletionChunk;
+import org.mockito.ArgumentCaptor;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.config.AbsentModelFallbackConfig;
 import org.springaicommunity.playground.service.SpringAiPlaygroundRagAdvisor;
@@ -31,8 +32,8 @@ import org.springaicommunity.playground.service.vectorstore.VectorStoreDocumentI
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
@@ -62,6 +63,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -85,7 +87,7 @@ class ChatServiceTest {
     OfflineEtlPipelineService offlineEtlPipelineService;
 
     @Autowired
-    ChatMemory chatMemory;
+    ConversationMemory conversationMemory;
 
     @MockitoBean
     ChatModel chatModel;
@@ -224,7 +226,7 @@ class ChatServiceTest {
         verify(humanQuestionHandler).cancelPending();
         verify(fileUploadHandler).cancelPending();
         verify(imageReferenceHandler).cancelPending();
-        assertTrue(chatMemory.get("cancel-chat").stream()
+        assertTrue(conversationMemory.messages("cancel-chat").stream()
                 .anyMatch(message -> MessageType.ASSISTANT.equals(message.getMessageType())
                         && "partial".equals(message.getText())));
     }
@@ -292,6 +294,34 @@ class ChatServiceTest {
                 new ChatResponse(List.of(new Generation(new AssistantMessage(prompt)))));
 
         assertEquals(prompt, chatService.call(chatHistory, prompt, null, null, null));
+    }
+
+    @Test
+    void onlyTheChatsMemoryWindowOfEarlierMessagesReachesTheModelAndTheTurnIsRemembered() {
+        String conversationId = "window-chat";
+        long timestamp = System.currentTimeMillis();
+        List<Message> earlierTurns = new ArrayList<>();
+        for (int turn = 0; turn < 6; turn++) {
+            earlierTurns.add(new UserMessage("u" + turn));
+            earlierTurns.add(new AssistantMessage("a" + turn));
+        }
+        conversationMemory.restore(conversationId, earlierTurns);
+        ChatHistory chatHistory = new ChatHistory(conversationId, "Window Chat", timestamp, timestamp,
+                "System prompt", (DefaultChatOptions) ChatOptions.builder().build(),
+                new ChatExtraOptions(null, null, null, 2), "Ollama", ChatToolPreferences.defaults(),
+                () -> conversationMemory.messages(conversationId));
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                new ChatResponse(List.of(new Generation(new AssistantMessage("answer")))));
+
+        chatService.call(chatHistory, "new question", null, null, null);
+
+        ArgumentCaptor<Prompt> sentPrompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(sentPrompt.capture());
+        assertThat(sentPrompt.getValue().getInstructions())
+                .filteredOn(message -> !MessageType.SYSTEM.equals(message.getMessageType()))
+                .extracting(Message::getText).containsExactly("u5", "a5", "new question");
+        assertThat(conversationMemory.messages(conversationId)).hasSize(14)
+                .extracting(Message::getText).endsWith("new question", "answer");
     }
 
     @Test
@@ -382,8 +412,8 @@ class ChatServiceTest {
                 new SpringAiPlaygroundOptions(null, true, "", new SpringAiPlaygroundOptions.Chat("systemPrompt",
                         List.of("MockLlmProvider"), null, null, null,
                         null, null, null, null, null), null, null, null, null, null, null);
-        ChatMemory chatMemory = mock(ChatMemory.class);
-        ChatService service = new ChatService(chatModel, chatClient, chatMemory, playgroundOptions,
+        ConversationMemory conversationMemory = mock(ConversationMemory.class);
+        ChatService service = new ChatService(chatModel, chatClient, conversationMemory, playgroundOptions,
                 ragPipelineService, List::of, null, new ChatRequestOptionsFactory(new ObjectMapper(), null), null,
                 null, Duration.ofMinutes(10));
         assertEquals("MockLlmProvider", service.getChatModelProvider());
@@ -397,7 +427,7 @@ class ChatServiceTest {
                         List.of(), null, null, null,
                         null, null, null, null, null), null, null, null, null, null, null);
         ChatService service = new ChatService(new AbsentModelFallbackConfig.AbsentChatModel(), mock(ChatClient.class),
-                mock(ChatMemory.class), playgroundOptions, ragPipelineService, List::of, null,
+                mock(ConversationMemory.class), playgroundOptions, ragPipelineService, List::of, null,
                 new ChatRequestOptionsFactory(new ObjectMapper(), null), null, null, Duration.ofMinutes(10));
 
         assertTrue(service.isChatModelAbsent());

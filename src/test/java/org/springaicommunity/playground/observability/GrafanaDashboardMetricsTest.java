@@ -48,6 +48,7 @@ class GrafanaDashboardMetricsTest {
             Map.entry("saip_mcp_hitl_decision_total", "saip.mcp.hitl.decision"),
             Map.entry("saip_mcp_proxied_call_seconds", "saip.mcp.proxied.call"),
             Map.entry("saip_sandbox_guard_blocked_total", "saip.sandbox.guard.blocked"),
+            Map.entry("saip_chat_user_choice_total", "saip.chat.user.choice"),
             Map.entry("saip_mgmt_call_total", "saip.mgmt.call"),
             Map.entry("saip_chat_tool_loop_total", "saip.chat.tool.loop"),
             Map.entry("saip_tool_risk_total", "saip.tool.risk"),

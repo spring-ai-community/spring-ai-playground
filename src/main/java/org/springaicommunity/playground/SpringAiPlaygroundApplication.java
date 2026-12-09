@@ -26,7 +26,6 @@ import com.vaadin.flow.server.VaadinService;
 import com.vaadin.flow.theme.lumo.Lumo;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
@@ -34,19 +33,20 @@ import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCalli
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ToolSearch.IndexType;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ToolSearch.VectorStoreMode;
 import org.springaicommunity.playground.observability.ToolIndexVectorObservationConvention;
-import org.springaicommunity.playground.service.chat.ChatHistoryService;
 import org.springaicommunity.playground.service.chat.HybridToolIndex;
-import org.springaicommunity.playground.service.chat.LlmWindowChatMemory;
+import org.springaicommunity.playground.service.chat.ConversationMemory;
 import org.springaicommunity.playground.service.chat.PersistentToolIndex;
 import org.springaicommunity.playground.service.mcp.bundle.BundleHome;
 import org.springaicommunity.playground.service.agent.AgentLoopManager;
 import org.springaicommunity.playground.webui.GoogleAnalyticsNavigationListener;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.memory.ChatMemoryRepository;
-import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
-import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingOptions;
+import org.springframework.ai.session.DefaultSessionService;
+import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.MessageFilter;
+import org.springframework.ai.session.SessionRepository;
+import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.tool.toolsearch.ToolIndex;
 import org.springframework.ai.tool.toolsearch.index.vectorstore.VectorToolIndex;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
@@ -156,24 +156,30 @@ public class SpringAiPlaygroundApplication implements AppShellConfigurator {
     }
 
     @Bean
-    @ConditionalOnMissingBean(ChatMemoryRepository.class)
-    public ChatMemoryRepository chatMemoryRepository() {
-        return new InMemoryChatMemoryRepository();
+    @ConditionalOnMissingBean(SessionRepository.class)
+    public SessionRepository sessionRepository() {
+        return InMemorySessionRepository.builder().build();
     }
 
     @Bean
-    @ConditionalOnMissingBean(ChatMemory.class)
-    public ChatMemory chatMemory(ChatMemoryRepository chatMemoryRepository, SpringAiPlaygroundOptions options) {
-        return MessageWindowChatMemory.builder().chatMemoryRepository(chatMemoryRepository)
-                .maxMessages(options.chat().historyMaxMessages()).build();
+    @ConditionalOnMissingBean(SessionService.class)
+    public SessionService sessionService(SessionRepository sessionRepository) {
+        return DefaultSessionService.builder().sessionRepository(sessionRepository).allowSystemMessages(true)
+                .build();
     }
 
     @Bean
-    @ConditionalOnMissingBean(MessageChatMemoryAdvisor.class)
-    public MessageChatMemoryAdvisor messageChatMemoryAdvisor(ChatMemory chatMemory, SpringAiPlaygroundOptions options,
-            ObjectProvider<ChatHistoryService> chatHistoryServiceProvider) {
-        return MessageChatMemoryAdvisor.builder(new LlmWindowChatMemory(chatMemory,
-                options.chat().memoryMaxMessages(), chatHistoryServiceProvider)).build();
+    @ConditionalOnMissingBean(ConversationMemory.class)
+    public ConversationMemory conversationMemory(SessionService sessionService, SpringAiPlaygroundOptions options) {
+        return new ConversationMemory(sessionService, options.chat().memoryMaxMessages(),
+                options.chat().historyMaxMessages());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SessionMemoryAdvisor.class)
+    public SessionMemoryAdvisor sessionMemoryAdvisor(SessionService sessionService) {
+        return SessionMemoryAdvisor.builder(sessionService).order(Advisor.DEFAULT_CHAT_MEMORY_PRECEDENCE_ORDER)
+                .messageFilter(MessageFilter.all()).build();
     }
 
     @Bean

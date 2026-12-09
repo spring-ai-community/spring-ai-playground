@@ -90,6 +90,18 @@ class DeniedToolCallRecorderTest {
     }
 
     @Test
+    void chatAnswerIsRecordedAsAToolSpanWithoutAnOutcome() {
+        recorder.recordChatAnswer("askUserChoice", "call-2", "{\"question\":\"Which city?\"}");
+
+        assertThat(stopped).singleElement().isInstanceOfSatisfying(ToolCallingObservationContext.class, context -> {
+            assertThat(context.getName()).isEqualTo("spring.ai.tool");
+            assertThat(context.getToolDefinition().name()).isEqualTo("askUserChoice");
+            assertThat(context.getToolCallId()).isEqualTo("call-2");
+            assertThat(value(context, DeniedToolCallRecorder.HITL_OUTCOME)).isNull();
+        });
+    }
+
+    @Test
     void unknownToolAndBlankArgumentsStillProduceASpan() {
         when(toolSpecServiceProvider.getIfAvailable()).thenReturn(null);
 

@@ -26,6 +26,7 @@ import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.vectorstore.SearchRequest;
 
 import java.util.List;
@@ -38,7 +39,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID;
 
 class AttachedDocumentRagAdvisorTest {
 
@@ -55,7 +55,7 @@ class AttachedDocumentRagAdvisorTest {
 
     private ChatClientRequest requestWith(String userText) {
         return ChatClientRequest.builder().prompt(new Prompt(List.of(new UserMessage(userText))))
-                .context(Map.of(CONVERSATION_ID, "c1")).build();
+                .context(Map.of(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, "c1")).build();
     }
 
     private static String userTextOf(ChatClientRequest request) {

@@ -28,6 +28,10 @@ public interface HumanQuestionHandler extends PendingInteraction {
 
     Map<String, String> ask(List<HumanQuestion> questions);
 
+    default UserChoiceAnswer askChoice(UserChoiceQuestion question) {
+        return UserChoiceAnswer.of(UserChoiceAnswer.Outcome.UNAVAILABLE);
+    }
+
     static Map<String, String> defaultAnswers(List<HumanQuestion> questions) {
         Map<String, String> answers = new LinkedHashMap<>();
         for (HumanQuestion question : questions) {

@@ -1154,9 +1154,40 @@ registerActionCard('geoheat', (data) => {
     return card;
 });
 
+const IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/;
+const IMAGE_DATA_MAX_BYTES = 2 * 1024 * 1024;
+const IMAGE_DATA_EXTENSIONS = { png: 'png', jpeg: 'jpg', webp: 'webp', 'svg+xml': 'svg' };
+
+function imageDataUrlSubtype(src) {
+    const match = IMAGE_DATA_URL.exec(src);
+    if (!match) return null;
+    const payload = match[2];
+    if (payload.length % 4 !== 0) return null;
+    const padding = payload.endsWith('==') ? 2 : (payload.endsWith('=') ? 1 : 0);
+    return payload.length / 4 * 3 - padding <= IMAGE_DATA_MAX_BYTES ? match[1] : null;
+}
+
+function imageLoadFailure(src, isData) {
+    const fail = document.createElement('div');
+    fail.className = 'saip-visualization-failed';
+    if (isData) {
+        fail.textContent = 'Image could not be displayed.';
+        return fail;
+    }
+    const link = document.createElement('a');
+    link.href = src;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Image could not be loaded. Open in new tab';
+    fail.appendChild(link);
+    return fail;
+}
+
 registerActionCard('image', (data) => {
     const src = String(data.url || '').trim();
-    if (!/^https?:\/\//i.test(src)) return null;
+    const isData = /^data:/i.test(src);
+    const dataSubtype = isData ? imageDataUrlSubtype(src) : null;
+    if (isData ? !dataSubtype : !/^https?:\/\//i.test(src)) return null;
     const card = actionCardShell('🖼️', data.caption || data.title || 'Image');
     const img = document.createElement('img');
     img.className = 'saip-action-image';
@@ -1165,18 +1196,16 @@ registerActionCard('image', (data) => {
     img.alt = String(data.alt || data.caption || 'image');
     img.addEventListener('error', () => {
         img.remove();
-        const fail = document.createElement('div');
-        fail.className = 'saip-visualization-failed';
-        const link = document.createElement('a');
-        link.href = src;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Image could not be loaded. Open in new tab';
-        fail.appendChild(link);
-        card.appendChild(fail);
+        card.appendChild(imageLoadFailure(src, isData));
     });
     img.src = src;
     card.appendChild(img);
+    if (dataSubtype) {
+        const extension = IMAGE_DATA_EXTENSIONS[dataSubtype];
+        const slot = card.querySelector('.saip-action-head-actions');
+        slot.appendChild(exportButton(extension.toUpperCase(), 'Download image',
+            () => downloadDataUrl(src, fileSlug(data.caption || data.title, 'image') + '.' + extension)));
+    }
     return card;
 });
 

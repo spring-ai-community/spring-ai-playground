@@ -40,7 +40,7 @@
   "id": null,
   "uid": "saip-agentic-chat",
   "title": "Spring AI Playground - Agentic Chat",
-  "description": "Chat turns through the ChatClient pipeline, the agent loop guard and the root spans.",
+  "description": "Chat turns through the ChatClient pipeline, the agent loop guard, choice questions and the root spans.",
   "tags": [
     "spring-ai-playground"
   ],
@@ -699,13 +699,75 @@
     },
     {
       "type": "timeseries",
-      "title": "Chat-side HITL decisions / 5m",
+      "title": "Choice questions / 5m",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
       },
       "gridPos": {
         "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (outcome) ((((last_over_time(saip_chat_user_choice_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_chat_user_choice_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_chat_user_choice_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_chat_user_choice_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_chat_user_choice_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_chat_user_choice_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_chat_user_choice_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "description": "saip.chat.user.choice: questions the model asked with askUserChoice, by how they ended.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 9
+    },
+    {
+      "type": "timeseries",
+      "title": "Chat-side HITL decisions / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
         "y": 12,
         "w": 12,
         "h": 8
@@ -756,7 +818,7 @@
           "sort": "desc"
         }
       },
-      "id": 9
+      "id": 10
     },
     {
       "type": "table",
@@ -802,7 +864,7 @@
         "overrides": []
       },
       "description": "Filter one conversation with span.spring.ai.chat.client.conversation.id=\"...\". The app's thread view (message text, attachments) is local to the app and not exported.",
-      "id": 10
+      "id": 11
     }
   ]
 }

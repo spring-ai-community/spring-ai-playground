@@ -58,6 +58,33 @@ class ChatHumanQuestionDialogTest extends SpringBrowserlessTest {
     }
 
     @Test
+    void longMultiLineArgumentsAreShownInFullInAScrollingBlock() throws Exception {
+        ChatHumanQuestionHandler handler = new ChatHumanQuestionHandler(UI.getCurrent(), 60);
+        StringBuilder arguments = new StringBuilder("Run writeFile with arguments:\n");
+        for (int line = 0; arguments.length() < 5_000; line++) {
+            arguments.append("  \"line").append(line).append("\": \"").append("v".repeat(60)).append("\",\n");
+        }
+        String questionText = arguments.toString();
+        HumanQuestion question = HumanQuestion.approval("run-tool", "Approve tool", questionText);
+
+        CompletableFuture<Map<String, String>> answer =
+                CompletableFuture.supplyAsync(() -> handler.ask(List.of(question)));
+        ConfirmDialog dialog = awaitAttached(() -> $(ConfirmDialog.class).all().stream()
+                .findFirst().orElse(null));
+
+        Span text = $(Span.class, dialog).withClassName("hitl-question-text").single();
+        assertThat(questionText.length()).isGreaterThanOrEqualTo(5_000);
+        assertThat(text.getText()).isEqualTo(questionText);
+        assertThat(text.getStyle().get("white-space")).isEqualTo("pre-wrap");
+        assertThat(text.getStyle().get("overflow-wrap")).isEqualTo("anywhere");
+        assertThat(text.getStyle().get("max-height")).isEqualTo("50vh");
+        assertThat(text.getStyle().get("overflow-y")).isEqualTo("auto");
+        test(dialog).confirm();
+
+        assertThat(answer.get(10, TimeUnit.SECONDS)).containsEntry("run-tool", "Approve");
+    }
+
+    @Test
     void decliningConfirmDialogReturnsDeclineAnswer() throws Exception {
         ChatHumanQuestionHandler handler = new ChatHumanQuestionHandler(UI.getCurrent(), 60);
         HumanQuestion question = HumanQuestion.approval("run-tool", "Approve tool", "Run deleteFile?");

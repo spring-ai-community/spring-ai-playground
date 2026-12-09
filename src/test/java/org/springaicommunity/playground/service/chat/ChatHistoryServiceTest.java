@@ -21,9 +21,11 @@ import org.springaicommunity.playground.webui.chat.ChatView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.chat.prompt.DefaultChatOptions;
 import org.springframework.ai.chat.prompt.DefaultChatOptionsBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +37,7 @@ import java.beans.PropertyChangeSupport;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 
 import static java.lang.Thread.sleep;
@@ -65,7 +68,7 @@ public class ChatHistoryServiceTest {
     private SpringAiPlaygroundOptions playgroundOptions;
 
     @Autowired
-    private ChatMemory chatMemory;
+    private ConversationMemory conversationMemory;
 
     private ChatOptions chatOptions;
 
@@ -90,13 +93,13 @@ public class ChatHistoryServiceTest {
         assertTrue(chatHistory.conversationId().startsWith("Chat-"));
         assertEquals(chatHistory.createTimestamp(), chatHistory.updateTimestamp());
         assertNull(chatHistory.title());
-        assertTrue(chatMemory.get(chatHistory.conversationId()).isEmpty());
+        assertTrue(conversationMemory.messages(chatHistory.conversationId()).isEmpty());
     }
 
     @Test
     public void testUpdateChatHistory() {
         ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions);
-        this.chatMemory.add(chatHistory.conversationId(), new UserMessage("User Message"));
+        this.conversationMemory.append(chatHistory.conversationId(), new UserMessage("User Message"));
         chatHistoryService.updateChatHistory(chatHistory);
         String updatedTitle = "Updated Title";
         ChatHistory newChatHistory = chatHistory.mutate("Updated Title", chatHistory.updateTimestamp());
@@ -122,7 +125,7 @@ public class ChatHistoryServiceTest {
     @Test
     void testUpdateChatHistoryKeepsIncomingToolPreferencesOnTitledConversations() {
         ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions);
-        this.chatMemory.add(chatHistory.conversationId(), new UserMessage("User Message"));
+        this.conversationMemory.append(chatHistory.conversationId(), new UserMessage("User Message"));
         ChatHistory titled = chatHistoryService.updateChatHistory(chatHistory.mutate("Titled", 1L));
 
         ChatToolPreferences changed = ChatToolPreferences.defaults().withDynamicTools(true);
@@ -151,24 +154,27 @@ public class ChatHistoryServiceTest {
         ChatHistory placeholder = chatHistoryService.updateChatHistory(chatHistory);
         assertNull(placeholder.title());
 
-        this.chatMemory.add(chatHistory.conversationId(), new UserMessage("Summarize the handbook"));
+        this.conversationMemory.append(chatHistory.conversationId(), new UserMessage("Summarize the handbook"));
         ChatHistory titled = chatHistoryService.updateChatHistory(placeholder);
 
         assertEquals("Summarize the handbo...", titled.title());
     }
 
     @Test
-    void testUpdateChatHistoryAfterDeleteDoesNotThrow() {
+    void aSaveAfterDeleteDoesNotBringTheChatBack() {
         ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions);
-        this.chatMemory.add(chatHistory.conversationId(), new UserMessage("User Message"));
+        this.conversationMemory.append(chatHistory.conversationId(), new UserMessage("User Message"));
         ChatHistory titled = chatHistoryService.updateChatHistory(chatHistory);
         chatHistoryService.deleteChatHistory(titled, true);
+        this.conversationMemory.append(chatHistory.conversationId(), new UserMessage("Late answer"));
 
         ChatHistory recommitted = chatHistoryService.updateChatHistory(titled);
 
         assertEquals(titled.title(), recommitted.title());
-        assertTrue(chatHistoryService.getChatHistoryList().stream()
+        assertTrue(chatHistoryService.isDeleted(chatHistory.conversationId()));
+        assertFalse(chatHistoryService.getChatHistoryList().stream()
                 .anyMatch(h -> h.conversationId().equals(chatHistory.conversationId())));
+        assertThat(conversationMemory.messages(chatHistory.conversationId())).isEmpty();
     }
 
     @Test
@@ -176,7 +182,7 @@ public class ChatHistoryServiceTest {
         ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions);
         assertNull(chatHistoryService.getChatHistoryList().stream().filter(h -> h.conversationId().equals(chatHistory.conversationId()))
                 .findFirst().orElse(null));
-        this.chatMemory.add(chatHistory.conversationId(), new UserMessage("User Message"));
+        this.conversationMemory.append(chatHistory.conversationId(), new UserMessage("User Message"));
         chatHistoryService.updateChatHistory(chatHistory);
         assertEquals("User Message",
                 chatHistoryService.getChatHistoryList().stream().filter(h -> h.conversationId().equals(chatHistory.conversationId()))
@@ -195,6 +201,43 @@ public class ChatHistoryServiceTest {
     }
 
     @Test
+    void deletingAChatForgetsItsConversationMemory() {
+        ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions);
+        String conversationId = chatHistory.conversationId();
+        conversationMemory.append(conversationId, new UserMessage("remember me"));
+        chatHistoryService.updateChatHistory(chatHistory);
+
+        chatHistoryService.deleteChatHistory(chatHistory, true);
+
+        assertThat(conversationMemory.messages(conversationId)).isEmpty();
+    }
+
+    @Test
+    void reloadingADeletedChatIdDoesNotBringBackItsOldTurns() {
+        String conversationId = "Chat-" + UUID.randomUUID();
+        chatHistoryService.putIfAbsentChatHistory(savedChat(conversationId, List.of(new UserMessage("old turn"))));
+        chatHistoryService.deleteChatHistory(chatHistoryService.getChatHistory(conversationId), true);
+
+        chatHistoryService.putIfAbsentChatHistory(savedChat(conversationId, List.of(new UserMessage("fresh turn"))));
+
+        assertThat(conversationMemory.messages(conversationId)).extracting(Message::getText)
+                .containsExactly("fresh turn");
+    }
+
+    @Test
+    void loadingTheSameSavedChatTwiceKeepsOneCopyOfItsTurns() {
+        String conversationId = "Chat-" + UUID.randomUUID();
+        List<Message> savedTurns = List.of(new UserMessage("question"), new AssistantMessage("answer"));
+
+        chatHistoryService.putIfAbsentChatHistory(savedChat(conversationId, savedTurns));
+        chatHistoryService.putIfAbsentChatHistory(savedChat(conversationId, savedTurns));
+
+        assertThat(conversationMemory.messages(conversationId)).extracting(Message::getText)
+                .containsExactly("question", "answer");
+        assertThat(chatHistoryService.getChatHistory(conversationId).messagesSupplier().get()).hasSize(2);
+    }
+
+    @Test
     void testChatHistoryEvents() {
         PropertyChangeListener listener = mock(PropertyChangeListener.class);
         PropertyChangeSupport chatHistoryChangeSupport = new PropertyChangeSupport(this);
@@ -202,7 +245,7 @@ public class ChatHistoryServiceTest {
 
         ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions);
         String conversationId = chatHistory.conversationId();
-        chatMemory.add(conversationId, new UserMessage("User Message"));
+        conversationMemory.append(conversationId, new UserMessage("User Message"));
         chatHistoryChangeSupport.firePropertyChange(ChatView.CHAT_HISTORY_CHANGE_EVENT, null, conversationId);
 
         chatHistoryService.updateChatHistory(chatHistory.mutate("", System.currentTimeMillis()));
@@ -234,7 +277,7 @@ public class ChatHistoryServiceTest {
     @Test
     void testUpdateChatHistory_persistsAsync() throws InterruptedException, TimeoutException {
         ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions);
-        chatMemory.add(chatHistory.conversationId(), new UserMessage("hi"));
+        conversationMemory.append(chatHistory.conversationId(), new UserMessage("hi"));
 
         chatHistoryService.updateChatHistory(chatHistory);
         persistenceExecutor.awaitCompletion(Duration.ofSeconds(2));
@@ -249,20 +292,20 @@ public class ChatHistoryServiceTest {
     }
 
     @Test
-    void chatMemoryKeepsFullHistoryBeyondTheOldTenMessageCap() {
+    void conversationMemoryKeepsFullHistoryBeyondTheOldTenMessageCap() {
         ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions);
         String conversationId = chatHistory.conversationId();
         for (int i = 0; i < 30; i++)
-            chatMemory.add(conversationId, new UserMessage("m" + i));
+            conversationMemory.append(conversationId, new UserMessage("m" + i));
 
-        assertThat(chatMemory.get(conversationId)).hasSize(30);
+        assertThat(conversationMemory.messages(conversationId)).hasSize(30);
     }
 
     @Test
     void perChatMemoryWindowSurvivesSaveAndReload() throws Exception {
         ChatHistory chatHistory = chatHistoryService.createChatHistory("systemPrompt", chatOptions,
                 new ChatExtraOptions(null, null, null, 5));
-        chatMemory.add(chatHistory.conversationId(), new UserMessage("hi"));
+        conversationMemory.append(chatHistory.conversationId(), new UserMessage("hi"));
         chatHistoryService.updateChatHistory(chatHistory);
         persistenceExecutor.awaitCompletion(Duration.ofSeconds(2));
 
@@ -270,5 +313,11 @@ public class ChatHistoryServiceTest {
                 .filter(h -> h.conversationId().equals(chatHistory.conversationId())).findFirst().orElseThrow();
 
         assertThat(reloaded.extraOptions().memoryWindow()).isEqualTo(5);
+    }
+
+    private static ChatHistory savedChat(String conversationId, List<Message> savedTurns) {
+        long now = System.currentTimeMillis();
+        return new ChatHistory(conversationId, "Saved", now, now, "systemPrompt",
+                (DefaultChatOptions) ChatOptions.builder().build(), () -> savedTurns);
     }
 }

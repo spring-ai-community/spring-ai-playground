@@ -45,19 +45,27 @@ public class ChatManagementContribution implements ManagementToolContribution {
 
     public record AskInput(
             @JsonPropertyDescription("What to ask the app's Agentic Chat.") String prompt,
-            @Nullable @JsonPropertyDescription("Continue this conversation (id from saip_chat_list_conversations). Left out, a new conversation starts.") String conversationId,
-            @Nullable @JsonPropertyDescription("Chat model for a new conversation; must be downloaded. Left out, the app's default.") String model,
-            @Nullable @JsonPropertyDescription("Names of published or exposed tools the turn may call (saip_tools_list). Left out, a new conversation gets no tools and an existing one keeps its own.") List<String> tools,
-            @Nullable @JsonPropertyDescription("RAG source for the turn: a pipeline id or doc:<documentId>.") String ragSourceId,
-            @Nullable @JsonPropertyDescription("Seconds to wait for the answer, default 300, at most 1800.") Integer timeoutSeconds) {
+            @Nullable @JsonPropertyDescription("Continue this conversation (id from saip_chat_list_conversations). "
+                    + "Left out, a new conversation starts.") String conversationId,
+            @Nullable @JsonPropertyDescription("Chat model for a new conversation; must be downloaded. Left out, the "
+                    + "app's default.") String model,
+            @Nullable @JsonPropertyDescription("Names of tools the turn may call: tools exposed on this app's built-in "
+                    + "MCP server (saip_tools_get_exposure) or proxied tools it exposes. Left out, a new conversation "
+                    + "gets no tools and an existing one keeps its own.") List<String> tools,
+            @Nullable @JsonPropertyDescription("RAG source for the turn: a pipeline id or doc:<documentId>.")
+            String ragSourceId,
+            @Nullable @JsonPropertyDescription("Seconds to wait for the answer, default 300, at most 1800.")
+            Integer timeoutSeconds) {
     }
 
-    public record AskData(String conversationId, boolean newConversation, String answer, List<ToolCallSummary> toolCalls,
-                          String model, Long promptTokens, Long completionTokens, long durationMs) {
+    public record AskData(String conversationId, boolean newConversation, String answer,
+                          List<ToolCallSummary> toolCalls, String model, Long promptTokens, Long completionTokens,
+                          long durationMs) {
     }
 
     public record ListInput(
-            @Nullable @JsonPropertyDescription("Maximum conversations to return, newest first, default 20, at most 100.") Integer limit) {
+            @Nullable @JsonPropertyDescription("Maximum conversations to return, newest first, default 20, at most "
+                    + "100.") Integer limit) {
     }
 
     public record ConversationsData(List<ConversationSummary> conversations, boolean truncated, int total) {
