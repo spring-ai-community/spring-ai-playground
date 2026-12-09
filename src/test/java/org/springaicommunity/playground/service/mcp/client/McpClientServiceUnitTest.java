@@ -18,12 +18,14 @@ package org.springaicommunity.playground.service.mcp.client;
 import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.modelcontextprotocol.client.transport.customizer.McpSyncHttpClientRequestCustomizer;
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpClientTransport;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.config.MdcIdentityFilter;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.McpToolSource;
@@ -43,8 +45,11 @@ import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -53,6 +58,7 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -331,6 +337,66 @@ class McpClientServiceUnitTest {
         } finally {
             System.clearProperty(secretVariable);
         }
+    }
+
+    @Test
+    void onlyTheLongLivedClientOfTheBuiltInServerPresentsTheLoopbackProof() {
+        List<McpSyncHttpClientRequestCustomizer> customizers = new ArrayList<>();
+        McpClientPropertiesService<Object> capturing = new McpClientPropertiesService<>() {
+            @Override
+            public McpTransportType getTransportType() {
+                return McpTransportType.STREAMABLE_HTTP;
+            }
+
+            @Override
+            public Map<String, Object> getDefaultConnections() {
+                return Map.of();
+            }
+
+            @Override
+            public McpClientTransport buildClientTransport(ObjectMapper objectMapper, String parametersAsJson,
+                    String oauthRegistrationId, OAuth2AuthorizedClientManager oauth2ClientManager,
+                    McpSyncHttpClientRequestCustomizer extraCustomizer) {
+                customizers.add(extraCustomizer);
+                throw new IllegalStateException("transport captured");
+            }
+        };
+        McpServerInfo builtIn = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "built-in", "", 0L, 0L,
+                "{\"url\":\"http://localhost:8001/mcp\"}");
+        McpServerInfo external = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "external", "", 0L, 0L,
+                "{\"url\":\"http://localhost:8002/mcp\"}");
+        when(serverInfoService.getDefaultMcpServerInfo()).thenReturn(builtIn);
+        McpClientService capturingService = new McpClientService(null, null, new McpClientCommonProperties(),
+                new ObjectMapper(), new McpClientPropertiesService<?>[] {capturing}, null, oauthClientService,
+                presentProvider(serverInfoService), emptyProvider(), mock(McpNotificationStore.class), meterRegistry,
+                McpSyncClientOpsTest.tracingWith(McpSyncClientOpsTest.TRACE_TRACEPARENT), new McpLoopbackProof(),
+                new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null),
+                emptyProvider());
+
+        catchThrowable(() -> capturingService.startMcpClient(builtIn));
+        capturingService.testConnection(builtIn);
+        catchThrowable(() -> capturingService.callToolOnce(builtIn, "echo", Map.of()));
+        catchThrowable(() -> capturingService.startMcpClient(external));
+
+        McpTransportContext context = McpTransportContexts.of(Map.of(
+                McpTracePropagation.TRACEPARENT, McpSyncClientOpsTest.TRACE_TRACEPARENT,
+                MdcIdentityFilter.CONVERSATION_HEADER, "conversation-1"));
+        assertThat(customizers).hasSize(4);
+        assertThat(headersAfter(customizers.get(0), context)).containsOnlyKeys(McpTracePropagation.TRACEPARENT,
+                MdcIdentityFilter.CONVERSATION_HEADER, McpLoopbackProof.HEADER);
+        assertThat(headersAfter(customizers.get(1), context)).containsOnlyKeys(McpTracePropagation.TRACEPARENT,
+                MdcIdentityFilter.CONVERSATION_HEADER);
+        assertThat(headersAfter(customizers.get(2), context)).containsOnlyKeys(McpTracePropagation.TRACEPARENT,
+                MdcIdentityFilter.CONVERSATION_HEADER);
+        assertThat(headersAfter(customizers.get(3), context)).containsOnlyKeys(McpTracePropagation.TRACEPARENT);
+    }
+
+    private static Map<String, List<String>> headersAfter(McpSyncHttpClientRequestCustomizer customizer,
+            McpTransportContext context) {
+        URI endpoint = URI.create("http://localhost/mcp");
+        HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint);
+        customizer.customize(builder, "POST", endpoint, "{}", context);
+        return builder.build().headers().map();
     }
 
     private static <T> ObjectProvider<T> presentProvider(T value) {

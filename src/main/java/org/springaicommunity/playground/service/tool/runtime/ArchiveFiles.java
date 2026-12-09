@@ -17,7 +17,7 @@ package org.springaicommunity.playground.service.tool.runtime;
 
 import com.github.junrar.Archive;
 import com.github.junrar.exception.RarException;
-import com.github.junrar.exception.UnsupportedRarV5Exception;
+import com.github.junrar.exception.UnsupportedRarVersionException;
 import com.github.junrar.rarfile.FileHeader;
 import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry;
 import org.apache.commons.compress.archivers.sevenz.SevenZFile;
@@ -32,13 +32,17 @@ import org.apache.commons.compress.compressors.xz.XZCompressorInputStream;
 import org.apache.commons.io.input.CloseShieldInputStream;
 
 import java.io.BufferedInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
@@ -46,6 +50,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 final class ArchiveFiles {
@@ -83,6 +88,8 @@ final class ArchiveFiles {
     }
 
     private static final long RATIO_GRACE_BYTES = 1024 * 1024;
+    static final int MAX_SCANNED_ENTRIES = 100_000;
+    static final long MAX_DECOMPRESSED_STREAM_BYTES = HostHelperLimits.MAX_EXTRACTED_BYTES + 64L * 1024 * 1024;
     private static final int SNIFF_BYTES = 512;
 
     private ArchiveFiles() {}
@@ -93,7 +100,12 @@ final class ArchiveFiles {
         List<Map<String, Object>> entries = new ArrayList<>();
         long[] totalSize = {0};
         int[] totalEntries = {0};
+        boolean[] scanStopped = {false};
         forEachEntry(file, format, helper, (entry, content) -> {
+            if (totalEntries[0] >= MAX_SCANNED_ENTRIES) {
+                scanStopped[0] = true;
+                return false;
+            }
             totalEntries[0]++;
             totalSize[0] += Math.max(entry.size(), 0);
             if (entries.size() < HostHelperLimits.MAX_ARCHIVE_ENTRIES) entries.add(describe(entry));
@@ -104,7 +116,8 @@ final class ArchiveFiles {
         result.put("entries", entries);
         result.put("totalEntries", totalEntries[0]);
         result.put("totalSize", totalSize[0]);
-        result.put("truncated", entries.size() < totalEntries[0]);
+        result.put("truncated", scanStopped[0] || entries.size() < totalEntries[0]);
+        result.put("totalsComplete", !scanStopped[0]);
         return result;
     }
 
@@ -150,9 +163,17 @@ final class ArchiveFiles {
                 }
                 createDirectories(target.getParent(), created);
                 boolean existed = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
-                if (!existed) created.add(target);
-                try (InputStream entryInput = content.open(); OutputStream fileOutput = Files.newOutputStream(target)) {
-                    totals.bytes = copyBounded(entryInput, fileOutput, entry, totals.bytes, archiveSize, helper);
+                Path staging = target.resolveSibling(".extract-" + UUID.randomUUID() + ".part");
+                try {
+                    try (InputStream entryInput = content.open();
+                         OutputStream fileOutput = Files.newOutputStream(staging, StandardOpenOption.CREATE_NEW,
+                                 StandardOpenOption.WRITE)) {
+                        totals.bytes = copyBounded(entryInput, fileOutput, entry, totals.bytes, archiveSize, helper);
+                    }
+                    if (!existed) created.add(target);
+                    Files.move(staging, target, StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    deleteQuietly(staging);
                 }
                 totals.files++;
                 return true;
@@ -354,6 +375,7 @@ final class ArchiveFiles {
         try (ZipFile zip = ZipFile.builder().setPath(file).get()) {
             Enumeration<ZipArchiveEntry> entries = zip.getEntriesInPhysicalOrder();
             while (entries.hasMoreElements()) {
+                checkInterrupted();
                 ZipArchiveEntry entry = entries.nextElement();
                 Entry info = new Entry(entry.getName(), entry.getSize(), entry.getCompressedSize(),
                         entry.isDirectory(), entry.isUnixSymlink(), entry.getLastModifiedDate());
@@ -366,6 +388,7 @@ final class ArchiveFiles {
         try (SevenZFile sevenZ = SevenZFile.builder().setPath(file).get()) {
             SevenZArchiveEntry entry;
             while ((entry = sevenZ.getNextEntry()) != null) {
+                checkInterrupted();
                 SevenZArchiveEntry current = entry;
                 Entry info = new Entry(current.getName(), current.getSize(), -1, current.isDirectory(), false,
                         current.getHasLastModifiedDate() ? current.getLastModifiedDate() : null);
@@ -381,12 +404,13 @@ final class ArchiveFiles {
                         "password-protected RAR archives are not supported");
             }
             for (FileHeader header : archive.getFileHeaders()) {
+                checkInterrupted();
                 Entry info = new Entry(header.getFileName(), header.getFullUnpackSize(), header.getFullPackSize(),
                         header.isDirectory(), false, header.getMTime());
                 if (!visitor.visit(info, () -> archive.getInputStream(header))) return;
             }
-        } catch (UnsupportedRarV5Exception e) {
-            throw HostHelperSupport.invalid(helper, "unsupported-archive", "RAR5 archives are not supported");
+        } catch (UnsupportedRarVersionException e) {
+            throw HostHelperSupport.invalid(helper, "unsupported-archive", "this RAR version is not supported");
         } catch (RarException e) {
             throw HostHelperSupport.invalid(helper, "unreadable-archive", "cannot read RAR archive: " + e.getMessage());
         }
@@ -395,10 +419,12 @@ final class ArchiveFiles {
     private static void visitTar(Path file, Format format, String helper, EntryVisitor visitor) throws IOException {
         try (InputStream raw = new BufferedInputStream(Files.newInputStream(file));
              InputStream decompressed = decompress(raw, format);
-             TarArchiveInputStream tar = new TarArchiveInputStream(decompressed)) {
+             InputStream bounded = new DecompressedBudget(decompressed, MAX_DECOMPRESSED_STREAM_BYTES, helper);
+             TarArchiveInputStream tar = new TarArchiveInputStream(bounded)) {
             TarArchiveEntry entry;
             boolean sawEntry = false;
             while ((entry = nextTarEntry(tar, helper)) != null) {
+                checkInterrupted();
                 sawEntry = true;
                 Entry info = new Entry(entry.getName(), entry.getSize(), -1, entry.isDirectory(),
                         entry.isSymbolicLink() || entry.isLink(), entry.getLastModifiedDate());
@@ -414,9 +440,70 @@ final class ArchiveFiles {
     private static TarArchiveEntry nextTarEntry(TarArchiveInputStream tar, String helper) throws IOException {
         try {
             return tar.getNextEntry();
+        } catch (InterruptedIOException e) {
+            throw e;
         } catch (IOException e) {
             throw HostHelperSupport.invalid(helper, "unsupported-archive",
                     "compressed file does not contain a readable tar archive: " + e.getMessage());
+        }
+    }
+
+    private static void checkInterrupted() throws InterruptedIOException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("interrupted");
+    }
+
+    static final class DecompressedBudget extends FilterInputStream {
+
+        private final long limit;
+        private final String helper;
+        private long consumed;
+
+        DecompressedBudget(InputStream input, long limit, String helper) {
+            super(input);
+            this.limit = limit;
+            this.helper = helper;
+        }
+
+        @Override
+        public int read() throws IOException {
+            checkInterrupted();
+            int value = super.read();
+            if (value != -1) account(1);
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            checkInterrupted();
+            int read = super.read(buffer, offset, length);
+            if (read > 0) account(read);
+            return read;
+        }
+
+        @Override
+        public long skip(long count) throws IOException {
+            if (count <= 0) return 0;
+            byte[] buffer = new byte[(int) Math.min(64 * 1024, count)];
+            long skipped = 0;
+            while (skipped < count) {
+                int read = read(buffer, 0, (int) Math.min(buffer.length, count - skipped));
+                if (read < 0) break;
+                skipped += read;
+            }
+            return skipped;
+        }
+
+        @Override
+        public boolean markSupported() {
+            return false;
+        }
+
+        private void account(long bytes) {
+            this.consumed += bytes;
+            if (this.consumed > this.limit) {
+                throw HostHelperSupport.invalid(this.helper, "too-large",
+                        "decompressed archive exceeds " + this.limit + " bytes");
+            }
         }
     }
 

@@ -40,7 +40,8 @@
       "!resources/app.jar",
       "!resources/jre-bundle{,/**}",
       "!resources/default-application.yaml",
-      "!resources/catalog{,/**}"
+      "!resources/catalog{,/**}",
+      "!node_modules/@kutalia/whisper-node-addon/dist/mac-*{,/**}"
     ],
     "extraResources": [
       {
@@ -62,6 +63,9 @@
     ],
     "win": {
       "target": "nsis",
+      "files": [
+        "!node_modules/@kutalia/whisper-node-addon/dist/{darwin,linux}-*{,/**}"
+      ],
       "artifactName": "spring-ai-playground-${version}-win-${arch}.${ext}",
       "icon": "static/icons/icon.ico"
     },
@@ -78,6 +82,10 @@
     },
     "mac": {
       "target": "dmg",
+      "files": [
+        "!node_modules/@kutalia/whisper-node-addon/dist/{win32,linux}-*{,/**}",
+        "!node_modules/@kutalia/whisper-node-addon/dist/darwin-!(${arch}){,/**}"
+      ],
       "artifactName": "spring-ai-playground-${version}-mac-${arch}.${ext}",
       "category": "public.app-category.developer-tools",
       "icon": "static/icons/icon.icns",
@@ -119,6 +127,9 @@
         "deb",
         "rpm"
       ],
+      "files": [
+        "!node_modules/@kutalia/whisper-node-addon/dist/{darwin,win32}-*{,/**}"
+      ],
       "category": "Development",
       "maintainer": "Jemin Huh <hjm1980@gmail.com>",
       "icon": "static/icons/icon.png",
@@ -127,13 +138,13 @@
     }
   },
   "devDependencies": {
-    "electron": "^42.0.0",
+    "ace-builds": "^1.44.0",
+    "electron": "^45.7.0",
     "electron-builder": "^26.15.3"
   },
   "dependencies": {
     "@kutalia/whisper-node-addon": "^1.1.0",
-    "ace-builds": "^1.44.0",
-    "electron-updater": "^6.8.9",
+    "electron-updater": "^6.8.11",
     "js-yaml": "^4.2.0",
     "ollama": "^0.6.3",
     "tree-kill": "^1.2.2"

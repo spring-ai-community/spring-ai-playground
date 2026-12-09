@@ -1752,7 +1752,8 @@ public class ChatContentView extends VerticalLayout {
                         + (Objects.nonNull(message) ? ": " + message : "");
             else return null;
             Span span = new Span(text);
-            span.getElement().getThemeList().add("badge " + (ChatTurnRecorder.STATUS_ERROR.equals(status) ? "error" : "contrast"));
+            span.getElement().getThemeList()
+                    .addAll(List.of("badge", ChatTurnRecorder.STATUS_ERROR.equals(status) ? "error" : "contrast"));
             span.getStyle().set("margin-left", "calc(var(--lumo-space-l) * 2)").set("margin-top",
                     "var(--lumo-space-xs)");
             return span;

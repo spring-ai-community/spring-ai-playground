@@ -136,12 +136,12 @@ public class SandboxCapabilitiesView extends Details {
 
         Button useDefaultBtn = new Button(VaadinIcon.REFRESH.create());
         useDefaultBtn.getElement().setProperty("title", "Use default");
-        useDefaultBtn.addThemeName("icon small");
+        useDefaultBtn.addThemeNames("icon", "small");
         useDefaultBtn.addClickListener(e -> this.fsBasePathField.clear());
 
         Button browseBtn = new Button(VaadinIcon.FOLDER_OPEN.create());
         browseBtn.getElement().setProperty("title", "Browse for directory");
-        browseBtn.addThemeName("icon small primary");
+        browseBtn.addThemeNames("icon", "small", "primary");
         browseBtn.addClickListener(e -> openDirectoryBrowser(defaultBasePath));
 
         this.fsBasePathField.setReadOnly(true);

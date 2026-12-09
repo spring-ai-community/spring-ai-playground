@@ -2522,8 +2522,8 @@ function createMainWindow() {
       preload: PRELOAD_PATH,
     },
   });
-  mainWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
-    appendLog(`UI console [${level}] ${message} (${sourceId}:${line})`, level >= 2);
+  mainWindow.webContents.on('console-message', ({ level, message, lineNumber, sourceId }) => {
+    appendLog(`UI console [${level}] ${message} (${sourceId}:${lineNumber})`, level === 'warning' || level === 'error');
   });
   mainWindow.webContents.on('render-process-gone', (event, details) => {
     appendLog(`UI render process gone: ${details.reason}`, true);
@@ -2619,9 +2619,15 @@ function copyLaunchLogsToClipboardIfEnabled() {
   autoCopyLaunchLogsPending = false;
   try {
     const index = readConfigIndex();
-    if (index.preferences?.autoCopyLogs) clipboard.writeText(fullLogBuffer);
+    if (index.preferences?.autoCopyLogs) copyLogsToClipboard();
   } catch {
   }
+}
+
+function copyLogsToClipboard() {
+  return Promise.resolve()
+    .then(() => clipboard.writeText(fullLogBuffer))
+    .catch(() => {});
 }
 
 function detectDynamicServerUrl(output) {
@@ -2840,35 +2846,21 @@ async function shutdownApplication({ exitCode = 0, logMessage = null } = {}) {
 }
 
 function handleFatalError(errorMessage) {
-  try {
-    clipboard.writeText(fullLogBuffer);
-  } catch {
-  }
-
   isQuitting = true;
 
-  if (serverProcess) {
-    stopSpringServer().finally(() => {
-      dialog.showMessageBoxSync({
-        type: 'error',
-        title: 'Server Error',
-        message: 'Failed to start Spring AI Server.',
-        detail: errorMessage + '\n\nLogs have been copied to your clipboard.',
-        buttons: ['OK']
-      });
-      app.exit(1);
-    });
-    return;
-  }
+  const logsCopied = copyLogsToClipboard();
+  const serverStopped = serverProcess ? stopSpringServer() : Promise.resolve();
 
-  dialog.showMessageBoxSync({
-    type: 'error',
-    title: 'Server Error',
-    message: 'Failed to start Spring AI Server.',
-    detail: errorMessage + '\n\nLogs have been copied to your clipboard.',
-    buttons: ['OK']
+  Promise.allSettled([logsCopied, serverStopped]).then(() => {
+    dialog.showMessageBoxSync({
+      type: 'error',
+      title: 'Server Error',
+      message: 'Failed to start Spring AI Server.',
+      detail: errorMessage + '\n\nLogs have been copied to your clipboard.',
+      buttons: ['OK']
+    });
+    app.exit(1);
   });
-  app.exit(1);
 }
 
 function startSpringServer() {
@@ -3325,6 +3317,7 @@ ipcMain.handle('config:export', async (event, payload) => {
 ipcMain.handle('config:import', async () => {
   const result = await dialog.showOpenDialog({
     title: 'Import Spring AI Playground Config',
+    defaultPath: app.getPath('documents'),
     properties: ['openFile'],
     filters: [{ name: 'JSON', extensions: ['json'] }],
   });

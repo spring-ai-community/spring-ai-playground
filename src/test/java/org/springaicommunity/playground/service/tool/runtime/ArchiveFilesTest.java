@@ -25,8 +25,10 @@ import org.apache.commons.compress.compressors.gzip.GzipParameters;
 import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import java.io.ByteArrayInputStream;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -34,6 +36,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -178,6 +181,14 @@ class ArchiveFilesTest {
     }
 
     @Test
+    void rarVersionsTheReaderCannotHandleAreReportedAsUnsupported() throws IOException {
+        byte[] signature = {'R', 'a', 'r', '!', 0x1A, 0x07, 0x02};
+        Path archive = Files.write(workspace.resolve("future.rar"), Arrays.copyOf(signature, 64));
+        assertThatThrownBy(() -> ArchiveFiles.list(archive, HELPER))
+                .isInstanceOf(JsHelperException.class).hasMessageContaining("this RAR version is not supported");
+    }
+
+    @Test
     void listReportsEveryEntryButReturnsAtMostTheEntryLimit() throws IOException {
         int entryCount = HostHelperLimits.MAX_ARCHIVE_ENTRIES + 5;
         Path archive = workspace.resolve("crowded.zip");
@@ -269,6 +280,46 @@ class ArchiveFilesTest {
         assertThat(destination.resolve("note.txt")).hasContent("original");
         ArchiveFiles.extract(archive, destination, true, scope(), HELPER);
         assertThat(destination.resolve("note.txt")).hasContent("fresh");
+    }
+
+    @Test
+    void overwriteKeepsTheOriginalFileWhenTheEntryFailsMidway() throws IOException {
+        Path archive = workspace.resolve("bomb.zip");
+        try (ZipArchiveOutputStream out = new ZipArchiveOutputStream(archive)) {
+            out.putArchiveEntry(new ZipArchiveEntry("note.txt"));
+            out.write(new byte[4 * 1024 * 1024]);
+            out.closeArchiveEntry();
+        }
+        Path destination = Files.createDirectories(workspace.resolve("kept"));
+        Files.writeString(destination.resolve("note.txt"), "original");
+        assertThatThrownBy(() -> ArchiveFiles.extract(archive, destination, true, scope(), HELPER))
+                .isInstanceOfSatisfying(JsHelperException.class,
+                        error -> assertThat(error.reason()).isEqualTo("compression-ratio"));
+        assertThat(destination.resolve("note.txt")).hasContent("original");
+        try (var listing = Files.list(destination)) {
+            assertThat(listing.map(path -> path.getFileName().toString())).containsExactly("note.txt");
+        }
+    }
+
+    @Test
+    void decompressedBudgetCountsSkippedBytesAndStopsAtTheLimit() throws IOException {
+        var budget = new ArchiveFiles.DecompressedBudget(new ByteArrayInputStream(new byte[64]), 32, HELPER);
+        assertThat(budget.skip(30)).isEqualTo(30);
+        assertThatThrownBy(() -> budget.read(new byte[8], 0, 8))
+                .isInstanceOfSatisfying(JsHelperException.class,
+                        error -> assertThat(error.reason()).isEqualTo("too-large"))
+                .hasMessageContaining("decompressed archive exceeds 32 bytes");
+    }
+
+    @Test
+    void decompressedBudgetStopsWhenTheThreadIsInterrupted() {
+        var budget = new ArchiveFiles.DecompressedBudget(new ByteArrayInputStream(new byte[64]), 1024, HELPER);
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(budget::read).isInstanceOf(InterruptedIOException.class);
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test

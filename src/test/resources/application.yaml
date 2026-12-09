@@ -33,6 +33,7 @@ spring:
       embedding: ollama
       image: none
       moderation: none
+      decision: none
       audio:
         speech: none
         transcription: none

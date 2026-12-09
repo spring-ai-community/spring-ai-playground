@@ -18,6 +18,11 @@ package org.springaicommunity.playground.service.mcp;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.otel.bridge.OtelCurrentTraceContext;
+import io.micrometer.tracing.otel.bridge.OtelPropagator;
+import io.micrometer.tracing.otel.bridge.OtelTracer;
+import io.micrometer.tracing.propagation.Propagator;
 import io.modelcontextprotocol.server.McpAsyncServerExchange;
 import io.modelcontextprotocol.server.McpServerFeatures.AsyncToolSpecification;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -26,6 +31,16 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+import io.opentelemetry.context.propagation.ContextPropagators;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.common.CompletableResultCode;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
@@ -40,8 +55,10 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,6 +70,9 @@ class ExternalClientToolCallObserverTest {
     private static final String LOOPBACK_NAME = "spring-ai-playground-built-in";
     private static final Implementation EXTERNAL_CLIENT = new Implementation("curl", "1.0");
     private static final Implementation CHAT_CLIENT = new Implementation("client - " + LOOPBACK_NAME, "1.0");
+    private static final String CALLER_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
+    private static final String CALLER_SPAN_ID = "00f067aa0ba902b7";
+    private static final String CALLER_TRACEPARENT = "00-" + CALLER_TRACE_ID + "-" + CALLER_SPAN_ID + "-01";
 
     @SuppressWarnings("unchecked")
     private final ObjectProvider<McpClientService> mcpClientServiceProvider = mock(ObjectProvider.class);
@@ -190,5 +210,101 @@ class ExternalClientToolCallObserverTest {
         assertThat(observed.callHandler().apply(external, request).block()).isSameAs(errorResult);
         assertThat(stopped).singleElement().satisfies(context -> assertThat(context.getError())
                 .hasMessage(ExternalClientToolCallObserver.ERROR_RESULT_MESSAGE));
+    }
+
+    @Test
+    void errorTypeIsTheToolErrorOnlyForAnErrorResult() {
+        assertThat(ExternalClientToolCallObserver.errorTypeOf(errorResult))
+                .isEqualTo(ExternalClientToolCallObserver.TOOL_ERROR_TYPE);
+        assertThat(ExternalClientToolCallObserver.errorTypeOf(okResult)).isNull();
+        assertThat(ExternalClientToolCallObserver.errorTypeOf(CallToolResult.builder().addTextContent("no flag")
+                .build())).isNull();
+        assertThat(ExternalClientToolCallObserver.errorTypeOf(null)).isNull();
+    }
+
+    @Test
+    void externalCallsRunInsideAServerSpanOfTheCallersTraceAndLoopbackCallsDoNot() {
+        List<SpanData> exported = new CopyOnWriteArrayList<>();
+        ExternalClientToolCallObserver traced = tracedObserver(exported);
+        CallToolRequest withTraceparent = CallToolRequest.builder().name("team_echo")
+                .arguments(Map.of("message", "hi"))
+                .meta(Map.of(McpTracePropagation.TRACEPARENT, CALLER_TRACEPARENT)).build();
+
+        traced.observe(syncSpecification(errorResult), callback).callHandler()
+                .apply(syncExchange(EXTERNAL_CLIENT), withTraceparent);
+        this.loopbackCall = true;
+        traced.observe(syncSpecification(okResult), callback).callHandler()
+                .apply(syncExchange(CHAT_CLIENT), withTraceparent);
+
+        assertThat(exported).filteredOn(span -> span.getKind() == SpanKind.SERVER).singleElement()
+                .satisfies(server -> {
+                    assertThat(server.getName()).isEqualTo(ExternalClientToolCallObserver.TOOLS_CALL_METHOD
+                            + " team_echo");
+                    assertThat(server.getTraceId()).isEqualTo(CALLER_TRACE_ID);
+                    assertThat(server.getParentSpanId()).isEqualTo(CALLER_SPAN_ID);
+                    assertThat(server.getAttributes().get(AttributeKey.stringKey("error.type")))
+                            .isEqualTo(ExternalClientToolCallObserver.TOOL_ERROR_TYPE);
+                });
+    }
+
+    @Test
+    void asyncExternalCallsRunInsideAServerSpanThatEndsWithTheResult() {
+        List<SpanData> exported = new CopyOnWriteArrayList<>();
+        AsyncToolSpecification specification = AsyncToolSpecification.builder()
+                .tool(Tool.builder().name("team_echo").build())
+                .callHandler((exchange, callRequest) -> Mono.just(okResult)).build();
+        McpAsyncServerExchange external = mock(McpAsyncServerExchange.class);
+        when(external.getClientInfo()).thenReturn(EXTERNAL_CLIENT);
+        CallToolRequest withTraceparent = CallToolRequest.builder().name("team_echo")
+                .meta(Map.of(McpTracePropagation.TRACEPARENT, CALLER_TRACEPARENT)).build();
+
+        Mono<CallToolResult> call = tracedObserver(exported).observe(specification, callback).callHandler()
+                .apply(external, withTraceparent);
+        assertThat(exported).isEmpty();
+
+        assertThat(call.block()).isSameAs(okResult);
+        assertThat(exported).filteredOn(span -> span.getKind() == SpanKind.SERVER).singleElement()
+                .satisfies(server -> {
+                    assertThat(server.getParentSpanId()).isEqualTo(CALLER_SPAN_ID);
+                    assertThat(server.getAttributes().get(AttributeKey.stringKey("error.type"))).isNull();
+                });
+        assertThat(stopped).singleElement().satisfies(context -> assertThat(context.getError()).isNull());
+    }
+
+    @SuppressWarnings("unchecked")
+    private ExternalClientToolCallObserver tracedObserver(List<SpanData> exported) {
+        OpenTelemetrySdk openTelemetry = OpenTelemetrySdk.builder()
+                .setTracerProvider(SdkTracerProvider.builder()
+                        .addSpanProcessor(SimpleSpanProcessor.create(new CollectingExporter(exported))).build())
+                .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+                .build();
+        io.opentelemetry.api.trace.Tracer sdkTracer = openTelemetry.getTracer("test");
+        ObjectProvider<Tracer> tracerProvider = mock(ObjectProvider.class);
+        when(tracerProvider.getIfAvailable())
+                .thenReturn(new OtelTracer(sdkTracer, new OtelCurrentTraceContext(), event -> { }));
+        ObjectProvider<Propagator> propagatorProvider = mock(ObjectProvider.class);
+        when(propagatorProvider.getIfAvailable())
+                .thenReturn(new OtelPropagator(openTelemetry.getPropagators(), sdkTracer));
+        return new ExternalClientToolCallObserver(observationRegistry, mcpClientServiceProvider, new ObjectMapper(),
+                new McpTracePropagation(tracerProvider, propagatorProvider));
+    }
+
+    private record CollectingExporter(List<SpanData> spans) implements SpanExporter {
+
+        @Override
+        public CompletableResultCode export(Collection<SpanData> batch) {
+            this.spans.addAll(batch);
+            return CompletableResultCode.ofSuccess();
+        }
+
+        @Override
+        public CompletableResultCode flush() {
+            return CompletableResultCode.ofSuccess();
+        }
+
+        @Override
+        public CompletableResultCode shutdown() {
+            return CompletableResultCode.ofSuccess();
+        }
     }
 }
