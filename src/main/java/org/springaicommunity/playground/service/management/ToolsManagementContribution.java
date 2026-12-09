@@ -74,6 +74,8 @@ public class ToolsManagementContribution implements ManagementToolContribution {
     private final ToolSpecService toolSpecService;
     private final ToolCategoryCatalog categoryCatalog;
     private final SpringAiPlaygroundOptions options;
+    private final ApprovedPlans<ToolDraftInput> approvedTests = new ApprovedPlans<>();
+    private final ApprovedPlans<ToolDraftInput> approvedPublishes = new ApprovedPlans<>();
 
     public ToolsManagementContribution(ToolSpecService toolSpecService, ToolCategoryCatalog categoryCatalog,
             SpringAiPlaygroundOptions options) {
@@ -102,10 +104,13 @@ public class ToolsManagementContribution implements ManagementToolContribution {
     }
 
     public record ListInput(
-            @Nullable @JsonPropertyDescription("CUSTOM (default): tools people or AI created, BUILTIN: the bundled catalog, ALL.") Scope scope,
+            @Nullable @JsonPropertyDescription("CUSTOM (default): tools people or AI created, BUILTIN: the bundled "
+                    + "catalog, ALL.") Scope scope,
             @Nullable @JsonPropertyDescription("Only DRAFT or only PUBLISHED tools.") Status status,
-            @Nullable @JsonPropertyDescription("Only tools whose name, description or tags contain this text.") String query,
-            @Nullable @JsonPropertyDescription("Only tools of this category id, for example WEB or DATA.") String category,
+            @Nullable @JsonPropertyDescription("Only tools whose name, description or tags contain this text.")
+            String query,
+            @Nullable @JsonPropertyDescription("Only tools of this category id, for example WEB or DATA.")
+            String category,
             @Nullable @JsonPropertyDescription("Maximum tools, default 50, at most 200.") Integer limit) {
     }
 
@@ -113,54 +118,83 @@ public class ToolsManagementContribution implements ManagementToolContribution {
     }
 
     public record ParamSpec(
-            @JsonPropertyDescription("Parameter name. It becomes a global variable in the code, so use a plain identifier such as amount or fromCurrency.") String name,
-            @Nullable @JsonPropertyDescription("What the parameter means and an example value. The model calling the tool reads it.") String description,
+            @JsonPropertyDescription("Parameter name. It becomes a global variable in the code, so use a plain "
+                    + "identifier such as amount or fromCurrency.") String name,
+            @Nullable @JsonPropertyDescription("What the parameter means and an example value. The model calling the "
+                    + "tool reads it.") String description,
             @Nullable @JsonPropertyDescription("Whether the caller must pass it. Default true.") Boolean required,
-            @Nullable @JsonPropertyDescription("STRING (default), NUMBER, INTEGER, BOOLEAN, ARRAY or OBJECT.") JsonSchemaType type,
-            @Nullable @JsonPropertyDescription("Sample value used by saip_tools_test: a string, number, boolean, or a JSON array or object. Give one for every parameter the code needs.") Object testValue) {
+            @Nullable @JsonPropertyDescription("STRING (default), NUMBER, INTEGER, BOOLEAN, ARRAY or OBJECT.")
+            JsonSchemaType type,
+            @Nullable @JsonPropertyDescription("Sample value used by saip_tools_test: a string, number, boolean, or a "
+                    + "JSON array or object. Give one for every parameter the code needs.") Object testValue) {
     }
 
     public record VariableSpec(
             @JsonPropertyDescription("Variable name, available as a global in the code.") String name,
-            @JsonPropertyDescription("Fixed value. Secrets must be an environment variable reference such as ${API_KEY}, never the secret itself.") String value) {
+            @JsonPropertyDescription("Fixed value. Secrets must be an environment variable reference such as "
+                    + "${API_KEY}, never the secret itself.") String value) {
     }
 
     public record SandboxSpec(
-            @Nullable @JsonPropertyDescription("Network access: BLOCKED (default, no fetch), ALLOWLIST (only hostsAllow, risk L3, use it whenever the hosts are known), STRICT (any public host, L3, only when the host comes from the caller at run time; private and local addresses stay blocked) or OPEN (any host, L4, needs approval).") NetworkMode networkMode,
-            @Nullable @JsonPropertyDescription("With ALLOWLIST: the exact host names the code may call, for example [\"open.er-api.com\"]. Avoid '*'.") Set<String> hostsAllow,
+            @Nullable @JsonPropertyDescription("Network access: BLOCKED (default, no fetch), ALLOWLIST (only "
+                    + "hostsAllow, risk L3, use it whenever the hosts are known), STRICT (any public host, L3, only "
+                    + "when the host comes from the caller at run time; private and local addresses stay blocked) or "
+                    + "OPEN (any host, L4, needs approval).") NetworkMode networkMode,
+            @Nullable @JsonPropertyDescription("With ALLOWLIST: the exact host names the code may call, for example "
+                    + "[\"open.er-api.com\"]. Avoid '*'.") Set<String> hostsAllow,
             @Nullable @JsonPropertyDescription("Allow reading files (risk L3).") Boolean fileRead,
-            @Nullable @JsonPropertyDescription("Allow writing files in the tool workspace (risk L4, needs approval).") Boolean fileWrite,
-            @Nullable @JsonPropertyDescription("Absolute directory that file access is limited to. Leave out for the default workspace.") String fsBasePath,
-            @Nullable @JsonPropertyDescription("Declare that the tool changes or deletes things outside itself (risk L5, needs approval).") Boolean destructive,
-            @Nullable @JsonPropertyDescription("Extra Java classes to allow (needs approval). Almost never needed, the runtime helpers cover it.") Set<String> addAllowClasses) {
+            @Nullable @JsonPropertyDescription("Allow writing files in the tool workspace (risk L4, needs approval).")
+            Boolean fileWrite,
+            @Nullable @JsonPropertyDescription("Absolute directory that file access is limited to. Leave out for the "
+                    + "default workspace.") String fsBasePath,
+            @Nullable @JsonPropertyDescription("Declare that the tool changes or deletes things outside itself (risk "
+                    + "L5, needs approval).") Boolean destructive,
+            @Nullable @JsonPropertyDescription("Extra Java classes to allow (needs approval). Almost never needed, the "
+                    + "runtime helpers cover it.") Set<String> addAllowClasses) {
     }
 
     public record DraftInput(
-            @JsonPropertyDescription("Tool name: letters, digits and _, starting with a letter. Must not start with saip_.") String name,
-            @JsonPropertyDescription("What the tool does and when to use it. Written for the model that will call it.") String description,
-            @Nullable @JsonPropertyDescription("Input parameters. Each one becomes a global variable in the code.") List<ParamSpec> params,
-            @Nullable @JsonPropertyDescription("Fixed values, for example API keys as ${ENV_NAME} references.") List<VariableSpec> staticVariables,
-            @JsonPropertyDescription("JavaScript body of the tool. Read the guide saip://guide/tool-authoring first.") String code,
-            @Nullable @JsonPropertyDescription("Category id: TEXT, DATA, DATETIME, MATH, ENCODING, CRYPTO, SECURITY, FILE, WEB, VISUALIZATION, PRODUCTIVITY, MESSAGING, AI, AGENT or CUSTOM.") String category,
+            @JsonPropertyDescription("Tool name: letters, digits and _, starting with a letter. Must not start with "
+                    + "saip_.") String name,
+            @JsonPropertyDescription("What the tool does and when to use it. Written for the model that will call it.")
+            String description,
+            @Nullable @JsonPropertyDescription("Input parameters. Each one becomes a global variable in the code.")
+            List<ParamSpec> params,
+            @Nullable @JsonPropertyDescription("Fixed values, for example API keys as ${ENV_NAME} references.")
+            List<VariableSpec> staticVariables,
+            @JsonPropertyDescription("JavaScript body of the tool. Read the guide saip://guide/tool-authoring first.")
+            String code,
+            @Nullable @JsonPropertyDescription("Category id: TEXT, DATA, DATETIME, MATH, ENCODING, CRYPTO, SECURITY, "
+                    + "FILE, WEB, VISUALIZATION, PRODUCTIVITY, MESSAGING, AI, AGENT or CUSTOM.") String category,
             @Nullable @JsonPropertyDescription("Free tags, at most two are useful.") Set<String> tags,
-            @Nullable @JsonPropertyDescription("Sandbox capabilities. Leave out for the locked default (risk L0). Ask for the least that works.") SandboxSpec sandbox,
-            @Nullable @JsonPropertyDescription("Whether a person must approve every call of the tool. Leave out for the default: true when the risk level is above L0, false at L0. Setting false above L0 removes that safeguard and is stressed when a person approves publishing.") Boolean humanApproval) {
+            @Nullable @JsonPropertyDescription("Sandbox capabilities. Leave out for the locked default (risk L0). Ask "
+                    + "for the least that works.") SandboxSpec sandbox,
+            @Nullable @JsonPropertyDescription("Whether a person must approve every call of the tool. Leave out for "
+                    + "the default: true when the risk level is above L0, false at L0. Setting false above L0 removes "
+                    + "that safeguard and is stressed when a person approves publishing.") Boolean humanApproval) {
     }
 
     public record TestInput(
             @Nullable @JsonPropertyDescription("Name of a saved draft to test. Give this or draft.") String name,
-            @Nullable @JsonPropertyDescription("A tool definition to test without saving it: a nested object with the same fields as saip_tools_save_draft, never a string holding JSON. Give this or name.") DraftInput draft) {
+            @Nullable @JsonPropertyDescription("A tool definition to test without saving it: a nested object with the "
+                    + "same fields as saip_tools_save_draft, never a string holding JSON. Give this or "
+                    + "name.") DraftInput draft) {
     }
 
     public record SetExposureInput(
-            @Nullable @JsonPropertyDescription("Expose newly published tools automatically. Keeps the current value when omitted.") Boolean autoAdd,
-            @Nullable @JsonPropertyDescription("Names of published tools to start exposing, custom or bundled. Tools that are already exposed stay exposed.") List<String> expose,
-            @Nullable @JsonPropertyDescription("Names of tools to stop exposing. Everything not listed here or in expose stays as it is.") List<String> stopExposing) {
+            @Nullable @JsonPropertyDescription("Expose newly published tools automatically. Keeps the current value "
+                    + "when omitted.") Boolean autoAdd,
+            @Nullable @JsonPropertyDescription("Names of published tools to start exposing, custom or bundled. Tools "
+                    + "that are already exposed stay exposed.") List<String> expose,
+            @Nullable @JsonPropertyDescription("Names of tools to stop exposing. Everything not listed here or in "
+                    + "expose stays as it is.") List<String> stopExposing) {
     }
 
     public record CheckRiskInput(
-            @Nullable @JsonPropertyDescription("Sandbox capabilities to evaluate. Leave out for the locked default.") SandboxSpec sandbox,
-            @Nullable @JsonPropertyDescription("Optional JavaScript to scan for capabilities it uses but the sandbox does not grant.") String code) {
+            @Nullable @JsonPropertyDescription("Sandbox capabilities to evaluate. Leave out for the locked default.")
+            SandboxSpec sandbox,
+            @Nullable @JsonPropertyDescription("Optional JavaScript to scan for capabilities it uses but the sandbox "
+                    + "does not grant.") String code) {
     }
 
     public record ToolSummary(String name, String description, Origin origin, boolean draft, ToolReadiness readiness,
@@ -308,10 +342,13 @@ public class ToolsManagementContribution implements ManagementToolContribution {
                     Explanation explanation = explain(subject.sandboxOverrides());
                     ManagementApproval approval = ManagementApproval.write("Run the tool code of '"
                             + subject.name() + "' in the sandbox (" + sandboxLine(explanation) + ").");
+                    this.approvedTests.pin(input, subject);
                     return explanation.elevated() ? approval.markHighRisk() : approval;
                 })
+                .whenNotRun(input -> this.approvedTests.clear())
                 .handle((input, caller) -> {
-                    TestData data = runTest(testSubject(input));
+                    ToolDraftInput subject = this.approvedTests.take(input).orElseGet(() -> testSubject(input));
+                    TestData data = runTest(subject);
                     if (!data.localPass()) {
                         return ManagementResult.failure("Test failed. " + firstHint(data), data);
                     }
@@ -328,6 +365,7 @@ public class ToolsManagementContribution implements ManagementToolContribution {
                         + "saip_tools_get_exposure. Publishing never changes exposure settings.")
                 .approval(ApprovalLevel.DESTRUCTIVE, input -> {
                     ToolSpec spec = requirePublishable(input.name());
+                    ToolDraftInput shown = this.toolSpecService.draftInputOf(spec.name()).orElseThrow();
                     Explanation explanation = explain(spec.sandboxOverrides());
                     boolean visible = this.toolSpecService.exposureMode().includesBuiltin()
                             && this.toolSpecService.autoAddsOnPublish(spec);
@@ -337,12 +375,20 @@ public class ToolsManagementContribution implements ManagementToolContribution {
                             + (visible ? "It will be visible to MCP clients as soon as it is published."
                                     : "It will not be visible to MCP clients until it is exposed.")
                             + " " + capitalized(callApprovalLine(humanApproval, explanation)) + ".");
+                    this.approvedPublishes.pin(input, shown);
                     return explanation.elevated() || weakensCallApproval(humanApproval, explanation)
                             ? approval.markHighRisk() : approval;
                 })
+                .whenNotRun(input -> this.approvedPublishes.clear())
                 .handle((input, caller) -> {
+                    Optional<ToolDraftInput> approved = this.approvedPublishes.take(input);
                     ToolSpec spec = requirePublishable(input.name());
                     ToolDraftInput draft = this.toolSpecService.draftInputOf(spec.name()).orElseThrow();
+                    if (approved.isPresent() && !approved.get().equals(draft)) {
+                        throw new IllegalStateException("The draft '" + spec.name() + "' changed while waiting "
+                                + "for approval, so it was not published. Test it again and ask to publish the "
+                                + "current version.");
+                    }
                     ToolSaveResult saved = this.toolSpecService.testAndPublish(draft);
                     TestData test = testData(draft, saved.test());
                     if (!saved.saved()) {

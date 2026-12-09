@@ -23,6 +23,8 @@ import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.chat.ChatService;
 import org.springaicommunity.playground.service.chat.ChatService.RagSource;
 import org.springaicommunity.playground.service.console.ConsoleAccessService;
+import org.springaicommunity.playground.service.management.ApprovalLevel;
+import org.springaicommunity.playground.service.management.ManagementAuditLog;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleFreshnessService.SourceChange;
@@ -159,6 +161,7 @@ public class ShipyardService {
     private final ToolActivationCalculator activationCalculator;
     private final ToolSpecPersistenceService toolSpecPersistenceService;
     private final ConsoleHandoffClient consoleHandoffClient;
+    private final ManagementAuditLog managementAuditLog;
 
     public ShipyardService(BundleRegistryService registryService, BundleExportService bundleExportService,
             DeployTargetService deployTargetService, BundleFreshnessService freshnessService,
@@ -166,7 +169,7 @@ public class ShipyardService {
             McpServerInfoService mcpServerInfoService, McpCompositionService compositionService,
             ChatService chatService, VectorStoreService vectorStoreService, ToolSpecService toolSpecService,
             ToolActivationCalculator activationCalculator, ToolSpecPersistenceService toolSpecPersistenceService,
-            ConsoleHandoffClient consoleHandoffClient) {
+            ConsoleHandoffClient consoleHandoffClient, ManagementAuditLog managementAuditLog) {
         this.registryService = registryService;
         this.bundleExportService = bundleExportService;
         this.deployTargetService = deployTargetService;
@@ -181,6 +184,7 @@ public class ShipyardService {
         this.activationCalculator = activationCalculator;
         this.toolSpecPersistenceService = toolSpecPersistenceService;
         this.consoleHandoffClient = consoleHandoffClient;
+        this.managementAuditLog = managementAuditLog;
     }
 
     public BundleEntry entry(String serverName) {
@@ -336,7 +340,7 @@ public class ShipyardService {
                 : Objects.requireNonNullElse(prefill.composedToolsMaxRisk(), exposedMaxRisk);
         Map<String, McpComposition.Member> byKey = new LinkedHashMap<>();
         exposed.map(McpComposition::members).orElse(List.of()).forEach(member -> byKey.put(memberKey(member), member));
-        prefillMembers.forEach(member -> byKey.putIfAbsent(memberKey(member), member));
+        prefillMembers.forEach(member -> byKey.merge(memberKey(member), member, ShipyardService::keepShippedSettings));
         Set<String> preselected = new LinkedHashSet<>(prefillMembers.stream().map(ShipyardService::memberKey).toList());
         Set<String> defaultToolIds = this.toolSpecPersistenceService.getDefaultToolIds();
         List<String> preselectedToolIds = prefill == null ? List.of() : prefill.toolIds();
@@ -345,6 +349,12 @@ public class ShipyardService {
                 preselectedToolIds.stream().filter(toolId -> !defaultToolIds.contains(toolId)).toList(),
                 preselectedToolIds.stream().filter(defaultToolIds::contains).toList(),
                 this.chatService.getModels(), embeddingModel());
+    }
+
+    private static McpComposition.Member keepShippedSettings(McpComposition.Member exposed,
+            McpComposition.Member shipped) {
+        return new McpComposition.Member(shipped.serverId(), shipped.toolName(), shipped.exposedAlias(),
+                shipped.descriptionOverride(), shipped.hitl(), exposed.contentHash());
     }
 
     public static String memberKey(McpComposition.Member member) {
@@ -423,9 +433,11 @@ public class ShipyardService {
     }
 
     public void delete(String serverName) {
-        requireMutable(serverName, "deleting");
-        this.registryService.delete(serverName);
-        this.deployTargetService.forget(serverName);
+        ServerLocks.run(serverName, () -> {
+            requireMutable(serverName, "deleting");
+            this.registryService.delete(serverName);
+            this.deployTargetService.forget(serverName);
+        });
     }
 
     public void stop(String serverName) {
@@ -487,6 +499,8 @@ public class ShipyardService {
 
     public void addToThisApp(String serverName) {
         connectToThisApp(serverName);
+        this.managementAuditLog.recordPersonChange("app:mcp.save", ApprovalLevel.WRITE,
+                "Added Shipyard server '" + serverName + "' to this app (" + McpTransportType.STREAMABLE_HTTP + ").");
     }
 
     private void connectToThisApp(String serverName) {

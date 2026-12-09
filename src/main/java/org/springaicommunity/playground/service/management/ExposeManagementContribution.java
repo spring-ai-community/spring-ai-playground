@@ -54,6 +54,7 @@ public class ExposeManagementContribution implements ManagementToolContribution 
             + "per tool.";
 
     private final McpExposureService exposureService;
+    private final ApprovedPlans<ExposurePlan> approvedPlans = new ApprovedPlans<>();
 
     public ExposeManagementContribution(McpExposureService exposureService) {
         this.exposureService = exposureService;
@@ -63,32 +64,46 @@ public class ExposeManagementContribution implements ManagementToolContribution 
     }
 
     public record HitlInput(
-            @Nullable @JsonProperty("default") @JsonPropertyDescription("ALL (default): every tool needs human approval, RISK: only tools at or above atLeast, NONE: no approval. Tools in except get the opposite.") HitlPolicy.Mode defaultMode,
-            @Nullable @JsonPropertyDescription("With default RISK: the lowest risk level that needs approval, default L3.") RiskLevel atLeast,
-            @Nullable @JsonPropertyDescription("Tool names that get the opposite of the default.") List<String> except) {
+            @Nullable @JsonProperty("default") @JsonPropertyDescription("ALL (default): every tool needs human "
+                    + "approval, RISK: only tools at or above atLeast, NONE: no approval. Tools in except get the "
+                    + "opposite.") HitlPolicy.Mode defaultMode,
+            @Nullable @JsonPropertyDescription("With default RISK: the lowest risk level that needs approval, default "
+                    + "L3.") RiskLevel atLeast,
+            @Nullable @JsonPropertyDescription("Tool names that get the opposite of the default.")
+            List<String> except) {
     }
 
     public record SelectionInput(
             @JsonPropertyDescription("Registered MCP server name.") String server,
             @Nullable @JsonPropertyDescription(TOOLS_HELP) Object tools,
-            @Nullable @JsonPropertyDescription("Human approval rule for the tools of this server. Omit it to require approval for all of them.") HitlInput hitl) {
+            @Nullable @JsonPropertyDescription("Human approval rule for the tools of this server. Omit it to require "
+                    + "approval for all of them.") HitlInput hitl) {
     }
 
-    public record Acknowledgement(String server, String tool) {
+    public record Acknowledgement(
+            @JsonPropertyDescription("Registered MCP server name.") String server,
+            @JsonPropertyDescription("Tool name on that server, as saip_mcp_server_tools lists it.") String tool) {
     }
 
     public record ChangeInput(
-            @JsonPropertyDescription("One entry per server. Several servers can be combined in one call.") List<SelectionInput> selections,
-            @Nullable @JsonPropertyDescription("Prefix for exposed names instead of <server>_<tool>.") String aliasPrefix,
-            @Nullable @JsonPropertyDescription("Highest risk level allowed to be exposed. Keeps the current cap when omitted.") RiskLevel maxRisk,
-            @Nullable @JsonPropertyDescription("Tools whose definition changed since they were last approved. List a tool here only after reviewing its current description with saip_mcp_server_tools.") List<Acknowledgement> acknowledgeChanged) {
+            @JsonPropertyDescription("One entry per server. Several servers can be combined in one call.")
+            List<SelectionInput> selections,
+            @Nullable @JsonPropertyDescription("Prefix for exposed names instead of <server>_<tool>.")
+            String aliasPrefix,
+            @Nullable @JsonPropertyDescription("Highest risk level allowed to be exposed. Keeps the current cap when "
+                    + "omitted.") RiskLevel maxRisk,
+            @Nullable @JsonPropertyDescription("Tools whose definition changed since they were last approved. List a "
+                    + "tool here only after reviewing its current description with "
+                    + "saip_mcp_server_tools.") List<Acknowledgement> acknowledgeChanged) {
     }
 
     public record PreviewInput(
             @JsonPropertyDescription("ADD, REMOVE, SET_HITL or REPLACE.") Operation operation,
             @JsonPropertyDescription("Same as in the matching saip_expose tool.") List<SelectionInput> selections,
-            @Nullable String aliasPrefix, @Nullable RiskLevel maxRisk,
-            @Nullable List<Acknowledgement> acknowledgeChanged) {
+            @Nullable @JsonPropertyDescription("Same as in the matching saip_expose tool.") String aliasPrefix,
+            @Nullable @JsonPropertyDescription("Same as in the matching saip_expose tool.") RiskLevel maxRisk,
+            @Nullable @JsonPropertyDescription("Same as in the matching saip_expose tool.")
+            List<Acknowledgement> acknowledgeChanged) {
     }
 
     public record MemberChange(String server, String tool, String exposedAs, boolean hitl, RiskLevel risk,
@@ -168,9 +183,14 @@ public class ExposeManagementContribution implements ManagementToolContribution 
     private ManagementTool change(String name, Operation operation, String description) {
         return ManagementTool.named(name, CATEGORY, ChangeInput.class).data(ChangeData.class)
                 .description(description)
-                .approval(ApprovalLevel.DESTRUCTIVE, input -> approvalOf(changeOf(operation, input)))
+                .approval(ApprovalLevel.DESTRUCTIVE, input -> {
+                    ExposureChange change = changeOf(operation, input);
+                    return approvalOf(change, this.approvedPlans.pin(input, this.exposureService.plan(change)));
+                })
+                .whenNotRun(input -> this.approvedPlans.clear())
                 .handle((input, caller) -> {
-                    ExposureOutcome outcome = this.exposureService.commit(changeOf(operation, input));
+                    ExposurePlan approved = this.approvedPlans.take(input).orElse(null);
+                    ExposureOutcome outcome = this.exposureService.commit(changeOf(operation, input), approved);
                     ExposurePlan plan = outcome.plan();
                     ChangeData data = dataOf(plan, outcome.applied(), outcome.withheld());
                     if (!plan.accepted()) {
@@ -228,7 +248,8 @@ public class ExposeManagementContribution implements ManagementToolContribution 
 
     private static void requirePolicyForHitlChange(Operation operation, SelectionInput input, HitlPolicy policy,
             List<ToolPick> picks) {
-        if (operation == Operation.SET_HITL && policy == null && picks.stream().noneMatch(pick -> pick.hitl() != null)) {
+        if (operation == Operation.SET_HITL && policy == null
+                && picks.stream().noneMatch(pick -> pick.hitl() != null)) {
             throw new IllegalArgumentException("For '" + input.server() + "' give a hitl rule or a hitl flag per "
                     + "tool.");
         }
@@ -281,15 +302,18 @@ public class ExposeManagementContribution implements ManagementToolContribution 
                     .map(member -> member.alias() + riskSuffix(member)).limit(SUMMARY_NAMES)
                     .collect(Collectors.joining(", "))).append(". ");
         }
+        List<PlannedMember> poisoned = touched.stream().filter(member -> member.change() != Change.REMOVED
+                && !member.poisoning().isEmpty()).toList();
+        if (!poisoned.isEmpty()) {
+            text.append("POSSIBLE HIDDEN INSTRUCTIONS in the description of: ").append(poisoned.stream()
+                    .map(member -> member.alias() + " (" + String.join(", ", member.poisoning()) + ")")
+                    .limit(SUMMARY_NAMES).collect(Collectors.joining(", "))).append(". ");
+        }
         text.append("Risk cap ").append(plan.maxRisk()).append(".");
         ManagementApproval approval = ManagementApproval.destructive(text.toString());
-        boolean high = touched.stream().anyMatch(member -> member.change() != Change.REMOVED
+        boolean high = !poisoned.isEmpty() || touched.stream().anyMatch(member -> member.change() != Change.REMOVED
                 && member.inherentRisk() != null && member.inherentRisk().ordinal() >= RiskLevel.L4.ordinal());
         return high ? approval.markHighRisk() : approval;
-    }
-
-    private ManagementApproval approvalOf(ExposureChange change) {
-        return approvalOf(change, this.exposureService.plan(change));
     }
 
     private static void appendNames(StringBuilder text, String label, List<PlannedMember> members, Change kind,

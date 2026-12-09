@@ -15,6 +15,8 @@
  */
 package org.springaicommunity.playground.service.management;
 
+
+
 public record ManagementApproval(ApprovalLevel level, String summary, boolean highRisk) {
 
     public static final ManagementApproval READ_ONLY = new ManagementApproval(ApprovalLevel.READ, "", false);

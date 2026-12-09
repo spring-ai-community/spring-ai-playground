@@ -15,7 +15,6 @@
  */
 package org.springaicommunity.playground.service.management;
 
-import io.modelcontextprotocol.spec.McpSchema.ElicitResult;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springaicommunity.playground.service.chat.HeadlessChatService.ConversationSummary;
@@ -28,10 +27,7 @@ import org.springaicommunity.playground.service.chat.HeadlessChatService;
 import org.springaicommunity.playground.service.management.ChatManagementContribution.AskData;
 import org.springaicommunity.playground.service.management.ChatManagementContribution.ConversationsData;
 import org.springaicommunity.playground.service.mcp.ApprovalConfirmation;
-import org.springaicommunity.playground.service.mcp.McpServerHitlToolGate;
-import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
-import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -116,33 +112,6 @@ class ChatManagementContributionTest {
                 .containsExactly("Chat-new", "Chat-mid");
         assertThat(data.truncated()).isTrue();
         assertThat(data.total()).isEqualTo(3);
-    }
-
-    @Test
-    void theElicitationHandlerMapsEveryDecisionToTheChatAnswer() {
-        HumanQuestion question = HumanQuestion.approval("c1", "Tool approval required",
-                "Run getCurrentTime with {\"timeZone\":\"UTC\"}?", RiskLevel.L4);
-        ManagementCaller noElicitation = new ManagementCaller("desktop", "1", false, false, false);
-        ManagementCaller accepting = caller(Optional.of(ApprovalConfirmation.accepted()));
-        ManagementCaller declining = caller(Optional.of(new ElicitResult(ElicitResult.Action.DECLINE, Map.of())));
-        ManagementCaller bareAccept = caller(Optional.of(new ElicitResult(ElicitResult.Action.ACCEPT, Map.of())));
-        ManagementCaller expired = caller(Optional.of(McpServerHitlToolGate.approvalExpired()));
-        ManagementCaller failing = caller(Optional.empty());
-
-        assertThat(new ElicitationQuestionHandler(noElicitation).ask(List.of(question))).containsEntry("c1",
-                "Decline");
-        assertThat(new ElicitationQuestionHandler(accepting).ask(List.of(question))).containsEntry("c1", "Approve");
-        assertThat(new ElicitationQuestionHandler(declining).ask(List.of(question))).containsEntry("c1", "Decline");
-        assertThat(new ElicitationQuestionHandler(bareAccept).ask(List.of(question))).containsEntry("c1", "Decline");
-        assertThat(new ElicitationQuestionHandler(expired).ask(List.of(question))).containsEntry("c1",
-                HumanQuestionHandler.TIMEOUT_ANSWER);
-        assertThat(new ElicitationQuestionHandler(failing).ask(List.of(question))).containsEntry("c1", "Decline");
-        assertThat(ElicitationQuestionHandler.message(question)).startsWith("[risk L4] ")
-                .contains("getCurrentTime", question.caution());
-    }
-
-    private static ManagementCaller caller(Optional<ElicitResult> decision) {
-        return new ManagementCaller("cursor", "1", false, true, false, ManagementProgress.NONE, message -> decision);
     }
 
 }

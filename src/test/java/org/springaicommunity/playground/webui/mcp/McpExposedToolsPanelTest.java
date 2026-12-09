@@ -43,12 +43,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -251,11 +252,33 @@ class McpExposedToolsPanelTest extends SpringBrowserlessTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void anApplyThatChangesNothingIsNotAppliedOrRecorded() {
+        Rig rig = Rig.twoTools();
+        rig.exposedAll(false);
+        List<String> recorded = new ArrayList<>();
+        McpExposedToolsPanel panel = rig.panel(this.usageEventTracker).onApplied(recorded::add);
+        Component root = mount(panel);
+
+        assertThat(panel.apply()).isTrue();
+        assertThat(recorded).isEmpty();
+        verify(rig.exposedTools(), never()).apply(any(ExposureRequest.class));
+
+        Select<RiskLevel> capField = $(Select.class, root)
+                .withCondition(select -> select.getLabel().startsWith("Max risk to expose")).single();
+        capField.setValue(RiskLevel.L4);
+        assertThat(panel.apply()).isTrue();
+        assertThat(panel.apply()).isTrue();
+        assertThat(recorded).singleElement().asString().contains("max risk L4");
+    }
+
+    @Test
     void aChangedDefinitionShowsAcceptAndOnlyAcceptedKeysReachTheService() {
         Rig rig = Rig.twoTools();
         rig.exposedAll(false);
         when(rig.exposedTools().awaitsRereview("wiki", "read")).thenReturn(true);
-        McpExposedToolsPanel panel = rig.panel(this.usageEventTracker);
+        List<String> recorded = new ArrayList<>();
+        McpExposedToolsPanel panel = rig.panel(this.usageEventTracker).onApplied(recorded::add);
         Component root = mount(panel);
 
         List<Checkbox> accepts = labelled(root, "Accept new definition");
@@ -266,16 +289,17 @@ class McpExposedToolsPanelTest extends SpringBrowserlessTest {
                 .anyMatch(text -> text.equals("wiki_read · changed"));
 
         panel.apply();
-        ArgumentCaptor<ExposureRequest> captor = ArgumentCaptor.forClass(ExposureRequest.class);
-        verify(rig.exposedTools()).apply(captor.capture());
-        assertThat(captor.getValue().acknowledgedChanges()).isEmpty();
+        verify(rig.exposedTools(), never()).apply(any(ExposureRequest.class));
 
         accepts.getFirst().setValue(true);
         assertThat($(Span.class, root).all().stream().map(Span::getText))
                 .noneMatch(text -> text.startsWith("1 tool(s) withheld"));
         panel.apply();
-        verify(rig.exposedTools(), times(2)).apply(captor.capture());
+        ArgumentCaptor<ExposureRequest> captor = ArgumentCaptor.forClass(ExposureRequest.class);
+        verify(rig.exposedTools()).apply(captor.capture());
         assertThat(captor.getValue().acknowledgedChanges()).containsExactly("wiki::read");
+        assertThat(recorded).singleElement().asString().startsWith("Built-in server exposure ")
+                .contains("accepted 1 changed definition(s)");
     }
 
     @Test

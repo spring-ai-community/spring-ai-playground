@@ -41,9 +41,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springaicommunity.playground.service.management.ManagementAuditLog;
 import org.springaicommunity.playground.service.management.ManagementToolRegistrar;
+import org.springaicommunity.playground.service.management.ManagementOutcome;
+import org.springaicommunity.playground.service.management.ApprovalLevel;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
+import org.springaicommunity.playground.observability.Window;
+import com.vaadin.flow.component.UI;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 class ObservabilityDataSweepTest extends SpringBrowserlessTest {
@@ -243,4 +249,39 @@ class ObservabilityDataSweepTest extends SpringBrowserlessTest {
                 .withCondition(row -> title.equals(row.getElement().getAttribute("title"))).first();
     }
 
+    @Test
+    void aChangeAPersonMadeIsListedWithItsSummaryAndAToolCallWithItsDuration() {
+        this.auditLog.recordPersonChange("app:mcp.delete", ApprovalLevel.DESTRUCTIVE,
+                "Deleted MCP server 'seed-desk'.");
+        this.auditLog.record(new ManagementAuditLog.Entry(System.currentTimeMillis(), "Seed Client 1.0",
+                "saip_seed_tool", ApprovalLevel.READ, ManagementOutcome.OK, "listed the seeds", 42L));
+
+        ObservabilityView view = navigate(ObservabilityView.class);
+        $(ObservabilityDashboardSidebar.class, view).first()
+                .select(new DashboardEntry("safety", "Safety", VaadinIcon.SHIELD));
+        roundTrip();
+        SafetyTab safetyTab = $(SafetyTab.class, view).first();
+
+        assertThat(auditRowTitled(safetyTab, "Deleted MCP server 'seed-desk'.").getElement().getTextRecursively())
+                .contains("app:mcp.delete (destructive)")
+                .contains(ManagementAuditLog.PERSON + " · Deleted MCP server 'seed-desk'.")
+                .doesNotContain(" ms");
+        assertThat(auditRowTitled(safetyTab, "listed the seeds").getElement().getTextRecursively())
+                .contains("saip_seed_tool (read)").contains("Seed Client 1.0 · 42 ms");
+    }
+
+    @Test
+    void anEmptyManagementLogSaysWhatWillBeRecorded() {
+        ManagementAuditLog emptyLog = mock(ManagementAuditLog.class);
+        when(emptyLog.snapshot()).thenReturn(List.of());
+        SafetyTab safetyTab = new SafetyTab(this.systemMetrics, this.riskEventBuffer, emptyLog,
+                this.managementRegistrar);
+        UI.getCurrent().add(safetyTab);
+
+        safetyTab.refresh(Window.LAST_5M);
+
+        assertThat(safetyTab.getElement().getTextRecursively()).contains("No management tool calls or MCP changes "
+                + "yet. Every saip_ tool call an AI client makes, and every MCP server, exposure or access change "
+                + "a person makes in the app, is recorded here and kept across restarts.");
+    }
 }

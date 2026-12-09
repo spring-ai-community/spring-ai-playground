@@ -21,12 +21,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 public record ManagementTool(String name, String description, String category, Class<?> inputType,
                              Class<?> dataType, ApprovalLevel level, boolean idempotent, boolean openWorld,
                              Function<Map<String, Object>, ManagementApproval> approval,
-                             BiFunction<Map<String, Object>, ManagementCaller, ManagementResult> handler) {
+                             BiFunction<Map<String, Object>, ManagementCaller, ManagementResult> handler,
+                             Consumer<Map<String, Object>> abandonment) {
 
     private static final JsonMapper ARGUMENT_MAPPER = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -39,6 +41,10 @@ public record ManagementTool(String name, String description, String category, C
 
     public ManagementResult handle(Map<String, Object> arguments, ManagementCaller caller) {
         return this.handler.apply(arguments, caller);
+    }
+
+    public void abandon(Map<String, Object> arguments) {
+        this.abandonment.accept(arguments);
     }
 
     public static <I> Builder<I> named(String name, String category, Class<I> inputType) {
@@ -56,6 +62,7 @@ public record ManagementTool(String name, String description, String category, C
         private boolean idempotent;
         private boolean openWorld;
         private Function<I, ManagementApproval> approval;
+        private Consumer<I> abandonment = input -> { };
 
         private Builder(String name, String category, Class<I> inputType) {
             this.name = name;
@@ -101,12 +108,18 @@ public record ManagementTool(String name, String description, String category, C
             return this;
         }
 
+        public Builder<I> whenNotRun(Consumer<I> cleanup) {
+            this.abandonment = cleanup;
+            return this;
+        }
+
         public ManagementTool handle(BiFunction<I, ManagementCaller, ManagementResult> handler) {
             Function<Map<String, Object>, ManagementApproval> planner = arguments ->
                     this.approval == null ? ManagementApproval.READ_ONLY : this.approval.apply(convert(arguments));
             return new ManagementTool(this.name, this.description, this.category, this.inputType, this.dataType,
                     this.level, this.idempotent, this.openWorld, planner,
-                    (arguments, caller) -> handler.apply(convert(arguments), caller));
+                    (arguments, caller) -> handler.apply(convert(arguments), caller),
+                    arguments -> this.abandonment.accept(convert(arguments)));
         }
 
         private I convert(Map<String, Object> arguments) {

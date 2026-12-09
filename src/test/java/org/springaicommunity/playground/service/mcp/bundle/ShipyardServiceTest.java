@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.chat.ChatService;
+import org.springaicommunity.playground.service.management.ManagementAuditLog;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
@@ -99,6 +100,9 @@ class ShipyardServiceTest {
     @Autowired
     private ConsoleHandoffClient consoleHandoffClient;
 
+    @Autowired
+    private ManagementAuditLog managementAuditLog;
+
     @TempDir
     Path home;
 
@@ -124,7 +128,7 @@ class ShipyardServiceTest {
                 this.freshnessService, this.configuredBundleExporter, this.mcpClientService,
                 this.mcpServerInfoService, this.compositionService, this.chatService, this.vectorStoreService,
                 this.toolSpecService, this.activationCalculator, this.toolSpecPersistenceService,
-                this.consoleHandoffClient);
+                this.consoleHandoffClient, this.managementAuditLog);
     }
 
     private ShipyardService absentContainers() {
@@ -235,6 +239,22 @@ class ShipyardServiceTest {
     }
 
     @Test
+    void rebuildingKeepsTheShippedNameOfAToolThatIsExposedUnderAnother() {
+        McpComposition.Member exposed = new McpComposition.Member("srv", "tool", "srv_tool", null, false, "new-hash");
+        McpComposition.Member shipped = new McpComposition.Member("srv", "tool", "slow_look", "Slow", true, "old-hash");
+        this.compositionService.upsertExposed(List.of(exposed), RiskLevel.L5);
+        try {
+            ShipRequest prefill = new ShipRequest("draft-test", null, null, List.of(TOOL_ID), Transport.HTTP, null,
+                    null, List.of(shipped), null);
+
+            assertThat(absentContainers().draft(prefill).proxiedChoices()).containsExactly(
+                    new McpComposition.Member("srv", "tool", "slow_look", "Slow", true, "new-hash"));
+        } finally {
+            this.compositionService.upsertExposed(List.of(), RiskLevel.L5);
+        }
+    }
+
+    @Test
     void modelsAreDerivedFromThisAppsProviders() {
         ShipyardService service = absentContainers();
 
@@ -293,6 +313,30 @@ class ShipyardServiceTest {
                     assertThat(info.serverName()).isEqualTo(SERVER_NAME);
                     assertThat(info.connectionAsJson()).contains("http://127.0.0.1:18400").doesNotContain("Bearer");
                 });
+    }
+
+    @Test
+    void addingAServerToThisAppIsRecordedAsAPersonChange() {
+        long before = System.currentTimeMillis();
+
+        absentContainers().addToThisApp(SERVER_NAME);
+
+        assertThat(this.managementAuditLog.latest(before, 50)).anySatisfy(entry -> {
+            assertThat(entry.client()).isEqualTo(ManagementAuditLog.PERSON);
+            assertThat(entry.tool()).isEqualTo("app:mcp.save");
+            assertThat(entry.summary()).contains(SERVER_NAME);
+        });
+    }
+
+    @Test
+    void refreshingAnAddedServerAfterARestartIsNotRecordedAsAPersonChange() {
+        addConnection("http://127.0.0.1:18400", "Bearer old-token");
+        long before = System.currentTimeMillis();
+
+        runningContainer().onServerStarted(new ShipyardServerStarted(SERVER_NAME));
+
+        assertThat(this.managementAuditLog.latest(before, 50))
+                .noneSatisfy(entry -> assertThat(entry.summary()).contains(SERVER_NAME));
     }
 
     private void addConnection(String url, String authorization) {

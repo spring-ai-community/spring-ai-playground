@@ -19,9 +19,11 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.AuditJournal;
 import org.springaicommunity.playground.observability.BoundedRingBuffer;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer.RiskEvent;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -30,6 +32,7 @@ import java.util.List;
 public class ManagementAuditLog extends BoundedRingBuffer<ManagementAuditLog.Entry> {
 
     public static final String RISK_EVENT_TYPE = "MANAGEMENT";
+    public static final String PERSON = "person (app UI)";
 
     private static final Logger logger = LoggerFactory.getLogger(ManagementAuditLog.class);
     private static final int MIN_CAPACITY = 10;
@@ -40,16 +43,30 @@ public class ManagementAuditLog extends BoundedRingBuffer<ManagementAuditLog.Ent
 
     private final McpRiskEventRingBuffer riskEvents;
     private final MeterRegistry meterRegistry;
+    private final AuditJournal journal;
 
     public ManagementAuditLog(SpringAiPlaygroundOptions options, McpRiskEventRingBuffer riskEvents,
             MeterRegistry meterRegistry) {
+        this(options, riskEvents, meterRegistry, AuditJournal.off());
+    }
+
+    @Autowired
+    public ManagementAuditLog(SpringAiPlaygroundOptions options, McpRiskEventRingBuffer riskEvents,
+            MeterRegistry meterRegistry, AuditJournal journal) {
         super(options.management().auditCapacity(), MIN_CAPACITY);
         this.riskEvents = riskEvents;
         this.meterRegistry = meterRegistry;
+        this.journal = journal;
+        journal.latest(AuditJournal.MANAGEMENT, Entry.class, this.capacity).forEach(this::addWithEviction);
+    }
+
+    public void recordPersonChange(String action, ApprovalLevel level, String summary) {
+        record(new Entry(System.currentTimeMillis(), PERSON, action, level, ManagementOutcome.OK, summary, 0L));
     }
 
     public void record(Entry entry) {
         addWithEviction(entry);
+        this.journal.append(AuditJournal.MANAGEMENT, entry);
         logger.info("mgmt.call client={} tool={} level={} outcome={} durationMs={} summary={}", entry.client(),
                 entry.tool(), entry.level(), entry.outcome(), entry.durationMs(), entry.summary());
         this.meterRegistry.counter("saip.mgmt.call", "tool", entry.tool(), "outcome", entry.outcome().name())

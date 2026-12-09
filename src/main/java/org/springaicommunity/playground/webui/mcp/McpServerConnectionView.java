@@ -69,7 +69,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.Executors;
 
 import static org.springaicommunity.playground.webui.mcp.McpServerView.MCP_CONNECTION_SELECT_EVENT;
 
@@ -667,7 +666,7 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
     private void schedulePing(McpServerInfo info) {
         UI ui = VaadinUtils.getUi(this);
         if (ui == null) return;
-        Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
+        Thread.ofVirtual().name("mcp-status-ping").start(() -> {
             StatusEntry before = mcpClientService.getStatus(info);
             StatusEntry after = mcpClientService.pingAndUpdateStatus(info);
             if (!Objects.equals(before, after)) {

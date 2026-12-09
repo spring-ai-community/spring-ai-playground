@@ -111,6 +111,22 @@ class McpExposureServiceTest {
     }
 
     @Test
+    void aPoisonedDescriptionIsCarriedInThePlanAndWarnedAbout() {
+        when(riskEvaluator.evaluateTool(any(), any(Tool.class))).thenReturn(new ToolRiskView(RiskLevel.L2,
+                RiskLevel.L2, RiskLevel.L2, null, new ScanResult(false, List.of(new McpToolPoisoningScanner.Match(
+                        McpToolPoisoningScanner.PatternId.HIDDEN_INSTRUCTION, "ignore", 0)))));
+
+        ExposurePlan plan = service.plan(add(ServerSelection.of("wiki", List.of(ToolPick.of("read_structure")),
+                HitlPolicy.ALL_TOOLS)));
+
+        assertThat(plan.accepted()).isTrue();
+        assertThat(plan.members()).singleElement()
+                .satisfies(member -> assertThat(member.poisoning()).containsExactly("HIDDEN_INSTRUCTION"));
+        assertThat(plan.warnings()).singleElement().asString()
+                .contains("wiki_read_structure", "HIDDEN_INSTRUCTION");
+    }
+
+    @Test
     void severalServersAreCombinedWithTheirOwnHitlRules() {
         ExposurePlan plan = service.plan(add(
                 ServerSelection.of("wiki", List.of(ToolPick.of("read_structure"), ToolPick.of("read_contents")),
@@ -308,6 +324,31 @@ class McpExposureServiceTest {
                 List.of(ToolPick.of("read_structure"), ToolPick.of("read_contents")), null)));
 
         assertThat(outcome.withheld()).containsExactly("wiki_read_structure");
+    }
+
+    @Test
+    void aPlanThatChangedSinceItWasApprovedIsNotCommitted() {
+        ExposureChange change = add(ServerSelection.allTools("wiki", null));
+        ExposurePlan approved = service.plan(change);
+        offer(wiki, "write_page", RiskLevel.L2);
+
+        ExposureOutcome outcome = service.commit(change, approved);
+
+        assertThat(outcome.applied()).isFalse();
+        assertThat(outcome.plan().accepted()).isFalse();
+        assertThat(outcome.plan().rejections()).extracting(ExposurePlan.Rejection::reason)
+                .anyMatch(reason -> reason.contains("changed while waiting for approval"));
+        verify(exposedToolService, never()).apply(any(), any(), anySet());
+    }
+
+    @Test
+    void theApprovedPlanIsCommittedWhenNothingChanged() {
+        ExposureChange change = add(ServerSelection.allTools("wiki", null));
+        ExposurePlan approved = service.plan(change);
+
+        ExposureOutcome outcome = service.commit(change, approved);
+
+        assertThat(outcome.applied()).isTrue();
     }
 
     @Test

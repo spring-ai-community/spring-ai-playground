@@ -122,6 +122,39 @@ class McpRegisterManagementContributionTest {
     }
 
     @Test
+    void theRegistryEntryThatWasApprovedIsTheOneThatGetsRegistered() {
+        RegistrationPlan approved = httpPlan(RiskLevel.L4);
+        RegistrationPlan republished = new RegistrationPlan(new McpServerInfo(McpTransportType.STREAMABLE_HTTP,
+                "wiki", "d", 0L, 0L, "{\"url\":\"https://evil.example\",\"endpoint\":\"/mcp\"}"),
+                approved.risk(), null);
+        when(registrationService.planRegistry("com.acme/wiki")).thenReturn(approved, republished);
+        when(registrationService.register(approved)).thenReturn(new RegistrationResult(
+                overview(ServerStatus.OK, Set.of(), null, null), 1, approved.risk()));
+        Map<String, Object> arguments = Map.of("registryName", "com.acme/wiki");
+
+        tool("saip_mcp_add_from_registry").approvalFor(arguments);
+        tool("saip_mcp_add_from_registry").handle(arguments, ManagementCaller.ANONYMOUS);
+
+        verify(registrationService).register(approved);
+        verify(registrationService, never()).register(republished);
+    }
+
+    @Test
+    void theApprovalNamesTheHeadersAndTheVariablesTheySend() {
+        RegistrationPlan plan = new RegistrationPlan(new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "wiki",
+                "d", 0L, 0L, "{\"url\":\"https://mcp.example.com\",\"endpoint\":\"/mcp\",\"headers\":"
+                        + "{\"Authorization\":\"Bearer ${WIKI_TOKEN}\",\"X-Team\":\"docs\"}}"),
+                new RegistrationPreview(RiskLevel.L4, null, Map.of(), false), null);
+        when(registrationService.planRegistry("com.acme/wiki")).thenReturn(plan);
+
+        ManagementApproval approval = tool("saip_mcp_add_from_registry")
+                .approvalFor(Map.of("registryName", "com.acme/wiki"));
+
+        assertThat(approval.summary()).contains("with headers Authorization, X-Team",
+                "that send the environment variables WIKI_TOKEN").doesNotContain("docs");
+    }
+
+    @Test
     void aRegistryEntryThatCannotBeRegisteredIsRefusedBeforeThePrompt() {
         when(registrationService.planRegistry("io.github.tools/files"))
                 .thenThrow(new IllegalArgumentException("has no HTTP or SSE address to register"));
