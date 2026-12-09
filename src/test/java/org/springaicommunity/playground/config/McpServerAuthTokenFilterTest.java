@@ -81,6 +81,30 @@ class McpServerAuthTokenFilterTest {
     }
 
     @Test
+    void browserInspectorPassesPreflightAndReadsTheUnauthorizedAnswer() throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        URI mcpUri = URI.create("http://127.0.0.1:" + this.port + "/mcp");
+        HttpResponse<String> preflight = client.send(HttpRequest.newBuilder(mcpUri)
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header(HttpHeaders.ORIGIN, "https://aljal.kr")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization, content-type, mcp-protocol-version")
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(preflight.statusCode()).isEqualTo(204);
+        assertThat(preflight.headers().firstValue(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).hasValue("https://aljal.kr");
+
+        HttpResponse<String> unauthorized = client.send(HttpRequest.newBuilder(mcpUri)
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                .header(HttpHeaders.ORIGIN, "https://aljal.kr")
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(unauthorized.statusCode()).isEqualTo(401);
+        assertThat(unauthorized.headers().firstValue(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).hasValue("https://aljal.kr");
+        assertThat(unauthorized.headers().firstValue(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS).orElseThrow())
+                .contains("WWW-Authenticate");
+    }
+
+    @Test
     void nonMcpPathsStayOpen() throws Exception {
         assertThat(get("/actuator/health", null).statusCode()).isNotEqualTo(401);
     }

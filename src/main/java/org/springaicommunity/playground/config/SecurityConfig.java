@@ -16,11 +16,13 @@
 package org.springaicommunity.playground.config;
 
 import com.vaadin.flow.spring.security.VaadinSecurityConfigurer;
+import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.console.ConsoleAccessService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleReadiness;
 import org.springaicommunity.playground.service.oauth.McpClientRegistrationRepository;
 import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticRegistrationService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -52,7 +54,9 @@ public class SecurityConfig {
             McpServerAuthTokenService authTokenService, BundleReadiness bundleReadiness, UiProperties uiProperties,
             McpClientRegistrationRepository clientRegistrationRepository,
             McpOAuthAutomaticRegistrationService automaticRegistration,
-            ConsoleAccessService consoleAccessService) throws Exception {
+            ConsoleAccessService consoleAccessService, SpringAiPlaygroundOptions playgroundOptions,
+            @Value("${spring.ai.playground.desktop.shutdown-token:}") String shutdownToken,
+            @Value("${server.address:}") String serverAddress) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/mcp", "/mcp/**", "/sse", "/sse/**", "/actuator/**",
                         "/oauth2/authorization/**", "/login/oauth2/code/**",
@@ -62,11 +66,14 @@ public class SecurityConfig {
 
         http.csrf(csrf -> csrf.disable());
 
+        http.addFilterBefore(new McpServerCorsFilter(playgroundOptions.mcpServer().cors(), authTokenService,
+                serverAddress), OAuth2AuthorizationRequestRedirectFilter.class);
         http.addFilterBefore(new UiAccessFilter(uiProperties), AuthorizationFilter.class);
         http.addFilterBefore(new ConsoleAccessFilter(uiProperties, consoleAccessService),
                 OAuth2AuthorizationRequestRedirectFilter.class);
         http.addFilterBefore(new BundleReadinessFilter(bundleReadiness), AuthorizationFilter.class);
         http.addFilterBefore(new McpServerAuthTokenFilter(authTokenService), AuthorizationFilter.class);
+        http.addFilterBefore(new ShutdownRequestFilter(shutdownToken), AuthorizationFilter.class);
 
         http.oauth2Client(client -> client.authorizationCodeGrant(grant -> grant
                 .authorizationRequestResolver(authorizationRequestResolver(clientRegistrationRepository,

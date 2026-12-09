@@ -162,4 +162,29 @@ class SpringAiPlaygroundOptionsBindingTest {
         assertThat(management.auditCapacity()).isEqualTo(500);
     }
 
+    @Test
+    void mcpServerCorsBindsFromEitherEnvironmentVariableSpelling() {
+        SpringAiPlaygroundOptions compact = bindFromEnvironmentVariables(Map.of(
+                "SPRING_AI_PLAYGROUND_MCPSERVER_CORS_ALLOWEDORIGINS",
+                "https://inspector.example, https://other.example ,",
+                "SPRING_AI_PLAYGROUND_MCPSERVER_CORS_ENABLED", "false"));
+        SpringAiPlaygroundOptions underscored = bindFromEnvironmentVariables(Map.of(
+                "SPRING_AI_PLAYGROUND_MCP_SERVER_CORS_ALLOWED_ORIGINS", "https://inspector.example",
+                "SPRING_AI_PLAYGROUND_MCP_SERVER_CORS_ENABLED", "false"));
+
+        assertThat(compact.mcpServer().cors().allowedOrigins())
+                .containsExactly("https://inspector.example", "https://other.example");
+        assertThat(compact.mcpServer().cors().enabled()).isFalse();
+        assertThat(underscored.mcpServer().cors().allowedOrigins()).containsExactly("https://inspector.example");
+        assertThat(underscored.mcpServer().cors().enabled()).isFalse();
+    }
+
+    @Test
+    void mcpServerCorsIsOnWithNoListedOriginsByDefault() {
+        SpringAiPlaygroundOptions options = bindFromEnvironmentVariables(Map.of(
+                "SPRING_AI_PLAYGROUND_MCPSERVER_COMPOSEDTOOLSMAXRISK", "L2"));
+
+        assertThat(options.mcpServer().cors().enabled()).isTrue();
+        assertThat(options.mcpServer().cors().allowedOrigins()).isEmpty();
+    }
 }

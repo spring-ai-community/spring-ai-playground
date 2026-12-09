@@ -33,6 +33,12 @@ function isNewer(remote, local) {
   return false;
 }
 
+function isOfferedVersionNewer(offered, current) {
+  const remote = parseTag(offered);
+  const local = parseTag(current);
+  return Boolean(remote && local && remote.stage !== STAGE_UNKNOWN && isNewer(remote, local));
+}
+
 function fetchLatestRelease() {
   return new Promise((resolve, reject) => {
     const request = net.request({
@@ -147,6 +153,9 @@ async function downloadUpdatePackage(onProgress) {
   if (!autoUpdater) throw new Error('Automatic install is unavailable on this platform.');
   const check = await autoUpdater.checkForUpdates();
   if (!check || !check.updateInfo) throw new Error('No update metadata is published for the latest release.');
+  if (!isOfferedVersionNewer(check.updateInfo.version, app.getVersion())) {
+    throw new Error(`The published update ${check.updateInfo.version} is not newer than ${app.getVersion()}.`);
+  }
   const progressHandler = onProgress ? (progress) => onProgress(progress) : null;
   if (progressHandler) autoUpdater.on('download-progress', progressHandler);
   try {
@@ -165,6 +174,7 @@ module.exports = {
   checkForUpdate,
   parseTag,
   isNewer,
+  isOfferedVersionNewer,
   supportsAutoInstall,
   downloadUpdatePackage,
   GH_REPO,

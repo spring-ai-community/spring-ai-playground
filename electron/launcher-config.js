@@ -6,6 +6,7 @@ const SERVER_READY_TIMEOUT_MS = 2 * 60 * 1000;
 const UI_READY_GRACE_TIMEOUT_MS = 3 * 60 * 1000;
 
 const PRELOAD_PATH = path.join(__dirname, 'preload.js');
+const MAIN_WINDOW_PRELOAD_PATH = path.join(__dirname, 'main-window-preload.js');
 const OLLAMA_MANAGER_PRELOAD_PATH = path.join(__dirname, 'ollama-manager-preload.js');
 const SPLASH_PATH = path.join(__dirname, 'splash.html');
 const CONFIG_EDITOR_PATH = path.join(__dirname, 'config-editor.html');
@@ -298,11 +299,24 @@ const MIME_TYPES = {
   '.svg':  'image/svg+xml',
 };
 
+function launcherAssetPath(requestUrl) {
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent(String(requestUrl || '/').split('?')[0]);
+  } catch {
+    return null;
+  }
+  if (urlPath.includes('\0')) return null;
+  const root = path.resolve(__dirname);
+  const filePath = path.resolve(root, '.' + path.posix.normalize('/' + (urlPath === '/' ? 'index.html' : urlPath)));
+  return filePath.startsWith(root + path.sep) ? filePath : null;
+}
+
 function startTempServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
-      const urlPath = req.url.split('?')[0];
-      const filePath = path.join(__dirname, urlPath === '/' ? 'index.html' : urlPath);
+      const filePath = launcherAssetPath(req.url);
+      if (!filePath) { res.writeHead(404); res.end('Not found'); return; }
       const ext = path.extname(filePath);
       const contentType = MIME_TYPES[ext] || 'text/plain';
 
@@ -339,6 +353,8 @@ module.exports = {
   SERVER_READY_TIMEOUT_MS,
   UI_READY_GRACE_TIMEOUT_MS,
   PRELOAD_PATH,
+  MAIN_WINDOW_PRELOAD_PATH,
+  launcherAssetPath,
   OLLAMA_MANAGER_PRELOAD_PATH,
   SPLASH_PATH,
   CONFIG_EDITOR_PATH,

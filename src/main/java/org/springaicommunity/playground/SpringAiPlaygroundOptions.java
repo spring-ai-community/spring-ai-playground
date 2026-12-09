@@ -42,7 +42,7 @@ public record SpringAiPlaygroundOptions(@NestedConfigurationProperty ToolStudio 
     @ConstructorBinding
     public SpringAiPlaygroundOptions {
         if (builtInMcpServer == null) builtInMcpServer = new BuiltInMcpServer(null, null, null);
-        if (mcpServer == null) mcpServer = new McpServer(null, null, null);
+        if (mcpServer == null) mcpServer = new McpServer(null, null, null, null);
         if (hitl == null) hitl = new Hitl(null);
         if (shipyard == null) shipyard = new Shipyard(null, null, null, null, null);
         if (management == null) management = new Management(null, null, null, null, null);
@@ -75,7 +75,7 @@ public record SpringAiPlaygroundOptions(@NestedConfigurationProperty ToolStudio 
             if (auditCapacity == null || auditCapacity <= 0) auditCapacity = DEFAULT_AUDIT_CAPACITY;
         }
 
-        public static final Set<String> OPT_IN_CATEGORIES = Set.of("mcp-register");
+        public static final Set<String> OPT_IN_CATEGORIES = Set.of("mcp-register", "mcp-call");
 
         public boolean categoryEnabled(String category) {
             return this.tools.isEmpty() ? !OPT_IN_CATEGORIES.contains(category) : this.tools.contains(category);
@@ -157,14 +157,24 @@ public record SpringAiPlaygroundOptions(@NestedConfigurationProperty ToolStudio 
         }
     }
 
-    public record McpServer(RiskLevel composedToolsMaxRisk, List<ComposedTool> composedTools, String authToken) {
+    public record McpServer(RiskLevel composedToolsMaxRisk, List<ComposedTool> composedTools, String authToken,
+                            @NestedConfigurationProperty Cors cors) {
         public McpServer {
             if (composedToolsMaxRisk == null) composedToolsMaxRisk = RiskLevel.L5;
             composedTools = composedTools == null ? List.of() : List.copyOf(composedTools);
+            if (cors == null) cors = new Cors(null, null);
         }
 
         public boolean authTokenRequired() {
             return authToken != null && !authToken.isBlank();
+        }
+    }
+
+    public record Cors(Boolean enabled, List<String> allowedOrigins) {
+        public Cors {
+            if (enabled == null) enabled = true;
+            allowedOrigins = allowedOrigins == null ? List.of()
+                    : allowedOrigins.stream().map(String::strip).filter(origin -> !origin.isEmpty()).toList();
         }
     }
 

@@ -26,6 +26,7 @@ import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 final class FileUploadInterceptor implements AgentRoundInterceptor {
 
@@ -33,6 +34,7 @@ final class FileUploadInterceptor implements AgentRoundInterceptor {
 
     private static final Logger logger = LoggerFactory.getLogger(FileUploadInterceptor.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final Pattern ACCEPT_LIST = Pattern.compile("[\\w.*/+-]+(\\s*,\\s*[\\w.*/+-]+)*");
 
     private final MeterRegistry meterRegistry;
 
@@ -86,7 +88,9 @@ final class FileUploadInterceptor implements AgentRoundInterceptor {
             try {
                 JsonNode node = MAPPER.readTree(arguments);
                 if (node.has("prompt") && node.get("prompt").isTextual()) prompt = node.get("prompt").asText();
-                if (node.has("accept") && node.get("accept").isTextual()) accept = node.get("accept").asText();
+                String requestedAccept = node.has("accept") && node.get("accept").isTextual()
+                        ? node.get("accept").asText().strip() : null;
+                if (requestedAccept != null && ACCEPT_LIST.matcher(requestedAccept).matches()) accept = requestedAccept;
             } catch (RuntimeException ignore) {
             }
         }

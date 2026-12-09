@@ -7,6 +7,8 @@ const path = require('node:path');
 const {
   consoleLaunchTarget, consoleNavigationAction, pinnedOriginAfter, consolePermissionAllowed, loggableUrl,
   ipcAllowedFor, mainWindowOpenTarget, isAiAppLink, consoleChildOpenGoesToBrowser, reuseConsoleWindow,
+  blankPopupLinkAllowed,
+  mainWindowMayInvoke, mainWindowNavigationAction, externalOpenAllowed,
 } = require('../console-window');
 
 const ROOT = 'http://localhost:51234';
@@ -47,8 +49,9 @@ test('before the console answers, the window only follows the launch link and ne
   assert.equal(consoleNavigationAction(`${ROOT}/ui/console/cafe-desk`, unpinned), 'allow');
   assert.equal(consoleNavigationAction(`${ROOT}/shipyard`, unpinned), 'focus-root', 'the link on a failure page');
   assert.equal(consoleNavigationAction(`${ROOT}/`, unpinned), 'focus-root');
-  assert.equal(consoleNavigationAction(`${ROOT}/ui/console/cafe-desk`, { rootUrl: ROOT, pinnedOrigin: 'http://localhost:18282' }),
-    'focus-root', 'a pinned window does not go back through the root');
+  const pinned = { rootUrl: ROOT, pinnedOrigin: 'http://localhost:18282' };
+  assert.equal(consoleNavigationAction(`${ROOT}/ui/console/cafe-desk`, pinned), 'focus-root',
+    'a pinned window does not go back through the root');
 });
 
 test('a failed load is logged without its query string', () => {
@@ -90,7 +93,9 @@ test('the app ipc guard is installed before the first handler and asks ipcAllowe
   const guard = source.indexOf('ipcMain.handle = ');
   const firstHandler = source.indexOf('ipcMain.handle(');
   assert.ok(guard > 0 && firstHandler > guard);
-  assert.ok(/if \(!ipcAllowedFor\(event\.sender\.id, consoleWebContentsIds\)\)/.test(source.slice(guard, firstHandler)));
+  const guardSource = source.slice(guard, firstHandler);
+  assert.ok(/if \(!ipcAllowedFor\(event\.sender\.id, consoleWebContentsIds\)\)/.test(guardSource));
+  assert.ok(/if \(!ipcAllowedFor\(event\.sender\.id, popupWebContentsIds\)\)/.test(guardSource));
 });
 
 test('the main window sends a launch link to a console window and everything else to the browser', () => {
@@ -102,9 +107,27 @@ test('the main window sends a launch link to a console window and everything els
   assert.deepEqual(mainWindowOpenTarget('http://evil.example/ui/console/cafe-desk', ROOT), { action: 'external' });
 });
 
+test('a blank window from the main window is opened for printing and chart links', () => {
+  assert.deepEqual(mainWindowOpenTarget('about:blank', ROOT), { action: 'blank' });
+  assert.deepEqual(mainWindowOpenTarget('', ROOT), { action: 'blank' });
+  assert.deepEqual(mainWindowOpenTarget('about:blank#x', ROOT), { action: 'external' });
+  assert.equal(blankPopupLinkAllowed('https://echarts.example/'), true);
+  assert.equal(blankPopupLinkAllowed('file:///etc/passwd'), false);
+  assert.equal(blankPopupLinkAllowed('javascript:alert(1)'), false);
+  assert.equal(blankPopupLinkAllowed('vscode:mcp/install'), false);
+});
+
+test('a console name follows the server name rule without a length limit', () => {
+  const longName = 'a'.repeat(100);
+  assert.equal(consoleLaunchTarget(`${ROOT}/ui/console/${longName}`, ROOT).serverName, longName);
+  assert.equal(consoleLaunchTarget(`${ROOT}/ui/console/.hidden`, ROOT), null);
+  assert.equal(consoleLaunchTarget(`${ROOT}/ui/console/a%20b`, ROOT), null);
+});
+
 test('only the install links of AI apps leave the main window for the operating system', () => {
   for (const url of ['vscode:mcp/install?%7B%7D', 'vscode-insiders:mcp/install?%7B%7D', 'lmstudio://add_mcp?name=a',
-    'cursor://anysphere.cursor-deeplink/mcp/install?name=a', 'goose://extension?url=a', 'trae://trae.ai-ide/mcp-import']) {
+    'cursor://anysphere.cursor-deeplink/mcp/install?name=a', 'goose://extension?url=a',
+    'trae://trae.ai-ide/mcp-import']) {
     assert.equal(isAiAppLink(url), true, url);
   }
   for (const url of [`${ROOT}/mcp-server`, 'https://docs.example/', 'file:///etc/passwd', 'javascript:alert(1)',
@@ -156,4 +179,40 @@ test('a missing or closed console window is not reused', () => {
   assert.equal(reuseConsoleWindow(destroyed, launch, pinnedOrigins), false);
   assert.deepEqual(destroyed.calls, []);
   assert.equal(pinnedOrigins.get('cafe-desk'), 'http://localhost:18282');
+});
+
+test('the main window may only call the channels its pages use', () => {
+  for (const channel of ['calendar:open-ics', 'config:open-section', 'stt:transcribe']) {
+    assert.equal(mainWindowMayInvoke(channel), true, channel);
+  }
+  for (const channel of ['config:launch', 'config:save', 'config:load', 'stt:download-model',
+    'app:restart-to-config']) {
+    assert.equal(mainWindowMayInvoke(channel), false, channel);
+  }
+});
+
+test('the main window preload exposes exactly the channels the main process allows', () => {
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'main-window-preload.js'), 'utf8');
+  const listed = preload.match(/ALLOWED_INVOKE = new Set\(\[([^\]]*)\]\)/)[1].match(/'[^']+'/g)
+    .map((quoted) => quoted.slice(1, -1));
+  assert.deepEqual(listed.filter((channel) => !mainWindowMayInvoke(channel)), []);
+  assert.equal(listed.length, 3);
+});
+
+test('the main window stays on the app and sends other addresses out', () => {
+  assert.equal(mainWindowNavigationAction(`${ROOT}/chat`, ROOT), 'allow');
+  assert.equal(mainWindowNavigationAction('https://attacker.example/', ROOT), 'external');
+  assert.equal(mainWindowNavigationAction('http://localhost:9999/', ROOT), 'external');
+  assert.equal(mainWindowNavigationAction('vscode:mcp/install?x', ROOT), 'external');
+  assert.equal(mainWindowNavigationAction('file:///etc/passwd', ROOT), 'deny');
+  assert.equal(mainWindowNavigationAction('javascript:alert(1)', ROOT), 'deny');
+});
+
+test('only web, mail and AI app links are opened outside the app', () => {
+  assert.equal(externalOpenAllowed('https://example.com'), true);
+  assert.equal(externalOpenAllowed('mailto:someone@example.com'), true);
+  assert.equal(externalOpenAllowed('cursor:anysphere.cursor-deeplink/mcp/install'), true);
+  assert.equal(externalOpenAllowed('file:///Applications/Calculator.app'), false);
+  assert.equal(externalOpenAllowed('smb://host/share'), false);
+  assert.equal(externalOpenAllowed('not a url'), false);
 });
