@@ -31,7 +31,7 @@ sequenceDiagram
 
 - The management surface on and a client connected with elicitation support ([Tutorial 18, sections 1 and 2](18-ai-authors-a-tool.md#token)). The `chat` category is on by default.
 - A chat model that answers in the app (the default `qwen3.5:4b` does).
-- For section 3, one exposed tool that needs approval: DeepWiki's `read_wiki_structure` exposed with HITL as in [Tutorial 20](20-ai-registers-an-mcp-server.md) (this walkthrough exposed it under its default name `deepwiki_read_wiki_structure`; Tutorial 20 uses the alias `wiki_outline`), or any tool with **Human approval** on.
+- For section 3, one exposed tool that needs approval: DeepWiki's `read_wiki_structure` exposed with HITL as in [Tutorial 20](20-ai-registers-an-mcp-server.md) (this walkthrough exposed it under its default name `deepwiki_read_wiki_structure`; Tutorial 20 uses the alias `wiki_outline`), or any tool with **Human-in-the-loop** set to **Required**.
 
 ## 1. A turn with no tools { #ask }
 
@@ -58,24 +58,24 @@ saip_chat_ask {"prompt": "What word did you just reply with? Answer with that wo
 
 ## 2. A turn with a tool { #tools }
 
-`tools` names the published or exposed tools the turn may call. A new conversation gets none unless they are named; an existing one keeps its own settings unless `tools` or `ragSourceId` is given.
+`tools` names the tools the turn may call, and the turn gets only those. They must be exposed on the built-in MCP server, because a chat turn calls tools through it; `getCurrentTime` is one of the five tools exposed out of the box (`saip_tools_get_exposure` lists them). A new conversation gets no tools unless they are named; an existing one keeps its own settings unless `tools` or `ragSourceId` is given.
 
 ```
-saip_chat_ask {"prompt": "What time is it in UTC right now? Use the getCurrentTime tool and answer with the time.",
+saip_chat_ask {"prompt": "Use the getCurrentTime tool, then give the current time in UTC.",
                "tools": ["getCurrentTime"]}
 ```
 
 ```
-Answered in 27742 ms with 2 tool call(s); conversation Chat-c57dc880-....
-toolCalls: toolSearchTool {"query":"getCurrentTime"} -> ["getCurrentTime"]
-           getCurrentTime {} -> "2026-10-22T20:45:41.371+09:00"
-answer: The current UTC time is **2026-10-22T11:45:41.371Z**.
-promptTokens 2725, completionTokens 302
+Answered in 15385 ms with 2 tool call(s); conversation Chat-41e40b7f-....
+toolCalls: getCurrentTime {} -> "2026-12-13T16:46:08.611+09:00"
+           getCurrentTime {"timeZone":"UTC"} -> "2026-12-13T07:46:13.914+00:00"
+answer: Current time in UTC: **2026-12-13T07:46:13.914+00:00**
+promptTokens 2317, completionTokens 535
 ```
 
-Two calls, because the default preset has [dynamic tool discovery](../features/agentic-chat/dynamic-tool-discovery.md) on: the model first searches for the tool, then calls it. `toolCalls` carries every call with its arguments and a short outcome, so the outer agent can show its own user what happened inside. `ragSourceId` adds a knowledge source in the same way: a pipeline id from `saip_knowledge_list_pipelines` or `doc:<documentId>` from `saip_knowledge_list_documents`.
+The model called the named tool twice, the second time with the time zone it was asked for. It did not search for other tools: naming tools limits the turn to them even when the default preset has [dynamic tool discovery](../features/agentic-chat/dynamic-tool-discovery.md) on. `toolCalls` carries every call with its arguments and a short outcome, so the outer agent can show its own user what happened inside. `ragSourceId` adds a knowledge source in the same way: a pipeline id from `saip_knowledge_list_pipelines` or `doc:<documentId>` from `saip_knowledge_list_documents`.
 
-Open **Agentic Chat**: the history lists the conversations, and the one above renders with its **MCP TOOLS** process detail (2 calls, the tool names), the token counts and the answer, as if typed in the box.
+Open **Agentic Chat**: the history lists the conversations, and the one above renders with its **MCP TOOLS** process detail (2 calls of `getCurrentTime`), the token counts and the answer, as if typed in the box.
 
 ## 3. A tool that needs your approval { #approve }
 
@@ -101,6 +101,7 @@ The wait is the one [approval wait](../features/human-in-the-loop.md#wait) every
 ## 4. What the app refuses on its own { #refusals }
 
 - **Unknown tools.** `tools: ["nope"]` is refused with `Unknown tool(s) [nope]. Use the names of published or exposed tools; saip_tools_list shows them.` Drafts are not callable.
+- **Published tools that are not exposed.** `tools: ["convertUnits"]` is refused with `Tool(s) [convertUnits] are published but not exposed on the built-in MCP server, and a chat turn calls tools through it. saip_tools_set_exposure exposes them.`
 - **Management tools.** `tools: ["saip_chat_ask"]` is refused the same way: `saip_` names are never chat tools, so a turn cannot start another turn.
 - **Unknown or locked conversations.** `Conversation 'Chat-missing' does not exist. Leave conversationId out to start a new one.`; a conversation from another provider is read-only.
 - **Models.** `model` must be one of the app's models and downloaded; an existing conversation keeps its model, and asking for another is refused by name.

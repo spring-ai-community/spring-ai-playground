@@ -68,5 +68,15 @@
   "id": "95dHiubJcUE",
   "kicker": "EP 11",
   "title": "An AI builds RAG knowledge and ships it as a server"
+ },
+ "ep12": {
+  "id": "PyWjY4tkr8A",
+  "kicker": "EP 12",
+  "title": "Manage a shipped server from its own console"
+ },
+ "ep13": {
+  "id": "_ADkfVv6dH8",
+  "kicker": "EP 13",
+  "title": "Monitor a GenAI app with OpenTelemetry"
  }
 }

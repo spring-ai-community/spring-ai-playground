@@ -1,84 +1,93 @@
 videos: ep7
-description: Tutorial 2 - connect an external MCP server (Streamable HTTP / STDIO / SSE / OAuth 2.1) and validate the schema in the Inspector before relying on it from chat.
+description: Tutorial 2 - connect an external MCP server by hand or from the catalog, sign in to an OAuth server without registering your own app, and check its tools in the Inspector before chat relies on them.
 
 # Tutorial 2 - Connect an External MCP Server
 
-**Time** 8 min · **Difficulty** ★★☆ · **Surfaces** MCP Server
+**Time** 10 min · **Difficulty** ★★☆ · **Surfaces** MCP Server
 
 !!! abstract "Goal"
-    Add an external MCP server connection (Streamable HTTP, STDIO, or SSE), wire up authentication if the server requires it, validate the schema in the Inspector, and run a tool through it directly - *before* relying on it from chat.
+    Connect an external MCP server, add the authentication it needs (an API key header or an OAuth sign-in), check its tools in the Inspector, and run one directly, *before* a model calls it from chat.
 
-!!! tip "Shortcut - use the built-in catalog"
-    For 58 of the most common external surfaces (Gmail, Outlook, Notion, Slack, GitHub, Linear, Atlassian, Stripe, BigQuery, MCP Everything, ...) the playground ships a preset catalog. Look in the sidebar's **Inactive MCP** section, click the entry you want, and the configuration form pre-fills with the right transport, URL or stdio command, OAuth defaults, and `${ENV_VAR}` placeholders - you fill in only your key/tenant and click **Save & Connect**. Keys come from environment variables read at startup: if a placeholder such as `${KAKAO_PLAYMCP_TOKEN}` is not set, the entry is saved but not connected, with `Saved, but not connected. Set KAKAO_PLAYMCP_TOKEN as an environment variable, restart the app, then Save & Connect again.` The rest of this tutorial covers the **manual path** for anything *not* in the catalog. See the [MCP Catalog directory](../features/default-mcp-catalog/index.md) for the full per-category listing.
+!!! tip "Shortcut - use the catalog"
+    The playground ships 61 preset connections (Gmail, Notion, Slack, GitHub, Linear, Atlassian, Stripe, BigQuery, MCP Everything, ...) under the sidebar's **Inactive MCP** section. Click one and the form fills in the transport, URL or stdio command, OAuth settings and `${ENV_VAR}` placeholders; you add only your own key and click **Save & Connect**. See the [Default MCP Servers directory](../features/default-mcp-catalog/index.md) for the list. For a server that is not in the catalog, [MCP Registry Search](../features/mcp-server/registry.md) can fill in the form from the official registry, and Part 1 below adds one by hand; Part 2 uses a catalog entry.
 
-## Steps
+## Part 1 - Add a server by hand
 
-1. Open **MCP Server** and click the **Add Custom Server** header button (top right of the screen) to start a new manual connection.
-2. Pick the transport type. **Streamable HTTP** is the modern default; STDIO is for proxy-style local processes (Claude Desktop's `mcp-remote`); SSE is the legacy HTTP+SSE shape.
-3. Fill in the connection name, category, optional tags, and the transport details. A name with a space is rejected inline (`Server name cannot contain spaces`) and **Save & Connect** stays disabled until you fix it.
+1. Open **MCP Server** and click **Add Custom Server** in the header. (**Find in the MCP Registry**, the field in the sidebar, adds a server from the registry instead: it waits under **Inactive MCP** with this form filled in.)
+2. Pick the transport. **Streamable HTTP** is the usual choice for remote servers; **STDIO** starts a local process; **SSE** is for older servers.
+3. Enter a name, category, optional tags and the connection details. A name with a space is rejected with `Server name cannot contain spaces`, and **Save & Connect** stays disabled until you fix it. If the server URL already has a path, such as `https://mcp.example.com/v1/mcp`, leave **Endpoint** blank.
 
 ![New MCP connection form - the 3-layer sidebar, transport radios with the server risk chip, URL and Endpoint fields, the Headers section, and the connect buttons](../assets/images/tutorials/tutorial-2-connection-form.png)
-*① the sidebar is a 3-layer rail - **BUILT-IN MCP**, **ACTIVE MCP**, **INACTIVE MCP** - under a `MCP Server Connections (N)` header, a search box, and Categories / Tags filters; each row carries a colored status dot (green OK · gray offline · red error). ② transport - Streamable HTTP is the modern default; STDIO and SSE are also supported. Beside the radios sits the **server risk chip**, which starts at `Server: L5 - Critical` because an unsaved, unverified server is scored at the floor. ③ **URL** and **Endpoint** as separate fields (STDIO swaps them for a command + args editor), both accepting `${ENV_VAR}`. ④ **Headers** section, with the same `${ENV_VAR}` substitution hint - values like `${MY_API_KEY}` resolve from the OS environment at connect time. ⑤ **Save & Connect** registers the connection; **Test Connection** spins up a transient client to validate the config without touching the live one. Until you save, the **MCP Inspector** below is just a hint: `Click "Save & Connect" above to enable the Tool Inspector.`*
+*① the sidebar: **BUILT-IN MCP**, **ACTIVE MCP** and **INACTIVE MCP** under the `MCP Server Connections (N)` header, with search and Categories / Tags filters and the **Find in the MCP Registry** field. ② the transport radios, with the **server risk chip** beside them; an unsaved server you typed yourself starts at `Server: L5 - Critical`. ③ **URL** and **Endpoint**, both accepting `${ENV_VAR}` (STDIO shows a command and arguments instead). ④ **Headers**, where values like `${MY_API_KEY}` resolve from the environment at connect time. ⑤ **Save & Connect** saves and connects; **Test Connection** tries the settings with a temporary client. Until the server connects, the **MCP Inspector** below shows only a hint.*
 
-### Add an Authorization header
+### Add an API key header
 
-Many remote MCP servers require an API key or bearer token. Use the **Insert auth header preset...** dropdown to drop in a templated row instead of hand-typing the header name, or click the **+** button next to it to add a blank row. Picking a preset fills the first empty row if one exists, otherwise appends a new row.
+Many remote servers want an API key or a bearer token. Pick a template from **Insert auth header preset...** instead of typing the header name, or click **+** for a blank row. A preset fills an empty row, or adds one.
 
 ![Auth header preset dropdown with the three built-in templates and the add-row button](../assets/images/tutorials/tutorial-2-auth-preset.png)
-*① **Insert auth header preset...** drops a templated row when you pick one. ② the **+** button next to it adds a blank row. ③ **Authorization (Bearer Token)** templates `Authorization: Bearer <value>` - fill in the token. ④ **Authorization (Basic Auth)** templates a base64 user:pass row. ⑤ **API Key Header** templates a custom header (e.g. `X-API-Key`). OAuth 2.1 lives in its own section below, behind a checkbox toggle.*
+*① **Insert auth header preset...** adds a templated row. ② **+** adds a blank row. ③ **Authorization (Bearer Token)** - `Authorization: Bearer <value>`. ④ **Authorization (Basic Auth)** - a base64 `user:pass` value. ⑤ **API Key Header** - a custom header such as `X-API-Key`.*
 
-!!! tip "Don't paste secrets into the form"
-    The Headers section accepts `${ENV_VAR}` placeholders - set the secret in your shell or the desktop launcher's Environment Variables, then put `${MY_API_KEY}` in the form. The persisted JSON only stores the placeholder; the actual key is resolved at connect time. The same syntax works for STDIO `env` values and `requiredEnv` lists.
+!!! tip "Keep secrets out of the form"
+    Set the key in your shell or in the desktop launcher's **Environment Variables**, then write `${MY_API_KEY}` in the header value. The saved connection keeps only the placeholder; the key is read when the server connects. STDIO **Environment variables** rows work the same way. If the variable is not set, the server is saved but not connected, and the notification names the variable to set.
 
-### OAuth 2.1 servers (Authorization Code flow)
+4. Click **Test Connection** to try the settings. *"Connection OK - discovered N tool(s)."* means the server answered `initialize` and `tools/list`.
+5. Click **Save & Connect**. A server on a host the catalog does not know scores L5, so a **High risk server (L5)** dialog asks first; click **I understand, proceed**. The server moves to **Active MCP**, and its dot turns green once it answers. If the connection fails, the error is shown and nothing is saved.
 
-For servers that expect an OAuth dance instead of a static token (Atlassian's MCP server is a common example), tick the **Use OAuth 2.1 authorization** checkbox on the form. The OAuth sub-form appears below the Headers section; unticking the checkbox drops the OAuth block from the persisted config entirely.
+## Part 2 - Sign in to an OAuth server
 
-![OAuth 2.1 sub-form with Client ID, Issuer URI, Scopes, Advanced, Redirect URI, and Authorize button](../assets/images/tutorials/tutorial-2-oauth-subform.png)
-*① the **Use OAuth 2.1 authorization** checkbox toggles the sub-form. ② **Client ID** (required) and **Issuer URI** - the issuer alone is enough for OIDC discovery (`.well-known`) to auto-resolve the authorization and token endpoints. ③ **Scopes** are comma-separated; leave blank to inherit the issuer's defaults. ④ **Advanced (manual URIs · client secret · auth method)** discloses the overrides for non-OIDC providers. ⑤ the **Redirect URI** the playground listens on - it is derived from the connection (`http://localhost:<port>/login/oauth2/code/mcp-<transport>-<server name>`), so register that exact URI as an allowed redirect on the issuer side. ⑥ **Authorize** opens your system browser to the consent screen - click it after **Save & Connect**.*
+Servers such as Notion, Linear, Atlassian, Google or Slack sign you in with OAuth instead of a key. The playground needs an OAuth client at the vendor; for 24 of the catalog's OAuth servers it registers that client itself, so you only sign in. This part uses **Notion**.
 
-The flow has three observable states:
+6. Type `notion` in the sidebar search and click **Notion** under **Inactive MCP**. The form opens with **Use OAuth 2.1 authorization** ticked, **Client ID** blank, and the issuer `https://mcp.notion.com`.
 
-1. **Save & Connect** records the OAuth registration but doesn't connect yet (no token).
-2. Click **Authorize** - the connection moves to **AWAITING_AUTHORIZATION** and your system browser opens to the issuer. The Home dashboard adds an awaiting-auth counter so you don't lose track of half-finished flows.
-3. After you grant access, the redirect lands at the playground's callback URL, the code is exchanged for tokens, and the connection comes up like any other.
+![OAuth 2.1 sub-form for the Notion catalog entry - Client ID left blank for automatic registration, the Issuer URI, Scopes, the Advanced group, the not-registered-yet status and the disabled Authorize button](../assets/images/tutorials/tutorial-2-oauth-subform.png)
+*From top to bottom: **Use OAuth 2.1 authorization** switches the sub-form on; **Client ID** blank means automatic registration; **Issuer URI** is Notion's authorization server; **Scopes** blank asks for the vendor's default; **Advanced** holds manual endpoints and a client secret for servers without discovery; the status line says the client is not registered yet, so **Authorize** is still disabled.*
 
-Tokens are encrypted on disk under `~/spring-ai-playground/mcp/oauth-tokens/`. Refresh happens transparently - once you authorize once, the connection survives playground restarts as long as the issuer accepts the refresh.
+7. Click **Save & Connect**. The playground registers itself with Notion. The status line changes to *"Registered automatically with https://mcp.notion.com as client ... on ..."*, the sidebar dot turns yellow (waiting for sign-in), and **Authorize** is enabled.
+8. Click **Authorize**. Notion's sign-in page opens in a new browser tab. Sign in and approve access.
+9. The tab shows *Authorization complete* and closes. Reload the MCP Server page: the Notion dot is green and the Inspector lists its tools.
 
-### Validate in the Inspector
+!!! warning "Finish the sign-in page in one go"
+    Vendor consent pages expire after a few minutes. A page left open too long, or approved twice, fails at the vendor with an error such as "CSRF token mismatch" or "This authorization expired or was already used". Close it and click **Authorize** again for a fresh page.
 
-4. Once connected (the sidebar dot turns green), scroll to **MCP Inspector**. The tab strip exposes everything the server speaks - *and* a few client-side primitives the server can call back into.
+From now on the token refreshes by itself and survives restarts. If you ever need a new client, for example after revoking the app at the vendor, click **Register again** beside the status line and then **Authorize**.
+
+!!! info "Servers that need your own OAuth app"
+    Google, Microsoft, Slack, Asana, Render, Box and HubSpot do not let apps register themselves. For those, register an OAuth app in the vendor's developer console, add the **Redirect URI** the form shows once a Client ID is filled in (`http://localhost:<port>/login/oauth2/code/<registration-id>`), and put its client ID in the environment variable the catalog card lists, such as `${GOOGLE_DRIVE_OAUTH_CLIENT_ID}`. Saving one of these servers with a blank Client ID tells you so. The [catalog](../features/default-mcp-catalog/index.md#automatic-oauth-client) lists which entries register automatically.
+
+## Part 3 - Check it in the Inspector
+
+10. With the server connected, scroll to **MCP Inspector**. Its tabs show what the server offers and what it can ask of the playground.
 
 ![Inspector tab strip - Tools, Resources, Prompts, Ping, Notifications, Roots, Sampling, Elicitation](../assets/images/tutorials/tutorial-2-inspector-tabs.png)
 
-The eight tabs split into **server primitives** the server exposes (Tools, Resources, Prompts, Ping, Notifications) and **client primitives** the server can ask *your* playground to handle (Roots, Sampling, Elicitation). For most "use this server's tools in chat" workflows you'll spend your time on Tools and Resources; the others are mostly useful when developing or debugging an MCP server.
+The eight tabs split into **server primitives** (Tools, Resources, Prompts, Ping, Notifications) and **client primitives** the server can call back into (Roots, Sampling, Elicitation). For using a server's tools in chat, Tools and Resources are what you need; the rest helps when you build or debug a server.
 
-5. Click **Tools**. Each tool is a full-width card with its description, a **risk chip** (L0-L5) scoring the tool, schema-typed inputs, and a play button - *Run tool* - that calls the tool through the live transport.
+11. Open **Tools**. Each tool is a card with its description, a **risk chip** (L0-L5), inputs typed from its JSON Schema, and a play button that calls it through the live connection.
 
 ![Tools tab with the new card layout - search, run, schema-typed inputs](../assets/images/tutorials/tutorial-2-inspector-tools.png)
-*Here with the catalog's **DeepWiki** entry activated. ① the selected tab - Tools is the default. ② all eight tabs are visible side by side. ③ search filters the cards by name or description; the count beside it (`3 tools`) is the server's full total, not the filtered one. ④ the play button on each card calls the tool through the actual transport (not just a sandbox). ⑤ the tool name and its **risk chip** - DeepWiki's three tools all score `L2 - Low`. ⑥ parameter rows rendered per the JSON Schema (string / number / boolean / enum each get the matching control), required ones marked with a `•`.*
+*Here with the catalog's **DeepWiki** entry. ① Tools, the default tab. ② all eight tabs. ③ search by name or description; the count beside it (`3 tools`) is the server's total. ④ the play button calls the tool through the real connection. ⑤ the tool name and its risk chip; DeepWiki's tools score `L2 - Low`. ⑥ inputs rendered from the schema, required ones marked with `•`.*
 
-6. Fill in any required parameters and click the play button. The result lands inline in the same card - a status header (OK / ERROR, elapsed ms, timestamp), a **REQUEST** section, a **RESPONSE** section, and a **Raw** toggle that swaps in the JSON-RPC envelope. Use **Copy** to grab the response, or the dismiss button to clear the panel.
+12. Fill in the required inputs and click play. The result appears in the card: a status line (OK or ERROR, time, timestamp), **REQUEST**, **RESPONSE**, and a **Raw** toggle for the JSON-RPC envelope. **Copy** takes the response; the dismiss button clears it.
 
-!!! tip "Validate here, not in chat"
-    Tools that fail in MCP Inspector will fail in Agentic Chat too - but the chat error message is wrapped in the agent's reasoning trace and harder to debug. Save yourself a turn: run every new tool through the inspector once before letting a model invoke it.
+!!! tip "Test here, not in chat"
+    A tool that fails in the Inspector also fails in Agentic Chat, where the error is buried in the agent's reasoning. Run each new tool here once before a model calls it.
 
-!!! example "Useful external MCP servers"
-    - Claude Desktop / Claude Code via Streamable HTTP
-    - Cursor's MCP server entry
-    - Awesome MCP Servers list - a directory of community servers
+## Part 4 - Re-publish its tools (optional)
 
-### Expose its tools on the built-in server (optional)
+You can put selected tools of a connected server on the playground's *built-in* MCP server, next to your Tool Studio tools, so chat and external `/mcp` clients reach them on one endpoint.
 
-Once a server is connected and its tools check out, you can **re-expose** selected tools on the playground's *built-in* MCP server, so they are published on `/mcp` and become selectable in Agentic Chat alongside your Tool Studio tools.
+13. Click the **gear icon** in the `MCP Server Info` header. The **Built-in MCP Server** drawer lists **Connect an AI app** with its **Add to AI** button first, then **Authentication** and **AI management**; scroll to **Composed Tools**, the last section. Choose what the built-in server exposes (`Both built-in and composed` by default), set **Max risk to expose**, optionally tick **Mark all selected tools for human review (HITL, -1 risk band)**, then expand a server and tick its tools.
 
-7. Click the **gear icon** on the MCP Server Info header to open the **Built-in MCP Server** drawer and scroll to its **Composed Tools** section. Pick what the built-in server publishes under **What the built-in server exposes** (`Both built-in and composed` is the default, or `Built-in tools only` / `Composed tools only`), set the **Max risk to expose** cap (it opens at `L5`), optionally tick **Mark all selected tools for human review (HITL, -1 risk band)**, then expand a server and tick the tools you want.
+![Built-in MCP Server drawer - Connect an AI app with the Add to AI button on top, then Authentication, AI management and Composed Tools with the max-risk cap, HITL toggle, the composed-tools summary, and each connected server row with its risk chip and exposed count](../assets/images/mcp-server/expose-tools-drawer.png)
 
-![Built-in MCP Server drawer - Authentication on top, then Composed Tools with the max-risk cap, HITL toggle, a server row with its risk chip, and the list of tools currently exposed on the built-in server](../assets/images/mcp-server/expose-tools-drawer.png)
-
-8. Each tool shows its own risk chip; rename the exposed alias or edit the description inline if you like. Ticking **HITL** on a tool lowers its effective risk by one band (shown as a `HITL -1` badge).
+14. Each tool shows its risk chip; rename the alias or edit the description inline if you like. Ticking **HITL** on a tool lowers its effective risk by one band (`HITL -1`).
 
 ![DeepWiki expanded - read_wiki_structure shows L1 - Safe with a HITL -1 badge and a ticked HITL box; read_wiki_contents and ask_wiki_question stay L2 - Low](../assets/images/mcp-server/expose-tools-hitl.png)
 
-9. Click **Apply**. The selected tools join the built-in server - visible at the top of the sidebar and callable from chat. See [MCP Server → Expose external tools](../features/mcp-server/index.md#expose-external-tools) for the composition rules, shadowing checks, and risk math.
+15. Click **Apply**. The tools join the built-in server. See [MCP Server → Re-publish external tools](../features/mcp-server/index.md#expose-external-tools) for the rules and risk math.
 
+## Next steps
+
+- [MCP Server](../features/mcp-server/index.md) - every field, button and status on this screen
+- [Default MCP Servers](../features/default-mcp-catalog/index.md) - the 61 catalog entries and their auth
+- [Tutorial 9 - MCP Everything](9-mcp-everything.md) - try every MCP primitive against a reference server

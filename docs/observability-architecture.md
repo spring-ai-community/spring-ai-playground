@@ -4,7 +4,7 @@ description: Trace pipeline for AI agent execution - signal sources, ring buffer
 
 # AI Agent Observability
 
-Spring AI Playground sits between a human author and a live agent: the same JVM compiles a tool, hosts an MCP server, talks to a model, and answers a chat turn. Once an agent is running, the question is no longer "could this do something unsafe" - the sandbox already settled that - but "what did it actually do, in what order, with which tokens, against which model, at what cost." This page is the system-level reference for the **observability** layer that answers those questions.
+Spring AI Playground sits between a human author and a live agent: the same JVM compiles a tool, hosts an MCP server, talks to a model, and answers a chat turn. Once an agent is running, the question is no longer "could this do something unsafe" - the sandbox already settled that - but "what did it actually do, in what order, with which tokens, against which model, at what cost." This page is the system-level reference for the **observability** layer that answers those questions inside the app: the collector, the stores and the fourteen in-app dashboards. The same signals can also leave the app for an external monitoring tool, which [GenAI Monitoring Reference Architecture](genai-monitoring-architecture.md) covers.
 
 Two questions dominate when you debug a live agent: *which tool just ran with which arguments*, and *which MCP server fielded that call (or refused to)*. Model token counts and provider latency matter, but they are a well-understood problem that the upstream Spring AI Observation API - built on OpenTelemetry's GenAI semantic conventions - already records out of the box. The agentic value-add of this layer is everything *around* the model call: in-process tool execution, every external MCP server tied to the agent, their transports, their per-call success and failure. The dashboards documented under [Features → Observability](features/observability/index.md) split these into dedicated tabs precisely because separating "did my sandbox tool work" from "is my MCP server healthy" is the question operators actually have.
 
@@ -18,6 +18,7 @@ Pages this one is most closely tied to:
 - [Human-in-the-Loop Approval](hitl-architecture.md) - the approvals and declines recorded as part of a turn
 - [Context Engineering](context-engineering-architecture.md) - the context whose token counts and cost are attributed here
 - [Application](architecture.md) - where the collector sits in the runtime
+- [GenAI Monitoring Reference Architecture](genai-monitoring-architecture.md) - the same signals in an external tool, with this app and Grafana as the reference
 
 ## Overview { #overview }
 
@@ -37,11 +38,11 @@ The rest of this page details the signal sources, the trace pipeline, storage ti
 
 The Playground codebase reserves three closely related words for distinct purposes:
 
-- **Observability** - the union of traces, metrics, and logs the collector records and exposes through the in-app dashboards. Everything in this document.
-- **Telemetry** - the Spring AI / Micrometer event vocabulary on the wire (`spring.ai.chat.client`, `gen_ai.client.operation`, `db.vector.client.operation`, `spring.ai.tool`). These are the *inputs* to the observability layer; the names come from upstream Spring AI and OpenTelemetry conventions and are not invented here.
-- **Monitoring** - the user-facing surface that reads from the observability store: the fourteen dashboard tabs, the live trace tail, the log viewer. Documented as a feature under [Features → Observability](features/observability/index.md).
+- **Observability** - the traces, metrics and logs the app records about itself, and how it collects and keeps them. Everything in this document.
+- **Telemetry** - those signals as they leave the process, over OTLP or the Prometheus endpoint, under the OpenTelemetry standard names and the app's own `saip.*` extensions. [Telemetry Conventions](features/observability/telemetry-conventions.md) lists them.
+- **Monitoring** - reading them. In the app, that is the fourteen dashboard tabs, the live trace tail and the log viewer, documented under [Features → Observability](features/observability/index.md). Outside it, a tool such as Grafana does it, as [GenAI Monitoring Reference Architecture](genai-monitoring-architecture.md) describes.
 
-This document covers the pipeline between telemetry-on-the-wire and the monitoring surface - what flows in, where it sits, how it gets read.
+This document covers the in-app path: what the collector takes in from Spring AI's observations, where it keeps it, and how the dashboards read it.
 
 The layer is **passive**: the collector listens to observations and never blocks the request path. A failure inside the collector cannot break a chat turn, and disabling it (`spring.ai.playground.observability.persist=false` plus removing the `ObservabilityCollector` bean) leaves chat, tool execution, and MCP unaffected.
 
@@ -59,7 +60,7 @@ The observability layer makes a clean separation between what comes from upstrea
 | - | `McpToolObservationFilter` - `ObservationFilter` that injects `network.transport`, `saip.mcp.server`, and `mcp.method.name` attributes onto `spring.ai.tool` spans by looking up tool names in `McpClientService`. Drives the Tool Studio / MCP Servers tab split (see next section). |
 | - | Pricing layer - `ModelPricingService` holds an in-memory table (edited only through the Model Pricing Manager dialog), computes cost at read time from `TraceRecord` token counts |
 
-This document covers the **right column**. For the upstream vocabulary and attribute keys, defer to Spring AI's own observability documentation and the OpenTelemetry GenAI semantic conventions. A second consequence of building on standard interfaces: external export (OTLP traces, Prometheus metrics, structured logs) ships without custom adapters - see [External export](#external-export).
+This document covers the **right column**. For the upstream vocabulary and attribute keys, defer to Spring AI's own observability documentation and the OpenTelemetry GenAI semantic conventions. A second consequence of building on standard interfaces: the same signals can leave the process over OTLP or a Prometheus scrape, with the app adding only the OpenTelemetry standard metric names that Spring AI's own meters do not use - see [External export](#external-export).
 
 ## What gets captured
 
@@ -68,8 +69,8 @@ The collector subscribes to the `ObservationRegistry` and accepts any context wh
 | Span name | Meaning | Key attributes lifted into the trace |
 |---|---|---|
 | `spring.ai.chat.client` | **Root** - one user turn through the `ChatClient` pipeline | `conversation.id`, `spring.ai.chat.client.conversation.id` |
-| `gen_ai.client.operation` | Model call - chat, embedding, image gen | `gen_ai.system` (provider), `gen_ai.response.model`, `gen_ai.request.model`, `gen_ai.usage.{input,output,total}_tokens`, `gen_ai.response.finish_reasons` |
-| `spring.ai.tool` | Tool invocation (in-process or MCP) | `mcp.method.name` distinguishes external MCP (STDIO / HTTP / SSE) from in-process |
+| `gen_ai.client.operation` | Model call - chat, embedding, image gen | `gen_ai.provider.name` and `gen_ai.system` (provider), `gen_ai.response.model`, `gen_ai.request.model`, `gen_ai.usage.{input,output,total}_tokens`, `gen_ai.response.finish_reasons` |
+| `spring.ai.tool` | Tool invocation (in-process or MCP) | `gen_ai.tool.name` and `gen_ai.tool.type`; `mcp.method.name` distinguishes external MCP (STDIO / HTTP / SSE) from in-process |
 | `spring.ai.advisor` | Advisor pipeline step (RAG retrieval, memory, etc.) | Advisor-specific tags |
 | `db.vector.client.operation` | Vector store query, add, or delete | `db.system` (Chroma / Pinecone / ...), `db.vector.query.top_k`, `db.vector.query.similarity_threshold`, `db.vector.query.response.documents.count` |
 
@@ -94,14 +95,14 @@ spring:
         include-content: false     # tool arguments + result
     vectorstore:
       observations:
-        log-query-response: false  # retrieved documents
+        log-query-response: false  # query text and retrieved documents
 ```
 
 These toggles can be flipped per-environment if a deployment explicitly opts into content capture - for desktop / single-user defaults, the conservative posture is intentional. The secret-masking pass documented in [Safety Architecture → Output masking](safety-architecture.md#the-three-layers) catches env-backed values that slip through `console.log`; turning the Spring AI prompt/completion toggles on would bypass that mask, so do it deliberately.
 
 ## Tool and MCP observability - the agentic focus
 
-Model calls are visible on the wire because Spring AI emits them with stable OpenTelemetry semantic conventions - that part is free. The contribution this layer makes lives one level up: telling an operator *what the agent decided to do*, against which integration, with which outcome. The dashboards split tool execution into **two** tabs - **Tool Studio** (in-process Spring AI tool callbacks, including everything the JS sandbox publishes) and **MCP Servers** (external MCP servers reached over stdio, Streamable HTTP, or the legacy SSE transport) - because debugging "did my sandbox tool return the right value" and "is my external MCP server actually online" are different operational questions, and lumping them into a generic "tool call" view forces operators to filter every panel themselves.
+Model calls are visible because Spring AI observes them with attributes taken from the OpenTelemetry GenAI semantic conventions (still in development upstream) - that part comes from upstream. The contribution this layer makes lives one level up: telling an operator *what the agent decided to do*, against which integration, with which outcome. The dashboards split tool execution into **two** tabs - **Tool Studio** (in-process Spring AI tool callbacks, including everything the JS sandbox publishes) and **MCP Servers** (external MCP servers reached over stdio, Streamable HTTP, or the legacy SSE transport) - because debugging "did my sandbox tool return the right value" and "is my external MCP server actually online" are different operational questions, and lumping them into a generic "tool call" view forces operators to filter every panel themselves.
 
 The discriminator is the `mcp.method.name` attribute on the `spring.ai.tool` span. This attribute, together with `network.transport` and `saip.mcp.server`, is injected by `McpToolObservationFilter` - an `ObservationFilter` that the project registers. At span start the filter looks up the tool's name in `McpClientService`: if the tool routes through an MCP transport, `mcp.method.name=tools/call` and the matching `network.transport` label are attached; an in-process callback gets neither. Spring AI's own MCP integration does not emit these attributes - they are this layer's contribution to the trace stream.
 
@@ -119,7 +120,7 @@ The MCP Servers tab additionally surfaces a **transport mix** donut and per-tran
 Three operator-level signals fall out of this split:
 
 - **Tool failure and MCP unavailability are distinct.** An in-process tool error is a sandbox-and-author concern (the sandbox caught an SSRF, an env-var fetch failed, a parser blew up). An MCP error is an external-dependency concern (the server is down, the transport timed out, the schema drifted). The dashboards never conflate them.
-- **Transport-specific tuning is observable.** Adding hosts to a `fetch` allowlist (Risk Level L4 on the in-process side) shows up in the Tool Studio tab latency. Bumping a Streamable HTTP MCP server's read timeout shows up in the MCP Servers tab transport latency. Each tuning lever has a single panel where you see its effect.
+- **Transport-specific tuning is observable.** Adding hosts to a `fetch` allowlist (Risk Level L3 on the in-process side) shows up in the Tool Studio tab latency. Bumping a Streamable HTTP MCP server's read timeout shows up in the MCP Servers tab transport latency. Each tuning lever has a single panel where you see its effect.
 - **The full audit chain reads as one trace.** A single `TraceRecord` contains the chat turn root, the model's tool-selection span, the tool call span (with the right tab tag), the resulting tool result, optionally a follow-up model call, and the final completion. The Traces tab and the Trace Detail dialog walk that chain in span order - visible audit for "what the agent decided to do, in what order, against which integration."
 
 Cross-reference to the sandbox layer: every in-process tool call recorded here was authored, locally tested, and stamped with a Risk Level before publication. The observability ledger and the sandbox gate share the same notion of "tool call" - see [Safety Architecture → Risk badge](safety-architecture.md#the-three-layers) for what the L0-L5 badge means and where it is enforced.
@@ -151,7 +152,7 @@ The journey from one Spring AI observation to a row in the Traces tab:
 
 1. **Observation fires** - Spring AI's `ChatClient` instruments every turn via `ObservationRegistry`. Each phase (chat client root, model call, tool call, vector op) opens and closes an `Observation.Context`.
 2. **`supportsContext()` filter** - `ObservabilityCollector` accepts contexts whose class FQN starts with `org.springframework.ai.` or whose name matches a Spring AI / OpenTelemetry convention. The class-FQN check is what lets the collector accept Spring AI's typed contexts before the convention has assigned a name.
-3. **`onStart`** stamps `System.nanoTime()` into the context and pulls `traceId` / `spanId` / `parentSpanId` from Micrometer's `Tracer` if one is configured. When no `Tracer` bean is present, a span nested under a chat-client root inherits that root's trace ID, a new chat-client root gets the next `local-N` trace ID, and the span ID is a UUID synthesized on `onStop`.
+3. **`onStart`** stamps `System.nanoTime()` into the context and reads `traceId` / `spanId` / `parentSpanId` from the span that Micrometer's tracing handler attached to the observation context (`TracingObservationHandler.TracingContext`), falling back to the `Tracer`'s current span. When neither gives a span, a span nested under a chat-client root inherits that root's trace ID, a new chat-client root gets the next `local-N` trace ID, and the span ID is a UUID synthesized on `onStop`.
 4. **`onStop`** computes duration, copies all low- and high-cardinality `KeyValue`s into the span's attribute map, and reads MDC fallbacks for `conversation.id` and `user_message.id` so spans that bypass Reactor context still carry the correlation.
 5. **`TraceBuilder` accumulation** - spans are appended to a per-`traceId` builder. The builder is bounded by `max-spans-per-trace` (default 200) so a runaway tool loop cannot blow up the trace record.
 6. **Root detection** finalizes the trace. A span is root when it is a chat-client span - its name (or contextual name) equals `spring.ai.chat.client`, or, as a defense against name-assignment timing, its context class ends with `ChatClientObservationContext` - **and** no enclosing chat-client span sits above it. A nested ChatClient call inside a turn (a RAG query rewrite, for example) therefore joins the turn's trace instead of finalizing one of its own: one chat turn, one trace.
@@ -165,7 +166,7 @@ Every step from (3) onward runs on the calling thread of the observation. The on
 
 The collector reconstructs a coherent trace from a stream of unordered span lifecycle events. Three design choices matter:
 
-**Trace ID provenance.** When `management.tracing.sampling.probability > 0` and a Brave or OpenTelemetry `Tracer` is on the classpath, IDs come straight from the tracer - propagating cleanly across thread switches and across the OTLP wire if an exporter is wired up. When tracing is disabled or unavailable, a span takes the trace ID of its enclosing chat-client root; a span that has none (a tool call that finishes after its turn, say) joins the active trace of its `conversation.id`; only then does the collector mint a new `"local-" + counter` trace ID. Each span gets a fresh `UUID.randomUUID()`. This guarantees every trace has a stable ID regardless of distributed-tracing configuration, but a fallback trace cannot be correlated outside the JVM.
+**Trace ID provenance.** The OpenTelemetry tracer that ships with the app (`spring-boot-starter-opentelemetry`) gives every observation a W3C trace ID and span ID, and the collector reads them from the span the Micrometer tracing handler attached to the observation context. The IDs in the dashboards are therefore the IDs an OTLP collector receives and the IDs the `traceId` / `spanId` MDC keys carry in the log file. The fallbacks remain for a registry without a tracing handler: a span takes the trace ID of its enclosing chat-client root; a span that has none (a tool call that finishes after its turn, say) joins the active trace of its `conversation.id`; only then does the collector mint a new `"local-" + counter` trace ID and a random span ID. A fallback trace cannot be correlated outside the JVM.
 
 **Conversation and user message IDs.** Two correlation keys travel alongside every trace:
 
@@ -178,13 +179,11 @@ Both are set in two places to survive thread switches:
 .contextWrite(Context.of(
         MDC_CONVERSATION_ID, chatHistory.conversationId(),
         MDC_USER_MESSAGE_ID, userMessageId))
-.doFirst(() -> {
-    MDC.put(MDC_CONVERSATION_ID, chatHistory.conversationId());
-    MDC.put(MDC_USER_MESSAGE_ID, userMessageId);
-})
+// turnMdc holds the same keys; the previous MDC is restored after subscribing
+return withSubscriberMdc(turn, turnMdc);
 ```
 
-Reactor `Context` carries the values across operator boundaries; the MDC mirror lets non-reactive code (Spring AI's own observation handlers, sync tool callbacks) read the same correlation. A `try`/`finally` clears MDC even on cancellation. The collector reads MDC last as a fallback, so a span whose context attributes already include `conversation.id` is preferred over the MDC value.
+Reactor `Context` carries the values across operator boundaries; the MDC mirror lets non-reactive code (Spring AI's own observation handlers, sync tool callbacks) read the same correlation. The subscribing thread gets its previous MDC back as soon as the subscription is made, and a `try`/`finally` at the end of the stream removes the keys even on cancellation. The collector reads MDC last as a fallback, so a span whose context attributes already include `conversation.id` is preferred over the MDC value.
 
 These keys form a correlation hierarchy - one conversation fans out to turns, each turn to a trace, each trace to the tool, retrieval, and model spans (and, for a gated tool, its approve/decline outcome):
 
@@ -192,12 +191,12 @@ These keys form a correlation hierarchy - one conversation fans out to turns, ea
 flowchart TD
     CONV["conversationId<br/><i>stable per chat session</i>"]
     MSG["userMessageId<br/><i>one per user turn</i>"]
-    TRACE["traceId<br/><i>Micrometer Tracer, or local-N fallback</i>"]
+    TRACE["traceId<br/><i>W3C id of the observation's span, or local-N fallback</i>"]
     SPAN["spanId<br/><i>per Observation.Context</i>"]
     TOOL["spring.ai.tool span<br/>network.transport / saip.mcp.server / mcp.method.name"]
     RAG["db.vector.client.operation span"]
     MODEL["gen_ai.client.operation span<br/>gen_ai.usage.* / response.model"]
-    HITL["hitl.* log + mcp.hitl.decision<br/><i>approve / decline outcome</i>"]
+    HITL["hitl.* log + saip.hitl.decision<br/><i>approve / decline outcome</i>"]
     CONV --> MSG --> TRACE --> SPAN
     SPAN --> TOOL
     SPAN --> RAG
@@ -297,14 +296,17 @@ Adjacent Spring Boot and Spring AI properties that shape what reaches the collec
 
 | Property | Env | Default | Effect |
 |---|---|---|---|
-| `management.tracing.sampling.probability` | `MANAGEMENT_TRACING_SAMPLING_PROBABILITY` | `1.0` | Fraction of traces sampled by the Micrometer Tracer. `1.0` captures everything; lower for production-style load. |
+| `management.tracing.sampling.probability` | `MANAGEMENT_TRACING_SAMPLING_PROBABILITY` | `1.0` | Fraction of traces sampled by the Micrometer Tracer. `application.yaml` raises it from the Spring Boot default of `0.1` so the dashboards see everything; lower it for production-style load, knowing that an unsampled trace is neither exported nor linked parent-to-child in the dashboards, because a non-recording span carries no parent id. |
 | `management.observations.annotations.enabled` | - | `true` | Enables `@Observed` on application-level methods. |
 | `management.endpoints.web.exposure.include` | `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE` | `health,info,metrics,prometheus` | Which Actuator endpoints are HTTP-reachable. The Prometheus scrape endpoint is included by default so external systems can pull alongside the in-app dashboards. |
 | `spring.ai.chat.observations.log-prompt` | `SPRING_AI_CHAT_OBSERVATIONS_LOG_PROMPT` | `false` | Whether prompt text is included in chat observation logs. Off by default - secret-masking only covers `console.log`. |
 | `spring.ai.chat.observations.log-completion` | `SPRING_AI_CHAT_OBSERVATIONS_LOG_COMPLETION` | `false` | Whether completion text is included. Same caveat. |
 | `spring.ai.tools.observations.include-content` | `SPRING_AI_TOOLS_OBSERVATIONS_INCLUDE_CONTENT` | `false` | Whether tool argument and result content is included. |
-| `spring.ai.vectorstore.observations.log-query-response` | `SPRING_AI_VECTORSTORE_OBSERVATIONS_LOG_QUERY_RESPONSE` | `false` | Whether retrieved documents are included in vector store observations. |
-| `management.otlp.tracing.endpoint` | `MANAGEMENT_OTLP_TRACING_ENDPOINT` | *(unset)* | Opt-in OTLP exporter. Leave unset for desktop; set to a collector URL to forward traces to an external system. The empty-endpoint case is intentionally absent from `application.yaml` because Spring Boot rejects a blank endpoint at startup. |
+| `spring.ai.vectorstore.observations.log-query-response` | `SPRING_AI_VECTORSTORE_OBSERVATIONS_LOG_QUERY_RESPONSE` | `false` | Whether the query text and the retrieved documents are included in vector store observations. The text under *Recent searches* does not depend on it. |
+| `management.opentelemetry.tracing.export.otlp.endpoint` | `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` | *(unset)* | Opt-in OTLP span exporter. Leave unset for desktop; set to a collector URL (`http://localhost:4318/v1/traces`) to forward traces. Spring Boot creates the exporter only when the endpoint is present. |
+| `management.otlp.metrics.export.enabled` | `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED` | `true` when a metrics collector is configured, else `false` | OTLP metrics push. `OtlpMetricsPushEnvironmentPostProcessor` turns it on only when `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or `management.otlp.metrics.export.url` is set, so a desktop install never pushes to the Spring Boot default `http://localhost:4318/v1/metrics`; `management.otlp.metrics.export.step` (default `1m`) is the push interval. |
+| `management.opentelemetry.logging.export.otlp.endpoint` | `MANAGEMENT_OPENTELEMETRY_LOGGING_EXPORT_OTLP_ENDPOINT` | *(unset)* | Opt-in OTLP log exporter. When set, `OtlpLogAppenderInstaller` attaches the OpenTelemetry Logback appender to the root logger and every MDC key travels as a log record attribute. |
+| `management.metrics.enable.<prefix>` | `MANAGEMENT_METRICS_ENABLE_<PREFIX>` | `true` | Micrometer meter filter by name prefix, applied to every registry (Prometheus and OTLP alike). `management.metrics.enable.saip.ollama=false` stops the Ollama runtime gauges; `management.metrics.enable.all=false` stops everything. |
 
 ## Log correlation
 
@@ -320,7 +322,7 @@ Every log line carries six correlation keys, injected into the Logback pattern f
 - `traceId` and `spanId` are populated by Micrometer's `Tracer` for any code that runs inside an active observation - Spring AI components, MCP tool callbacks, advisor pipeline.
 - The `:-` Logback substitution prints an empty value (rather than literal `null`) when a key is unset, so non-chat logs (boot lines, scheduled cleanups) remain readable.
 
-This pattern is what the Logs tab parses for its structured fields. Replacing `logback-spring.xml` with a custom pattern that omits the MDC block disables the row-to-trace drill-down - keep the keys (in any order) for the Logs tab to remain useful.
+This pattern is what the Logs tab parses for its structured fields. Replacing `logback-spring.xml` with a custom pattern that omits the MDC block disables the row-to-trace drill-down - keep the six keys in the order shown for the Logs tab to remain useful.
 
 ## Device-based identity { #device-identity }
 
@@ -328,18 +330,45 @@ The playground attributes activity to a stable **device id** with no login. `Dev
 
 ## External export
 
-Because every signal in this pipeline rides on a standard interface - Spring AI's observation API (built on OpenTelemetry GenAI conventions), Micrometer's `MeterRegistry`, Logback MDC - exporting the same data to an external observability stack does not require any code in this project. Anyone who already runs Grafana / Tempo / Loki / Prometheus / Datadog / New Relic / Honeycomb can ingest the Playground's traces, metrics, and logs through their normal collectors. The in-app dashboards remain the right surface for desktop / single-user; the external paths are there when a deployment needs a cross-process view.
+This section is the in-app side of the export. [GenAI Monitoring Reference Architecture](genai-monitoring-architecture.md) is the fleet-wide picture: the four steps from the app to an external tool, the standard and `saip.*` names, and the reference in Grafana. [Features → Observability → External Export](features/observability/external-export.md) is the worked setup.
 
-| Signal | How to export | Where it ends up |
-|---|---|---|
-| **Traces** | Set `MANAGEMENT_OTLP_TRACING_ENDPOINT=https://your-collector:4318/v1/traces`. The Spring Boot Actuator OTLP exporter is on the classpath but is not instantiated when the endpoint is absent - an empty endpoint fails Spring Boot validation, which is why the YAML block is omitted by default. | Any OTLP-compatible backend - Tempo, Jaeger, Honeycomb, Datadog APM, New Relic. The trace IDs there are the same IDs the local `traceId` MDC key carries, so log-to-trace correlation crosses the wire. |
-| **Metrics** | The Prometheus scrape endpoint at `/actuator/prometheus` is included in the default Actuator exposure list (`management.endpoints.web.exposure.include` ships with `prometheus`). Point your Prometheus instance at it. | Any Prometheus-compatible system - Prometheus, Grafana Mimir, VictoriaMetrics, Cortex, Thanos. Every metric the Host and Web Application tabs read from `MeterRegistry` is the same metric Prometheus scrapes. |
-| **Logs** | The Logback pattern emits structured MDC keys (`conv=`, `msg=`, `traceId=`, `spanId=`). A regex or grok parser at the log shipper (Vector, Fluentd, Promtail, Logstash) extracts them. For first-class structured logging, swap the console / file appenders for a JSON encoder. | Loki, Elasticsearch, Splunk, CloudWatch Logs. The same correlation keys that drive the Logs tab's row-to-trace drill-down work in the external store. |
+Every signal in this pipeline rides on a standard interface - Spring AI's observation API, Micrometer's `MeterRegistry`, Logback - and the app bundles Spring Boot's OpenTelemetry starter, so the exporters themselves are configuration. The code the app adds on the way is the [`observability.semconv`](https://github.com/spring-ai-community/spring-ai-playground/tree/main/src/main/java/org/springaicommunity/playground/observability/semconv) package, which records the OpenTelemetry standard metric names that Spring AI's own meters do not use, and `SourceIdentity`, which tells each process apart. Nothing is exported until a collector is configured: the tracer runs so the dashboards get real trace IDs, but no span exporter, no metrics push and no log appender exist on a desktop install that never set one. The one thing that does leave without a collector is the W3C trace context on the app's own MCP calls, so a server that exports can join the trace. `OtlpExportDisabledByDefaultTest` pins the quiet default and `OtlpExportIntegrationTest` pins the three exports against an in-process collector.
+
+```mermaid
+flowchart LR
+    SIG["Observations · meters · log events<br/>the signals the dashboards read"]
+    ID["SourceIdentity<br/>service.name · service.instance.id · saip.source.kind<br/>resource attributes = Prometheus common tags"]
+    TRACES["OTLP span exporter"]
+    METRICS["OTLP metrics push"]
+    LOGS["OTLP Logback appender"]
+    COL["Collector<br/>OTEL_EXPORTER_OTLP_ENDPOINT"]
+    PROM["Prometheus scrape<br/>/actuator/prometheus"]
+    CALL["Outgoing MCP tool call<br/>McpTracePropagation"]
+    SRV["MCP server<br/>built-in · shipped · third-party"]
+
+    SIG --> TRACES & METRICS & LOGS
+    ID --> TRACES & METRICS & LOGS
+    TRACES & METRICS & LOGS -. "only when a collector is set" .-> COL
+    SIG --> PROM
+    ID --> PROM
+    CALL -- "trace context in _meta and HTTP headers" --> SRV
+    SRV -. "its spans join the caller's trace" .-> COL
+```
+
+Each process reports under its own identity, so one collector can hold the desktop app and every shipped server side by side. The trace context travels with every outgoing MCP tool call whether or not a collector is set; it only shows up as one trace when the server on the other end exports too.
+
+The standard `OTEL_EXPORTER_OTLP_ENDPOINT` turns on all three exports at once; Spring Boot's `management.opentelemetry.*` and `management.otlp.metrics.*` properties in the [Configuration surface](#configuration-surface) table set each one on its own, and the Prometheus endpoint at `/actuator/prometheus` serves the same metrics for a pull. Any OTLP backend receives them: Tempo, Jaeger or an APM for traces, Prometheus, Mimir or a vendor for metrics, Loki, Elasticsearch or a vendor for logs. [External Export → Turn export on](features/observability/external-export.md#export) lists every variable.
+
+Content stays off the wire by default. Prompts, completions, tool arguments and results, and retrieved documents are not span attributes unless the `spring.ai.*.observations.*` toggles in the table above are switched on, and the dashboards' own prompt capture (`capture-prompt-content`) is local to the ring buffer and the persisted JSON; it is never exported.
+
+Every view in the dashboards is built from a signal that leaves the JVM the same way. The Ollama runtime samples feed the Ollama tab from a ring buffer, and `OllamaMetricsCollector` publishes the same readings as the `saip.ollama.up`, `saip.ollama.models.loaded`, `saip.ollama.models.installed` and `saip.ollama.vram.usage` gauges, so a Prometheus scrape or an OTLP push carries them. The vector operation log is assembled from `db.vector.client.operation` spans whose attributes (`db.vector.query.top_k`, the similarity threshold, the returned document count) are already on the exported span; the query text stays local unless `spring.ai.vectorstore.observations.log-query-response` is on, the same opt-in the OpenTelemetry database conventions apply to `db.query.text`. The MCP risk event buffer is filled from the `saip.risk.signal` log lines and counter that `McpRiskSignalLogger` emits, so an OTLP logs endpoint receives every event and the counter carries the trend. Cost is the one view that is derived rather than observed: the GenAI conventions standardize token counts (`gen_ai.client.inference.usage.input_tokens` and `.output_tokens`, `gen_ai.usage.*`), not prices, so an external backend computes cost from those counts with its own pricing, and `ModelPricingService` stays a local convenience.
+
+Each export is switchable on its own. The three transports are opt-in per signal (the endpoint and `enabled` properties above). Within metrics, Micrometer's meter filter properties turn any family off by name prefix, for every registry at once: `management.metrics.enable.saip.ollama=false` drops the Ollama gauges, `management.metrics.enable.saip.mcp=false` the `saip.mcp.*` counters, `management.metrics.enable.gen_ai=false` the GenAI metrics. [Telemetry Conventions](features/observability/telemetry-conventions.md) lists every exported name. Within logs, the usual Logback levels decide what reaches the appender (`logging.level.org.springaicommunity.playground.service.mcp.risk.McpRiskSignalLogger=OFF` silences the risk events). Within traces, the `spring.ai.*.observations.*` toggles decide whether content rides on the spans, and `management.tracing.sampling.probability` decides how many traces are kept.
 
 Two consequences worth being explicit about:
 
 - **The in-app dashboards are not the source of truth.** They are a desktop-friendly view onto an already-standard pipeline. Disabling them (or detaching the Vaadin UI for a headless deployment) does not change what is observable.
-- **No vendor lock-in.** The pipeline is replaceable end-to-end without rewriting application code. Bring your own collector, your own metrics scraper, your own log shipper - the data is shaped for them already because the upstream Spring AI / OpenTelemetry conventions chose the shape.
+- **No vendor lock-in.** The pipeline is replaceable end-to-end without rewriting application code. Bring your own collector, your own metrics backend, your own log store - the data is shaped for them already because the upstream Spring AI / OpenTelemetry conventions chose the shape.
 
 ## Cost attribution
 
@@ -368,7 +397,7 @@ Detailed user-facing reference (the dialog walk-through, worked examples, paid-v
 
 **Span attribute keys depend on Spring AI conventions.** The collector pulls `gen_ai.usage.input_tokens`, `gen_ai.response.model`, and similar keys verbatim. A future Spring AI release that renames these breaks the per-model breakdown silently - the trace will still record, but the `model` and `inputTokens` fields on the `TraceRecord` go null. The integration test pins the current convention names; bump it when upgrading Spring AI.
 
-**Logback pattern is load-bearing.** The Logs tab regex extracts the four MDC keys positionally. Custom Logback configs that reorder fields, drop the `[conv= ...]` block, or change the timestamp format break the tab's row parsing. The architecture-level fix is to switch to a JSON encoder; today the pattern is the contract.
+**Logback pattern is load-bearing.** The Logs tab regex (`LogQueryService`) extracts the six MDC keys from the `[user= ... spanId=]` block by position. Custom Logback configs that reorder fields, drop that block, or change the timestamp format break the tab's row parsing. The architecture-level fix is to switch to a JSON encoder; today the pattern is the contract.
 
 **Content masking only covers `console.log`.** Secret-masking ([Safety Architecture → Output masking](safety-architecture.md#the-three-layers)) intercepts `console.log` in the JS sandbox. It does **not** scrub Spring AI's chat completions or tool call arguments - that is why `log-prompt` / `log-completion` / `include-content` default to `false`. Anyone flipping these toggles on takes responsibility for downstream log scrubbing.
 
@@ -382,10 +411,10 @@ Examples of the kind of policy layer the trace stream documented above could sup
 
 Four bridges connect the safety layers to this observability layer, all shipped and surfaced on the [Safety](features/observability/ai-stack/safety.md) dashboard:
 
-- **`SandboxGuardMetrics`** - a Micrometer counter (`sandbox.guard.blocked`) tagged by `category` and `reason`. The sandbox increments it every time it blocks an unsafe action; operators see policy enforcement as a time series in the in-app dashboard, and external observability stacks scrape the same counter via `/actuator/prometheus`. Every prevention decision is observable - this is the *visibility* side of the Sandbox-Observability pairing, already shipped.
-- **Per-call HITL approval gate** (shipped) - see [Human-in-the-Loop Approval](hitl-architecture.md). Tools flagged `humanInTheLoop` are gated before they run, by three paths: an on-device chat dialog, MCP `elicitation/create` for external MCP clients, and, for a chat turn an external client starts with `saip_chat_ask`, elicitation through that client. The server-side gate (and the management tool gate) records every decision as the `mcp.hitl.decision` Micrometer counter (tagged `outcome` = approved/declined/denied/elicit-failed/timeout, `side` = server) plus `hitl.server.*` logs; the chat-side gate records the **same** `mcp.hitl.decision` counter, tagged `side` = chat, with its own outcome vocabulary (approved/declined/timeout/ask-failed, where `ask-failed` is a fail-closed refusal recorded when the approval interaction itself breaks). The `mcp.hitl.decision` counter is scrapable via `/actuator/prometheus` and surfaced on the Safety dashboard as the *HITL decisions* chart and *HITL approval rate* KPI. The [agent loop](agent-loop-architecture.md) hosting the chat-side gate emits a companion `chat.tool.loop` counter (tagged `outcome` = wrap-up / hard-stop / cancelled / repeated / declined-repeat / interaction-budget) whenever one of its guards fires, scrapable the same way.
+- **`SandboxGuardMetrics`** - a Micrometer counter (`saip.tool_studio.sandbox.blocked`) tagged by `saip.sandbox.category` and `saip.sandbox.reason`. The sandbox increments it every time it blocks an unsafe action; operators see policy enforcement as a time series in the in-app dashboard, and external observability stacks scrape the same counter via `/actuator/prometheus`. Every prevention decision is observable - this is the *visibility* side of the Sandbox-Observability pairing, already shipped.
+- **Per-call HITL approval gate** (shipped) - see [Human-in-the-Loop Approval](hitl-architecture.md). Tools flagged `humanInTheLoop` are gated before they run, by three paths: an on-device chat dialog, MCP `elicitation/create` for external MCP clients, and, for a chat turn an external client starts with `saip_chat_ask`, elicitation through that client. The server-side gate (and the management tool gate) records every decision as the `saip.hitl.decision` Micrometer counter (tagged `saip.hitl.outcome` = approved/declined/denied/elicit-failed/timeout, `saip.hitl.side` = server) plus `hitl.server.*` logs; the chat-side gate records the **same** `saip.hitl.decision` counter, tagged `saip.hitl.side` = chat, with its own outcome vocabulary (approved/declined/timeout/ask-failed, where `ask-failed` is a fail-closed refusal recorded when the approval interaction itself breaks). The `saip.hitl.decision` counter is scrapable via `/actuator/prometheus` and surfaced on the Safety dashboard as the *HITL decisions* chart and *HITL approval rate* KPI. The [agent loop](agent-loop-architecture.md) hosting the chat-side gate emits a companion `saip.agent.tool_loop` counter (tagged `saip.agent.tool_loop.outcome` = wrap-up / hard-stop / cancelled / repeated / declined-repeat / interaction-budget) whenever one of its guards fires, scrapable the same way.
 - **`McpRiskSignalSink`** - the sink for risk-signal events (external-server / re-exposed-tool risk computation, floor override, fingerprint mismatch, composition-lifecycle change, poisoning hit). It is implemented by `McpRiskSignalLogger`, a `@Component` that replaces the `@ConditionalOnMissingBean` NO-OP default, emits the `saip.risk.signal` counter (tagged by signal `type`), and buffers recent events. Both feed the Safety dashboard's *Risk signals by type* chart and its *Risk signals* / *Tamper rejects* / *Poisoning hits* / *Floor overrides* KPIs, and the counter is scrapable via `/actuator/prometheus` - the visibility side of the [MCP Server Safety](mcp-server-safety.md) risk engine.
-- **`ManagementAuditLog`** - every `saip_*` management tool call an external AI makes: a bounded in-memory list shown as *Management tool calls* on the Safety dashboard, a `mgmt.call` counter tagged `tool` and `outcome`, and a `MANAGEMENT` risk event in `McpRiskEventRingBuffer` for each call that is not a successful read. See [AI Operations](ai-operations-architecture.md#audit).
+- **`ManagementAuditLog`** - every `saip_*` management tool call an external AI makes, and every MCP change a person makes in the app (client `person (app UI)`): a bounded list shown as *Management tool calls* on the Safety dashboard and appended to `audit/<date>/management.jsonl` (read back on start), a `saip.management.call` counter tagged `saip.management.tool` and `saip.management.outcome`, and a `MANAGEMENT` risk event in `McpRiskEventRingBuffer` for each call that is not a successful read. See [AI Operations](ai-operations-architecture.md#audit).
 
 Anything else, if it ships, will be documented under [Features → Observability](features/observability/index.md) by the milestone that ships it. Sandbox layers ([Safety Architecture](safety-architecture.md)) prevent unsafe *actions* at the boundary of a single call. The observability layer documented here records what those calls were. Whether the two are ever combined into a behavioral layer that catches unsafe *patterns* across calls is a question for later milestones, not for this document.
 
@@ -399,12 +428,14 @@ Backend pipeline (all under `org.springaicommunity.playground.observability`):
 - [`ObservabilityPersistenceService`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/ObservabilityPersistenceService.java) - trace persistence + retention cron
 - [`VectorOperationLog`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/VectorOperationLog.java) - memory-only log of vector-store operations and recent query texts behind the Vector Database dashboard; [`ToolIndexVectorObservationConvention`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/ToolIndexVectorObservationConvention.java) tags tool-index searches so they stay out of it
 - [`ObservabilityQueryService`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/query/ObservabilityQueryService.java) - window aggregations the dashboards read (tool, MCP, vector, cost breakdowns)
-- [`ObservabilityAutoRegistration`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/ObservabilityAutoRegistration.java) - `@PostConstruct` registration into every `ObservationRegistry` bean
 - [`ObservabilityProperties`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/ObservabilityProperties.java) - `@ConfigurationProperties` for its eight knobs (ring buffer size, retention days, persistence toggle, max spans per trace, prompt-content capture + byte cap, max captured messages per span, active-trace TTL)
 - [`SystemMetricsSnapshot`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/system/SystemMetricsSnapshot.java) - direct `MeterRegistry` read for the Host, Ollama, Web Application, Tool Studio, MCP Servers, MCP Inspector, and Safety tabs; does not flow through the trace ring buffer
 - [`OllamaMetricsCollector`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/ollama/OllamaMetricsCollector.java) / [`OllamaMetricsTimeSeries`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/ollama/OllamaMetricsTimeSeries.java) - scheduled sampler of the local Ollama `/api/ps` + `/api/tags` runtime (via [`OllamaMonitorService`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/OllamaMonitorService.java)) for the Ollama tab; an independent poll loop, not the trace ring buffer
-- [`McpRiskEventRingBuffer`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/McpRiskEventRingBuffer.java) - recent risk-signal events emitted by `McpRiskSignalLogger` and `ManagementAuditLog`, backing the Safety dashboard's *Recent risk events* timeline
+- [`McpRiskEventRingBuffer`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/McpRiskEventRingBuffer.java) - recent risk-signal events emitted by `McpRiskSignalLogger` and `ManagementAuditLog`, backing the Safety dashboard's *Recent risk events* timeline; appended to `audit/<date>/risk.jsonl` and read back on start
+- [`AuditJournal`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/AuditJournal.java) - the day-partitioned `audit/<date>/management.jsonl` and `risk.jsonl` files behind `ManagementAuditLog` and `McpRiskEventRingBuffer`: append, read back on start, retention
 - [`TraceRecord`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/TraceRecord.java) / [`SpanRecord`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/SpanRecord.java) - serialized data models
+- [`SourceIdentity`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/source/SourceIdentity.java) / [`SourceAttributesEnvironmentPostProcessor`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/source/SourceAttributesEnvironmentPostProcessor.java) - who this process is in an external stack (`service.name`, `service.instance.id`, `saip.source.kind`), as OTel resource attributes and Prometheus common tags
+- [`OtlpCollector`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/source/OtlpCollector.java) / [`OtlpMetricsPushEnvironmentPostProcessor`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/source/OtlpMetricsPushEnvironmentPostProcessor.java) / [`OtlpLogAppenderInstaller`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/OtlpLogAppenderInstaller.java) - the collector endpoint, metrics push only when a collector is set, and the OTLP Logback appender
 - [`ModelPricingService`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/pricing/ModelPricingService.java) / [`ModelPricing`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/observability/pricing/ModelPricing.java) - per-model rate lookup + cost computation
 
 Instrumentation hand-off:
@@ -412,6 +443,7 @@ Instrumentation hand-off:
 - [`ChatService`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/ChatService.java) - sets `conversationId` / `userMessageId` into Reactor context and MDC
 - [`DeniedToolCallRecorder`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/DeniedToolCallRecorder.java) - records a tool call that was refused by human-in-the-loop approval as a `spring.ai.tool` span with `saip.hitl.outcome`
 - [`ExternalClientToolCallObserver`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/ExternalClientToolCallObserver.java) - records tool calls that external MCP clients make on the built-in server (`saip.via=mcp-server`)
+- [`McpTracePropagation`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/client/McpTracePropagation.java) - carries the W3C trace context on outgoing MCP calls, in the tool call's `_meta` and, on HTTP transports, in request headers (`baggage` only to the app's own server), and starts the server-side span from the `_meta` of an incoming call
 - `src/main/resources/application.yaml` - observability properties + Spring AI observation toggles
 - `src/main/resources/logback-spring.xml` - MDC pattern shared by console and rolling-file appenders
 
@@ -422,4 +454,5 @@ UI surface - see [Features → Observability](features/observability/index.md) f
 - [Features → Observability](features/observability/index.md) - fourteen per-tab field references (Overview, AI Usage, AI Stack, Runtime)
 - [Features → Observability → Tokens & Cost](features/observability/ai-usage/tokens-cost.md) - Model Pricing Manager dialog, multi-currency, cost computation
 - [AI Agent Tool Safety](safety-architecture.md) - the sandbox the collector observes
+- [Governance Controls](governance-controls.md) - every gate, who decides it and where its evidence lands, in one table
 - [Application](architecture.md) - where the observability layer fits in the runtime stack

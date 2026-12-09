@@ -127,7 +127,20 @@ flowchart TB
     B2 -.->|"self-loopback:<br/>chat already asked"| RUN
     C3 -->|Accept| RUN
     C3 -->|"Decline / timeout /<br/>cannot ask"| STOP
+
+    RUN -.->|"a connected server asks<br/>during the call"| D1
+
+    subgraph ASK["Question from a connected server"]
+        direction TB
+        D1["Elicitation from the server<br/>form or URL"]
+        D2["Chat dialog or<br/>Inspector pending card"]
+        D1 --> D2
+    end
+
+    D2 -->|"answer goes back<br/>to the server"| DONE["The call continues<br/>(its timeout paused meanwhile)"]
 ```
+
+The dotted branch at the bottom is the opposite direction: not the app asking whether a tool may run, but a connected server asking the person something while its tool runs (see [Questions from a connected server](#server-questions)).
 
 ### On-device chat - approval dialog { #chat-gate }
 
@@ -157,11 +170,11 @@ The prompt schema asks for one required field, `approve`, and nothing else (`App
 
 The management tools' own approval questions (publish, exposure change, register, run) are the server-side elicitation of the previous section issued by `ManagementApprovalGate` before a management call runs; the [AI Operations Architecture](ai-operations-architecture.md#gate) page walks through that gate. This section covers the case where a management call starts a whole chat turn.
 
-The management tool `saip_chat_ask` ([Management Tools](features/mcp-server/management-tools.md#asking-the-apps-chat)) runs one turn of Agentic Chat without the screen. [`HeadlessChatService`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/HeadlessChatService.java) drives the same `ChatTurnService` the chat view uses, so the turn goes through the same `AgentLoopManager` round and the same `HitlApprovalInterceptor`. What changes is the `HumanQuestionHandler` in the tool context: instead of the Vaadin dialog it is an [`ElicitationQuestionHandler`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/management/ElicitationQuestionHandler.java) bound to the management caller. For each gated call it sends one elicitation to the client that started the turn, with the risk prefix and the question text the dialog would have shown (`[risk L2] Chat turn started by this client wants to run a tool. Run 'deepwiki_read_wiki_structure' with arguments {...}? Answer within 180 s, or the call is refused.`), wrapped in the same [approval wait](#wait) with progress ticks when the outer call carries a `progressToken`.
+The management tool `saip_chat_ask` ([Management Tools](features/mcp-server/management-tools.md#asking-the-apps-chat)) runs one turn of Agentic Chat without the screen. [`HeadlessChatService`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/HeadlessChatService.java) drives the same `ChatTurnService` the chat view uses, so the turn goes through the same `AgentLoopManager` round and the same `HitlApprovalInterceptor`. What changes is the `HumanQuestionHandler` in the tool context: instead of the Vaadin dialog it is an [`ElicitationQuestionHandler`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/management/ElicitationQuestionHandler.java) bound to the management caller. For each gated call it sends one elicitation to the client that started the turn, with the risk prefix and the question text the dialog would have shown (`[risk L2] Chat turn started by this client wants to run a tool. Run 'deepwiki_read_wiki_structure' with arguments {...}? Answer within 180 s, or the call is refused.`), wrapped in the same [approval wait](#wait) with progress ticks when the outer call carries a `progressToken`.
 
 The decision maps onto the chat gate's verdicts, so the model receives exactly what it would after a dialog: `ACCEPT` with **Run this call** ticked runs the tool; `DECLINE`, `CANCEL` or an accept with the choice unticked or missing is a decline; an expired wait is a timeout; a client that did not advertise elicitation, or whose elicitation fails, is declined without a prompt. The handler never returns an approval it did not get (fail-safe), which matters because the interceptor would otherwise run every gated tool when no handler is present. The loopback de-duplication still applies: the built-in server's own gate sees the loopback caller of the headless turn and skips, so the person is asked once, by their own client.
 
-The caller is identified by the elicitation channel that [`ManagementApprovalGate`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/management/ManagementApprovalGate.java) puts on the `ManagementCaller` when it dispatches the management call; a caller without that channel (a script without an elicitation callback) can still run a turn, but every gated tool in it is declined and the answer says so.
+The caller is identified by the elicitation channel that [`ManagementApprovalGate`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/management/ManagementApprovalGate.java) puts on the `ManagementCaller` when it dispatches the management call; a caller without that channel (a script without an elicitation callback) can still run a turn, but every gated tool in it is declined and the answer says so.
 
 ### One wait, derived timeouts { #wait }
 
@@ -169,12 +182,24 @@ The caller is identified by the elicitation channel that [`ManagementApprovalGat
 
 | Wait | Value |
 |------|-------|
-| Chat approval, upload, and image dialogs (`ChatHumanQuestionHandler`, `ChatFileUploadHandler`, `ChatImageReferenceHandler`) | the wait |
+| Chat approval, upload, image and choice dialogs (`ChatHumanQuestionHandler`, `ChatFileUploadHandler`, `ChatImageReferenceHandler`, `ChatUserChoiceDialog`) | the wait |
 | Client-side elicitation and sampling window (`McpClientService`, the pending card's countdown) | the wait |
+| An outgoing MCP client call while a server's question or sampling request is open (`QuestionAwareDeadline`) | the client request timeout does not run; it starts again from the last question activity |
 | Loopback client used for an Inspector HITL call (`McpClientService`, created on first use for the built-in server) | the wait + 30 s |
 | Built-in server `spring.ai.mcp.server.request-timeout` (`McpServerRequestTimeoutAligner`) | raised to the wait + 30 s unless configured larger |
 
 The ordering guarantees that the human-facing window always closes first and the transports never cut a pending decision short: the Inspector call outlives the elicitation it is waiting on, and the server's own request timeout only ever fires for a client that never answers at all.
+
+### Questions from a connected server { #server-questions }
+
+The gates above are questions the app asks. The reverse also happens: an external MCP server that the app is connected to as a **client** can ask the person something in the middle of a call. The app advertises the elicitation capability for both modes of MCP 2025-11-25, form and URL, and handles them in `service/mcp/client`:
+
+- **Form and URL requests.** `McpClientService` parks each request as a pending elicitation until the person answers or the [wait](#wait) runs out. The MCP Inspector shows it as a pending card. During a chat turn, [`ChatServerQuestions`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/webui/chat/ChatServerQuestions.java) watches the turn's servers and opens each pending request as a dialog titled with the server's name.
+- **What the person sees before answering.** A URL request shows the host and the full address and opens only on a click; only `http` and `https` links can be opened, and a warning is shown for a link that is not `https`, hides a user name before the host, or uses punycode. A form whose field names or descriptions look like a password, PIN, verification code, token, key or card number is marked (`ElicitationWarnings`).
+- **A tool that first needs a link.** When a tool call fails with the JSON-RPC error `-32042` (URL elicitation required), [`UrlElicitationRequired`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/client/UrlElicitationRequired.java) asks the person each link the error lists and runs the call once more when every one was accepted; a declined or cancelled link fails the call with a message that names the link.
+- **The call waits with the person.** Every client call goes through [`QuestionAwareDeadline`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/mcp/client/QuestionAwareDeadline.java) (wrapped around the client by `QuestionAwareClientOps`). While the server has an elicitation or sampling request open, the MCP client request timeout does not count down; after the answer it counts from that moment. A server that simply stops answering still times out.
+
+These questions are not approvals: the answer goes to the server that asked, and the app's own approval flag for the tool is decided before the call starts, by the gates above.
 
 ## Proxied external tools - the full runtime path { #proxied }
 
@@ -252,5 +277,6 @@ The risk level is the *advice*; HITL is the *enforcement* that makes a high-risk
 - [Human-in-the-Loop Approval (feature)](features/human-in-the-loop.md) - the user-facing how-to
 - [Tutorial 11 - Approve a Tool in Chat](tutorials/11-human-approval.md) - end-to-end walkthrough
 - [MCP Server Safety](mcp-server-safety.md) - risk scoring for external tools that this gate protects
+- [Governance Controls](governance-controls.md) - every gate, who decides it and where its evidence lands, in one table
 - [Application](architecture.md) - where the approval gate sits in the runtime layers and chat advisor chain
-- [AI Agent Observability](observability-architecture.md) - how approve/decline decisions surface (`mcp.hitl.decision` counter, `hitl.*` logs)
+- [AI Agent Observability](observability-architecture.md) - how approve/decline decisions surface (`saip.hitl.decision` counter, `hitl.*` logs)

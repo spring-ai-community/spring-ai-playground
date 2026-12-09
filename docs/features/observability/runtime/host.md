@@ -25,35 +25,35 @@ description: Operational JVM and OS health - heap, GC, threads, CPU, load, uptim
 
 ## Controls
 
-Host reads the [Observability global refresh interval](../index.md#global-settings) but **ignores the time window** - values are always live, with rolling history retained by the dedicated `SystemMetricsRingBuffer`. No tab-specific controls.
+Host reads the [Observability global refresh interval](../index.md#global-settings). The "over time" charts follow the time window, using the rolling history in the dedicated `SystemMetricsRingBuffer`; the KPI cards and the other charts are always live. No tab-specific controls.
 
 ## KPI cards (fourteen)
 
 | Card | Shows | Source |
 |---|---|---|
-| Heap used | Heap usage percent of max, plus absolute MB | `jvm.memory.used` (heap) / `jvm.memory.max` (heap) |
-| Process CPU | Current process CPU percentage | `process.cpu.usage` |
-| System CPU | Current host CPU percentage | `system.cpu.usage` |
-| Load avg (1m) | 1-minute load average | `system.load.average.1m` |
-| Threads (live) | Currently alive JVM threads | `jvm.threads.live` |
+| Heap used | Heap in use (the max is in the tooltip) | `jvm.memory.used` / `jvm.memory.limit` (`jvm.memory.type=heap`) |
+| Process CPU | Current process CPU percentage | `jvm.cpu.recent_utilization` |
+| System CPU | Current host CPU percentage | `jvm.system.cpu.utilization` |
+| Load avg (1m) | 1-minute load average | `jvm.system.cpu.load_1m` |
+| Threads (live) | Currently alive JVM threads, summed over every state | `jvm.thread.count` |
 | Uptime | Process uptime, human-formatted | `process.uptime` |
-| Classes loaded | Currently loaded class count (also surfaces unloaded total) | `jvm.classes.loaded` / `jvm.classes.unloaded` |
+| Classes loaded | Currently loaded class count (also surfaces unloaded total) | `jvm.class.count` / `jvm.class.unloaded` |
 | Open file descriptors | Current open FDs vs max | `process.files.open` / `process.files.max` |
-| Disk free | Disk free / disk total | `disk.free` / `disk.total` |
-| GC overhead | Percentage of wall time spent in GC | Derived from `jvm.gc.pause` sum vs uptime |
-| Total GC pause | Cumulative GC pause duration | `jvm.gc.pause` sum |
-| GC count (lifetime) | Cumulative GC count across generations | `jvm.gc.pause` count |
-| Process CPU time (cum.) | Cumulative CPU time consumed by the process | `process.cpu.time` |
-| Buffer pools | Summary of direct / mapped buffer pool usage | `jvm.buffer.memory.used` and `jvm.buffer.count` |
+| Disk free | Disk free / disk total | `system.filesystem.usage` (`system.filesystem.state=free`) / `system.filesystem.limit` |
+| GC overhead | Share of CPU time spent in GC | `jvm.gc.overhead` |
+| Total GC pause | Cumulative GC duration | `jvm.gc.duration` sum |
+| GC count (lifetime) | Cumulative GC count across generations | `jvm.gc.duration` count |
+| Process CPU time (cum.) | Cumulative CPU time consumed by the process | `jvm.cpu.time` |
+| Buffer pools | Number of buffers across the direct / mapped pools | `jvm.buffer.memory.used` and `jvm.buffer.count` |
 
 ## Charts (nine)
 
 | Chart | Type | Reading |
 |---|---|---|
 | Heap usage over time | Rolling line (MB) | Climbing without GC drops → leak suspicion |
-| CPU usage over time | Multi-line (process + system) | Process tracks workload; system spikes hint at neighbour processes |
+| CPU usage over time | Multi-line (process + system) | Process tracks workload; system spikes hint at neighbor processes |
 | Threads over time | Rolling line | Spikes correlate with concurrent workload bursts |
-| GC activity over time | Bar (count) + line (pause) | Sustained pause time growing → tune GC or reduce allocation |
+| GC activity over time | Two lines (pause ms and count) | Sustained pause time growing → tune GC or reduce allocation |
 | Threads by state | Donut (RUNNABLE / WAITING / BLOCKED / ...) | High BLOCKED → contention; high WAITING → idle pools |
 | Heap pool usage | Horizontal bar (Eden / Old Gen / Survivor / ...) | Old Gen growing without recovery → suspect long-lived leak |
 | Heap retention after GC (%) | Horizontal bar | High retention after a Full GC → strong leak signal |

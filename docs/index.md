@@ -5,13 +5,17 @@ description: Desktop app to build, test, publish and ship MCP tools, and one saf
 
 ## Safe Local Execution Layer for AI Agent Tools
 
-Spring AI Playground is a cross-platform desktop app for building, testing, validating, and executing MCP tools in a controlled local environment.
+A desktop app that runs on your machine. Connect your AI once over MCP: it builds tools here and reaches other MCP servers through the app's proxy. Every tool is checked before it runs, every call is recorded, and anything that goes live, deletes or changes what is exposed waits for your approval by default.
 
 > **No pass, no run.**
 
-Every tool you build earns a **Local Pass** - a local test-run with sample arguments. Only tools that pass are added live to the built-in MCP server and become callable from Agentic Chat. Nothing you author reaches an agent until you have seen it work on your own machine.
+- **Build** - your AI or you write a tool; it is test-run, and only a passing tool goes live.
+- **Use** - external MCP servers are proxied through the app: scored, scanned and fingerprinted; a changed tool is withheld until you accept it.
+- **Ship** - what passed becomes a standalone MCP server you can run on local or remote Docker.
+- **Watch** - every call shows up in the dashboards, what your AI changes lands in one audit trail, and the signals can go on to Grafana.
+- **Control** - set a bearer token and your AI can do nearly all of this over MCP, while you approve each publish, delete and exposure change by default.
 
-Safe execution does not end at publication: every chat, tool call, vector lookup and MCP invocation lands in fourteen built-in **Observability dashboards**, from token cost down to the trace timeline of a single call, so the tools you let an agent call are also the tools you can audit afterwards.
+**AI operates, people govern.** See [Governance Controls](governance-controls.md) for every gate in one table.
 
 > **Security scope.** The in-process sandbox is defense-in-depth for the local build-and-vet loop. It is not adversarial-grade isolation and not a gateway. To run tool code you do not trust, nest it in container or microVM isolation. See [Isolation tiers](safety-architecture.md#isolation-tiers).
 
@@ -408,47 +412,53 @@ Install the package the same way you would for a normal desktop application, the
 
     Then open `http://localhost:8282`.
 
-## :material-star-outline: Key Features { #key-features }
-
-Unlike many playgrounds that stop at prompt testing, this project connects AI conversations to real actions while making the tools it manages inside the app safer and easier to inspect before reuse:
-
-- **connect your AI over MCP and let it do the work, inside one safety net** - Claude, ChatGPT, Cursor or any MCP client connects to the playground's `/mcp` once, reads the [guides, start prompts and example tools the app serves](features/mcp-server/ai-guides.md), with this app's own sandbox limits filled in, and through the `saip_*` [management tools](features/mcp-server/management-tools.md) does the work itself:
-    - writes, tests and publishes JavaScript tools that earn their Local Pass ([Tutorial 18](tutorials/18-ai-authors-a-tool.md))
-    - registers external MCP servers and proxies their tools as one list ([Tutorial 20](tutorials/20-ai-registers-an-mcp-server.md#why))
-    - builds RAG knowledge from your documents and turns it into search tools ([Tutorial 21](tutorials/21-ai-builds-a-knowledge-server.md))
-    - monitors the app itself - tool calls, approvals, traces, logs and running servers - with the same numbers you see in Observability ([Tutorial 19](tutorials/19-knowledge-server-to-chatgpt.md#audit), [Tutorial 21](tutorials/21-ai-builds-a-knowledge-server.md#watch))
-    - runs the app's chat as a sub-agent ([Tutorial 22](tutorials/22-ai-chat-as-a-subagent.md))
-    - ships tools, proxied tools and knowledge as standalone MCP servers with Shipyard and runs them on Docker ([Tutorial 19](tutorials/19-knowledge-server-to-chatgpt.md#reship), [Tutorial 21](tutorials/21-ai-builds-a-knowledge-server.md#use))
-
-    Every change it makes and every call you mark asks you first in that client, and everything is logged and audited, readable from your AI with the `saip_monitor_*` tools and in the [Observability](features/observability/index.md) dashboards
-
-- build JavaScript tools directly in the app
-- earn a **Local Pass** by test-running each tool against sample arguments you define
-- **add tools live to the built-in MCP server** the moment each passes - no restart, no redeploy
-- start immediately with **116 pre-loaded default tools** - web, files, GitHub, Wikipedia, weather, finance, geo and Korean services ([browse below](#what-used-to-take-an-afternoon-already-wired-in))
-- connect external services in one click with **58 preset MCP server connections** - Gmail, Notion, Slack, GitHub, BigQuery, Tavily and more ([browse below](#what-used-to-take-an-afternoon-already-wired-in))
-- validate retrieval pipelines against your own documents
-- run agentic chat that combines tool use and grounded context (e.g. *"Get today's weather and send it to Slack"*)
-- **ship what passed as its own MCP server** with [Shipyard](features/mcp-server/index.md#shipyard) - tools, proxied tools and RAG knowledge in a Docker bundle that runs without the playground
-- run every tool in a **defense-in-depth GraalVM sandbox** with a visible **Risk Level** (L0-L5), and risk-score every external MCP server you connect ([AI Agent Tool Safety](safety-architecture.md))
-- **see every chat, tool call, vector query and MCP invocation** in the fourteen built-in [Observability dashboards](features/observability/index.md), down to the span timeline and back to the conversation
-
-??? abstract "Feature pages at a glance"
-
-    - [:material-robot-outline: AI Models](getting-started/external-connections.md#connect-model-providers): switch between Ollama, OpenAI, and OpenAI-compatible runtime paths.
-    - [:material-tools: Tool Studio](features/tool-studio/index.md): build low-code tools in JavaScript and expose them instantly through MCP.
-    - [:material-connection: MCP Server](features/mcp-server/index.md): inspect external MCP servers, read a live **risk score** (L0-L5) before connecting, and **proxy** their tools onto the built-in server - compose multiple servers into one surface - each gated by per-tool human-in-the-loop, with an optional bearer token on the built-in `/mcp` endpoint. Behind that token the same server offers the `saip_*` [management tools](features/mcp-server/management-tools.md), so an external AI can operate the app with your approval.
-    - [:material-ferry: Shipyard](features/mcp-server/index.md#shipyard): ship Local Pass tools, proxied tools and RAG knowledge as a standalone MCP server in Docker that runs without the playground, on local or remote Docker, behind a bearer token of its own.
-    - [:material-server-network: Default MCP Servers](features/default-mcp-catalog/index.md): 58 preset external MCP server connections (Gmail, Notion, Slack, GitHub, Tavily, ...) gated on `${ENV_VAR}` placeholders.
-    - [:material-database-search: RAG](features/vector-database.md): upload content, chunk it, enrich it, embed it, then compose a **Modular RAG pipeline** over it - query rewriting, multi-query expansion, re-ranking, prompt augmentation - and test it against the same executor chat uses.
-    - [:material-chat-processing: Agentic Chat](features/agentic-chat/index.md): combine grounded context, built-in tools, and explicitly trusted MCP connections in one interaction flow - with a Prompt Library of ready-to-use [presets](features/agentic-chat/prompt-presets.md) and [`{{variable}}` templates](features/agentic-chat/prompt-templates.md), [dynamic tool discovery](features/agentic-chat/dynamic-tool-discovery.md), per-turn reasoning effort, [document attachments with size-tiered ingest](features/rag/chat-attachments.md), [image attachments as multimodal vision input](features/agentic-chat/image-attachments.md), review-then-act [action cards](features/agentic-chat/index.md#action-cards) (email, calendar, map) and clickable file paths, on-device voice input, and rich code/math/diagram rendering.
-    - [:material-chart-line: Observability](features/observability/index.md): fourteen in-app dashboards covering token economics, tool and MCP behavior, RAG quality, host runtime, and a live trace tail.
-
 ## :material-sitemap-outline: How it all connects { #how-it-all-connects }
 
-Spring AI Playground is **one local app with three roles**: an MCP **server** that publishes tools to your agents at `/mcp`, an MCP **client** that reaches external services, and a **workbench** where you build and vet tools. Your AI clients call its tools over `/mcp` (Claude Desktop through the `mcp-stdio` profile) or operate it through the `saip_*` [management tools](features/mcp-server/management-tools.md), and every change that matters comes back to you as an approval question. Tools from the built-in library, [Tool Studio](features/tool-studio/index.md) and [proxied external servers](features/mcp-server/proxy.md) are vetted before an agent can call them ([AI Agent Tool Safety](safety-architecture.md)), [Shipyard](features/mcp-server/index.md#shipyard) ships what passed as a standalone MCP server, and everything that runs lands in [Observability](features/observability/index.md). Models run local-first: Ollama by default, OpenAI and OpenAI-compatible runtimes optional.
+Read the picture top to bottom: tools come in, pass the safety gate, and only then reach your AI, your chat or a server you ship.
 
-![Spring AI Playground integration architecture - used by you and your AI clients, which call the built-in MCP server's tools over /mcp or operate the app through the saip_* management tools after reading the saip://guide/* resources, with approval questions coming back to you; the server publishes built-in plus authored plus proxied and composed MCP tools under safety and observability; Shipyard ships tools, proxied tools and RAG knowledge as standalone MCP servers in Docker; local-first models and your documents below](assets/images/integration-architecture.svg){ loading=lazy }
+![Spring AI Playground architecture - tools you build, default tools and tools proxied from external MCP servers pass one safety gate, where you approve; then they reach your AI clients over /mcp, Agentic Chat, or your own MCP servers that Shipyard runs in Docker; calls and changes are recorded and can go to your monitoring over OTLP; local-first models and your documents sit below](assets/images/integration-architecture.svg){ loading=lazy }
+
+- **Tools come in** from [Tool Studio](features/tool-studio/index.md), the built-in library, and external MCP servers [proxied](features/mcp-server/proxy.md) through the app.
+- **The gate decides.** A tool is checked before an agent can call it, and by default a publish, a delete or an exposure change waits for your approval ([AI Agent Tool Safety](safety-architecture.md)).
+- **What passed goes out** to your AI clients at `/mcp` (Claude Desktop through the `mcp-stdio` profile), to [Agentic Chat](features/agentic-chat/index.md), or through [Shipyard](features/mcp-server/index.md#shipyard) as an MCP server of its own.
+- **Your AI can operate the app too**, through the `saip_*` [management tools](features/mcp-server/management-tools.md) on the same `/mcp`, behind the same gate.
+- **Calls and changes stay on record** in [Observability](features/observability/index.md), and the signals can go on to Grafana or any OTLP tool.
+
+Models run local-first: Ollama by default, OpenAI and OpenAI-compatible runtimes optional.
+
+## :material-star-outline: Key Features { #key-features }
+
+**Safety gate**
+
+- **No pass, no run** - a new tool stays a draft until its test run passes; only then can an agent call it. [Governance Controls](governance-controls.md)
+- **Sandbox and Risk Level** - tools you build run in a locked-down JavaScript sandbox, and every tool shows how far it can reach, from L0 to L5. [Tool safety](safety-architecture.md)
+- **Human approval** - a tool you mark stops and asks you before each call, in the app's chat and in your AI client. [Human-in-the-Loop](features/human-in-the-loop.md)
+- **Secrets and access** - API keys stay in the desktop app's secret storage or environment variables and are masked in logs, and a bearer token can lock `/mcp`. [Keys and secrets](getting-started/desktop.md#9-use-environment-variables-for-keys-and-secrets) · [Bearer token](getting-started/external-connections.md#bearer-token)
+
+**Tools and MCP**
+
+- **MCP Server Proxy** - put tools from many external MCP servers behind one `/mcp`. Each is risk-scored, scanned for hidden instructions and logged, and one that changes is withheld until you accept it. [MCP Proxy](features/mcp-server/proxy.md)
+- **Built-in MCP server** - connect Claude, ChatGPT, Cursor or any MCP client once and it gets every tool you expose. [Add to AI](getting-started/external-connections.md#add-to-ai)
+- **External MCP servers** - start from 61 preset MCP server connections or search the official MCP Registry; many need only a sign-in. [Catalog](features/default-mcp-catalog/index.md) · [Registry search](features/mcp-server/registry.md)
+- **MCP Inspector** - call the tools, read the resources and try the prompts of any connected server. When a server asks a question or sends a sign-in link, you answer it in a dialog, here or in chat. [MCP Inspector](features/mcp-server/inspector.md)
+- **Tool Studio** - write a tool in JavaScript, test it and publish it without a restart. [Tool Studio](features/tool-studio/index.md)
+- **247 pre-loaded default tools** - files, web, GitHub, data, Korean services and more. [Default tools](features/default-tools/index.md)
+
+**Chat and knowledge**
+
+- **Agentic Chat** - use tools, documents, images and voice in one chat, with ready-made prompts and cards you review before acting. [Agentic Chat](features/agentic-chat/index.md)
+- **RAG you can inspect** - index your documents, build a retrieval pipeline and see every stage, query and score. [Vector Database and RAG](features/vector-database.md)
+- **Your choice of model** - Ollama by default, OpenAI or any OpenAI-compatible server if you prefer. [Model providers](getting-started/external-connections.md#connect-model-providers)
+
+**Ship, operate and monitor**
+
+- **Shipyard** - turn tools, proxied tools and knowledge into a standalone MCP server, run it on local or remote Docker and open its console from the app. [Shipyard](features/mcp-server/index.md#shipyard)
+- **Headless or model-free** - run the app as a plain MCP server, with no screens or no model at all. [Configuration](getting-started/configuration.md)
+- **Your AI runs the app** - it writes tools, adds MCP servers, builds knowledge and ships servers over MCP; by default you approve each publish, delete and exposure change. [Management tools](features/mcp-server/management-tools.md)
+- **Observability** - fourteen built-in dashboards show every chat, tool call and MCP call down to its trace, and an audit trail keeps what your AI changed. [Observability](features/observability/index.md)
+- **Fleet monitoring** - the app and every server it ships can send OpenTelemetry signals to one place; start the Grafana setup in the repository and the dashboards are already there. [GenAI Monitoring Reference Architecture](genai-monitoring-architecture.md) · [Tutorial 26](tutorials/26-watch-the-fleet-in-grafana.md)
+
+Every feature in detail: [Features](features/index.md) · [Tutorials](tutorials/index.md)
 
 ## :material-format-quote-close: Mentions and Coverage
 
@@ -468,49 +478,49 @@ Also carried on the [Spring AI Community project page](https://springaicommunity
 
 ## :material-flash: What used to take an afternoon - already wired in
 
-Installing an external MCP server normally means cloning a repo, installing the right runtime, registering an OAuth app, exporting tokens, and restarting your host. We did that 58 times so you don't have to. The 116 default tools ship in the same box. Every tool carries a visible **Risk Level (L0-L5)** - the sandbox, Local Pass, `${ENV_VAR}` substitution, and SecretMasking handle the rest.
+Installing an external MCP server normally means cloning a repo, installing the right runtime, registering an OAuth app, exporting tokens, and restarting your host. The 61 preset servers come with the address, the sign-in settings and the risk level already filled in: many need only a sign-in, and the rest name the key or the OAuth app they need. The 247 default tools ship in the same box. Every tool carries a visible **Risk Level (L0-L5)** - the sandbox, Local Pass, `${ENV_VAR}` substitution, and SecretMasking handle the rest.
 
 ### Built-in tools - call from chat the moment you launch
 
 <div class="tcg-grid--home" markdown>
 
 <div class="tcg-card--home" markdown>
-<a class="tcg-stretched-link" href="features/default-tools/examples/#getWeather" aria-label="Open getWeather"></a>
+<a class="tcg-stretched-link" href="features/default-tools/web-research/#getWeather" aria-label="Open getWeather"></a>
 <span class="tcg-home-icon">:material-weather-partly-cloudy:</span>
 <span class="tcg-home-name">getWeather</span>
 <span class="tcg-home-pill risk-l3">L3</span>
 </div>
 
 <div class="tcg-card--home" markdown>
-<a class="tcg-stretched-link" href="features/default-tools/global/#searchWikipedia" aria-label="Open searchWikipedia"></a>
+<a class="tcg-stretched-link" href="features/default-tools/web-research/#searchWikipedia" aria-label="Open searchWikipedia"></a>
 <span class="tcg-home-icon">:material-book-search-outline:</span>
 <span class="tcg-home-name">searchWikipedia</span>
 <span class="tcg-home-pill risk-l3">L3</span>
 </div>
 
 <div class="tcg-card--home" markdown>
-<a class="tcg-stretched-link" href="features/default-tools/examples/#extractPageContent" aria-label="Open extractPageContent"></a>
+<a class="tcg-stretched-link" href="features/default-tools/web-research/#extractPageContent" aria-label="Open extractPageContent"></a>
 <span class="tcg-home-icon">:material-text-box-search-outline:</span>
 <span class="tcg-home-name">extractPageContent</span>
 <span class="tcg-home-pill risk-l3">L3</span>
 </div>
 
 <div class="tcg-card--home" markdown>
-<a class="tcg-stretched-link" href="features/default-tools/examples/#getCurrentTime" aria-label="Open getCurrentTime"></a>
+<a class="tcg-stretched-link" href="features/default-tools/data-math-time/#getCurrentTime" aria-label="Open getCurrentTime"></a>
 <span class="tcg-home-icon">:material-clock-outline:</span>
 <span class="tcg-home-name">getCurrentTime</span>
 <span class="tcg-home-pill risk-l0">L0</span>
 </div>
 
 <div class="tcg-card--home" markdown>
-<a class="tcg-stretched-link" href="features/default-tools/utilities/#hash" aria-label="Open hash"></a>
+<a class="tcg-stretched-link" href="features/default-tools/security/#hash" aria-label="Open hash"></a>
 <span class="tcg-home-icon">:material-shield-key-outline:</span>
 <span class="tcg-home-name">hash (SHA-256)</span>
 <span class="tcg-home-pill risk-l0">L0</span>
 </div>
 
 <div class="tcg-card--home" markdown>
-<a class="tcg-stretched-link" href="features/default-tools/filesystem/#writeTextFile" aria-label="Open writeTextFile"></a>
+<a class="tcg-stretched-link" href="features/default-tools/files/#writeTextFile" aria-label="Open writeTextFile"></a>
 <span class="tcg-home-icon">:material-file-edit-outline:</span>
 <span class="tcg-home-name">writeTextFile</span>
 <span class="tcg-home-pill risk-l4">L4</span>
@@ -518,9 +528,9 @@ Installing an external MCP server normally means cloning a repo, installing the 
 
 </div>
 
-<p class="home-spotlight-cta">→ <a href="features/default-tools/">Browse all 116 default tools</a> across Examples (29) · Utilities (26) · Filesystem (18) · Global (21) · Korea (22).</p>
+<p class="home-spotlight-cta">→ <a href="features/default-tools/">Browse all 247 default tools</a> across Files & Documents (44) · Web & Research (46) · Developer (28) · Data, Math & Time (53) · Security & Crypto (17) · Visualization & Cards (22) · Agent (11) · Korea (26).</p>
 
-### External MCP - one click in the sidebar, fill `${ENV_VAR}`, done
+### External MCP - pick one in the sidebar, sign in or fill `${ENV_VAR}`
 
 <div class="tcg-grid--home" markdown>
 
@@ -563,13 +573,13 @@ Installing an external MCP server normally means cloning a repo, installing the 
 <a class="tcg-stretched-link" href="features/default-mcp-catalog/business/#Stripe" aria-label="Open Stripe"></a>
 <span class="tcg-home-icon">![Stripe](https://cdn.simpleicons.org/stripe){ width="20" }</span>
 <span class="tcg-home-name">Stripe</span>
-<span class="tcg-home-pill risk-l2">L2</span>
+<span class="tcg-home-pill risk-l1">L1</span>
 <span class="tcg-home-oauth" title="OAuth 2.1">🔐</span>
 </div>
 
 </div>
 
-<p class="home-spotlight-cta">→ <a href="features/default-mcp-catalog/">Browse all 58 preset MCP connections</a> across Productivity & Communication (8) · Dev & Project Management (12) · Data & Cloud (18) · Business (12) · Search (6) · Examples (2). New to this surface? Walk through <a href="tutorials/9-mcp-everything/">Tutorial 9 - MCP Everything: All 8 Primitives in One Walkthrough</a>.</p>
+<p class="home-spotlight-cta">→ <a href="features/default-mcp-catalog/">Browse all 61 preset MCP connections</a> across Productivity & Communication (8) · Dev & Project Management (14) · Data & Cloud (20) · Business (11) · Search (6) · Examples (2). New to this surface? Walk through <a href="tutorials/9-mcp-everything/">Tutorial 9 - MCP Everything: All 8 Primitives in One Walkthrough</a>.</p>
 
 ## :material-lightbulb-on-outline: Why This Project Exists
 
@@ -599,10 +609,12 @@ As AI agents start calling real tools, what matters is no longer just the model'
 
     - [Application Architecture](architecture.md): runtime layers, data flows, and extension points
     - [AI Agent Tool Safety Architecture](safety-architecture.md): defense-in-depth sandbox model, policy resolution, threat model, and Risk Level reference
+    - [Governance Controls](governance-controls.md): every gate for people and AI in one table, who decides it and where its evidence lands
     - [OWASP MCP Top 10 Coverage](mcp-owasp-top-10.md): how the shipped controls map to MCP01-MCP10 and where coverage is partial, alongside [Client-Side Tool Risk Gating for MCP Hosts](https://owasp.org/www-project-mcp-top-10/2025/recommended-controls/Client-Side-Tool-Risk-Gating), the upstream OWASP recommended control contributed from this project
     - [Agent Loop](agent-loop-architecture.md): per-turn state, round bounds, and the interceptor chain that governs the Agentic Chat tool-calling loop
     - [Context Engineering Architecture](context-engineering-architecture.md): how each chat turn's context window is assembled from system prompt, retrieved documents, tools, memory, and per-request options
     - [AI Agent Observability Architecture](observability-architecture.md): trace pipeline, storage tiers, configuration, and external export paths behind the fourteen dashboards
+    - [GenAI Monitoring Reference Architecture](genai-monitoring-architecture.md): the same signals sent out under the OpenTelemetry standard names, with this app and the Grafana setup in the repository as a reference for monitoring any GenAI application
     - [Shipyard Architecture](shipyard-architecture.md): one ship request from three entry points, the three bundle contributions, the fail-closed container and the freshness check
     - [AI Operations Architecture](ai-operations-architecture.md): how an external AI operates the app over MCP, the one approval gate, the guides the app serves and the audit trail
 
@@ -611,4 +623,4 @@ As AI agents start calling real tools, what matters is no longer just the model'
 This site uses Google Analytics to collect anonymous usage data - page views,
 interaction events, and device/browser metadata - for product analysis.
 
-To opt out, use your browser's tracker-blocking extension or Do Not Track setting.
+To opt out, use a browser extension that blocks trackers.

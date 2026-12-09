@@ -73,7 +73,7 @@ The catalog template ships per-OS STDIO commands that fetch and spawn `@modelcon
 
 ## 1. Activate from the catalog
 
-1. Open **MCP Server**. The left sidebar shows three layers - **Built-in MCP** (pinned), **Active MCP**, and **Inactive MCP** (the 58-entry catalog).
+1. Open **MCP Server**. The left sidebar shows three layers - **Built-in MCP** (pinned), **Active MCP**, and **Inactive MCP** (the 61-entry catalog).
 2. Scroll the **Inactive MCP** layer to the `Example` category group, or type `everything` into the filter bar at the top - both surface the **MCP Everything** entry.
 3. Click the row. **You do not pick the OS variant manually** - the playground reads the host OS at startup and the configuration form opens already pre-filled with the matching command + args. The table below shows what gets selected for each platform:
 
@@ -83,7 +83,7 @@ The catalog template ships per-OS STDIO commands that fetch and spawn `@modelcon
     | Windows | `npx.cmd` | `-y @modelcontextprotocol/server-everything` |
 
     !!! tip "Per-OS auto-selection covers every stdio catalog entry"
-        The same mechanism applies to all 8 stdio entries in the catalog - Git, Puppeteer, Playwright, Memory, Sequential Thinking, SQLite, Brave Search, and MCP Everything. Each ships in three OS-specific JSON variants (`default-mcp-specs-stdio-mac.json` / `-linux.json` / `-windows.json` under `src/main/resources/mcp/`), and the sidebar surfaces only the variant matching your host so the pre-filled command works without editing. macOS / Linux variants use `npx` or `uvx`; Windows variants use `npx.cmd`. See [MCP Server → Catalog & Sidebar Filtering](../features/mcp-server/index.md#catalog-sidebar-filtering) for the mechanism.
+        The same mechanism applies to all 4 stdio entries in the catalog - Git, Playwright, Brave Search, and MCP Everything. Each ships in three OS-specific JSON variants (`default-mcp-specs-stdio-mac.json` / `-linux.json` / `-windows.json` under `src/main/resources/mcp/`), and the sidebar surfaces only the variant matching your host so the pre-filled command works without editing. macOS / Linux variants use `npx` or `uvx`; Windows variants use `npx.cmd` or `uvx`. See [MCP Server → Catalog & Sidebar Filtering](../features/mcp-server/index.md#catalog-sidebar-filtering) for the mechanism.
 
 4. *(Docker alternative only)* Replace **Command** with `docker` and **Arguments** with `run`, `-i`, `--rm`, `mcp/everything` - and read the warning in the Docker tab above first: that image is an older build and does not carry the tools the rest of this walkthrough names. If `docker` is not on the `PATH` the playground's own process sees, use its absolute path.
 5. Click **Test Connection** first - its tooltip says it all: *Try to initialize without saving - verifies URL, headers, and env vars*. A transient client runs `initialize` + one-shot `listTools` without touching the live connection map, and reports back as `Connection OK - discovered 16 tool(s).` A green OK tells you the spawn + JSON-RPC handshake works on your host. (The live connection lists more - see the note under Tools.)
@@ -209,7 +209,7 @@ Notifications are *unsolicited* messages from the server to the client - list-ch
 3. **Set logging level...** sends `logging/setLevel` *to the server*, changing what it decides to push; it is not a client-side filter. **Clear** empties the local feed.
 
 ![Notifications tab with a SAMPLING_REQUEST row above three TOOLS_CHANGED rows - topic chips, one-line summaries, and arrival times](../assets/images/tutorials/9-mcp-everything/10-notifications-feed.png)
-*Server push notifications only surface here - chat will never show them, so this tab is the source of truth for what change events a server actually emits. The feed also models `PROGRESS` records; those arrive only when the caller supplies a progress token, which the Inspector's tool calls do not, so running **Trigger Long Running Operation Tool** adds nothing here.*
+*Server push notifications only surface here - chat will never show them, so this tab is the source of truth for what change events a server actually emits. The feed also shows `PROGRESS` records. The Inspector sends a progress token with every tool call, so running **Trigger Long Running Operation Tool** adds them here.*
 
 !!! tip "Why this tab matters"
     The chat surface does not surface server push notifications - they only land here. This tab is the canonical way to verify that an external server actually emits the change events it claims to before you wire that behavior into chat-side code.
@@ -221,13 +221,13 @@ A *root* is a file or URI the playground (acting as the MCP client) advertises t
 1. Switch to the **Roots** tab. The default state is empty - "No roots advertised."
 2. Fill in the inline form:
     - **URI** - `file:///tmp/mcp-demo` (any URI you want the server to see)
-    - **Name** - `mcp-demo` (optional human-readable label)
+    - **Name** - `mcp-demo` (a human-readable label)
 3. Click **Add Root**. The root is stored locally and listed under **CONFIGURED ROOTS**, each row with a red `x` to remove it, and the playground then attempts to push `notifications/roots/list_changed` to the server.
 
 ![Roots tab with the ADD ROOT form and a CONFIGURED ROOTS (1) list holding mcp-demo / file:///tmp/mcp-demo](../assets/images/tutorials/9-mcp-everything/11-roots-advertised.png)
-*The ADD ROOT form takes a URI plus an optional human-readable label (its placeholders show the shape: `file:///path/to/dir` and `project-source`). Both are required - submitting an empty pair reports `URI and Name are required`. The added root lands under **CONFIGURED ROOTS (1)**.*
+*The ADD ROOT form takes a URI plus a human-readable label (its placeholders show the shape: `file:///path/to/dir` and `project-source`). Both are required - submitting an empty pair reports `URI and Name are required`. The added root lands under **CONFIGURED ROOTS (1)**.*
 
-The toast reads `Root added`, and the server sees it: back on **Tools**, run **Get Roots List Tool** (`get-roots-list`) and the response lists your root by name and URI. Both fields are required, and adding the same URI twice fails with `Failed: A root with this URI is already configured: <uri>`.
+The toast reads `Root added`, and the server sees it: back on **Tools**, run **Get Roots List Tool** (`get-roots-list`) and the response lists your root by name and URI. Adding the same URI twice fails with `Failed: A root with this URI is already configured: <uri>`.
 
 !!! note "Roots are advisory, not enforcement"
     Adding a root does **not** grant the server filesystem access. It only tells the server "if you do filesystem-style operations, here are the URIs I've opted to expose." Enforcement lives in the playground's sandbox (`safety.fs`), not in the roots list. See [Inspector → Roots](../features/mcp-server/inspector.md#roots) for the spec context.
@@ -247,12 +247,12 @@ The toast reads `Root added`, and the server sees it: back on **Tools**, run **G
 !!! warning "You are the model here"
     This is a manual seam, not an automatic one: the playground does **not** run the server's prompt through a model. Whatever you type in the response box is what the server receives as the assistant turn. Nothing is sent to Ollama or OpenAI, and no tokens are spent.
 
-!!! warning "The triggering tool call times out"
-    The `trigger-sampling-request` call blocks on your answer, and an Inspector call to an external server waits only for the ordinary MCP client request timeout (20 s by default). The running card says so - `Running... answer any Sampling or Elicitation request from its tab before the call times out.` with a countdown - and past it the card shows `No response from the server within 20 s (MCP client request timeout).` The Sampling card itself stays open for the full approval wait, but an answer sent after the tool call ended no longer reaches its result, so answer within the 20 seconds. **Decline** returns `User declined.` to the server.
+!!! note "The call waits for your answer"
+    The `trigger-sampling-request` call blocks on your answer. An Inspector call to an external server uses the ordinary MCP client request timeout (`spring.ai.mcp.client.request-timeout`, 20 s by default): the running card reads `Running... answer any Sampling or Elicitation request from its tab before the call times out.` with a countdown of that timeout, and a call that runs past it ends with `No response from the server within 20 s (MCP client request timeout).` That timeout only counts time the server spends working. While a Sampling or Elicitation request from that server waits for you, the clock stops, and after you answer it starts over, so you have the request card's own [approval wait](../features/human-in-the-loop.md#wait) to answer, not 20 seconds. A card can still outlive its call when the server itself gives up first; answering it then no longer reaches the result. **Decline** returns `User declined.` to the server.
 
 ## 9. Elicitation - answer a question the server asks the user
 
-*Elicitation* is the third inverted primitive - the server asks the *user* a question mid-conversation by sending an `elicitation/create` request with a `prompt` plus a `requestedSchema` describing what answer it expects. The playground renders the form, the human fills it, the answer goes back.
+*Elicitation* is the third inverted primitive - the server asks the *user* a question mid-conversation by sending an `elicitation/create` request with a `message` plus a `requestedSchema` describing what answer it expects. The playground renders the form, the human fills it, the answer goes back.
 
 1. From **Tools**, click the play button on the **Trigger Elicitation Request Tool** card (no inputs).
 2. The running card on the Tools tab shows `Approval needed: Please provide inputs for the following fields:` with a **Review** link; click it (or switch to the **Elicitation** tab yourself). A card lands under `PENDING ELICITATION REQUESTS` carrying the server's prompt - `Please provide inputs for the following fields:` - and a **FORM** rendered from its `requestedSchema`. MCP Everything asks for a deliberately wide spread of types: a required `name`, a `check` checkbox, free text, an email, a URL, a date, an integer, a number, and four enum fields (single- and multi-select, titled and untitled).
@@ -262,7 +262,7 @@ The toast reads `Root added`, and the server sees it: back on **Tools**, run **G
 ![Elicitation tab with the server's form rendered from requestedSchema - the m:ss left to answer countdown, then name, a check box, firstLine, email, homepage, birthdate and more](../assets/images/tutorials/9-mcp-everything/13-elicitation-form.png)
 *Same seam as Sampling, but the response area is a JSON-Schema-typed form instead of a text box - each field carries the server's own description, and required ones are marked with a `•`.*
 
-The same 20-second tool timeout applies: answer the form before the Tools card's countdown runs out. Declining returns `User declined to provide the requested information.` with `"action": "decline"` as a normal result.
+The same rule applies as for Sampling: the tool call's 20-second request timeout stops while the form waits for you, so you have until the Elicitation card's own `left to answer` countdown runs out. Declining returns `User declined to provide the requested information.` with `"action": "decline"` as a normal result.
 
 ## Cleanup
 
@@ -279,6 +279,6 @@ The persisted JSON for this connection lives under `~/spring-ai-playground/mcp/s
 - [MCP Inspector reference](../features/mcp-server/inspector.md) - every primitive explained against the MCP spec, with the Spring AI MCP SDK entry points.
 - [Default MCP Servers → Examples](../features/default-mcp-catalog/examples.md) - full catalog spec, including DeepWiki (the other Examples-category entry).
 - [Tutorial 2 - Connect an External MCP Server](2-external-mcp.md) - the manual path for anything *not* in the catalog (custom URL, custom STDIO command, custom OAuth issuer).
-- [Default MCP Servers directory](../features/default-mcp-catalog/index.md) - browse all 58 preset connections across the six category cohorts.
+- [Default MCP Servers directory](../features/default-mcp-catalog/index.md) - browse all 61 preset connections across the six category cohorts.
 - [Tool Studio](../features/tool-studio/index.md) - once you trust the playground's MCP client wiring against MCP Everything, build your own server-side tools that other clients will consume the same way.
 

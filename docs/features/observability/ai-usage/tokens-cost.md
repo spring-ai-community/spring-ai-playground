@@ -6,7 +6,7 @@ description: Token and money spend per turn, model, and provider, with the Model
 
 ![Tokens & Cost dashboard - Pricing chip at top, eight KPI cards (Total cost, Total tokens, Avg cost / call, Cost rate /min, Most expensive call, Paid call share, Input cost, Output cost), and charts: Cost over time area, Tokens stacked bar, Cost by provider donut, Cost by model and Tokens by model horizontal bars](../../../assets/images/observability/tokens-cost-full.png)
 
-*Tokens & Cost - when no per-model pricing has been configured (warning chip top-left), the Cost panels show $0 across the board while the token-volume panels still surface model and provider mix. Each chat turn appears as a vertical bar on the Tokens (input + output) chart.*
+*Tokens & Cost - when no per-model pricing has been configured (warning chip top-left), the Cost panels show $0 across the board while the token-volume panels still surface model and provider mix. Each bar on the Tokens (input + output) chart adds up one minute of traffic.*
 
 **Purpose** - track token spend and money spend per turn, per model, per provider. Answer *"is this model worth what it costs"* and *"are we trending over budget."*
 
@@ -33,7 +33,7 @@ All dashboards share the [Observability global settings](../index.md#global-sett
 | Avg cost / call | Total cost ÷ trace count in window | Derived |
 | Cost rate /min | Total cost ÷ window minutes | Derived |
 | Most expensive call | Maximum cost of a single trace | `max(cost)` over the window |
-| Paid call share | Calls whose model has a pricing entry over total - e.g. `0% (0/5)` when all traffic is local Ollama | Comparison against configured pricing entries |
+| Paid call share | Calls that cost more than zero, over total - e.g. `0% (0/5)` when all traffic is local Ollama | Traces with `cost > 0` ÷ traces in window |
 | Input cost | Cost contribution from input tokens only | `inputTokens × inputPerMillionTokens` summed |
 | Output cost | Cost contribution from output tokens only | `outputTokens × outputPerMillionTokens` summed |
 
@@ -42,14 +42,14 @@ All dashboards share the [Observability global settings](../index.md#global-sett
 | Chart | Type | Reading |
 |---|---|---|
 | Cost over time | Area, per-minute, active currency | Sustained climb during quiet hours hints at scheduled paid workloads; flat line under all-local models confirms zero-cost operation |
-| Tokens (input + output) | Stacked bar, 2-series per bucket | One bar per turn - input dwarfing output is expected for tool-using prompts |
-| Cost by provider | Donut, active currency, top 6 providers | Single-color donut (one provider) confirms the conversation never spilled to a second backend |
-| Cost by model | Horizontal bar, top 8 by cost, active currency | When pricing is missing, the bar still renders by *traffic*; it is the same shape as Tokens by model below - a hint that pricing should be configured |
+| Tokens (input + output) | Stacked bar, 2-series per bucket | One bar per minute - input dwarfing output is expected for tool-using prompts |
+| Cost by provider | Donut, active currency (call counts while every cost is zero) | Single-color donut (one provider) confirms the conversation never spilled to a second backend |
+| Cost by model | Horizontal bar, top 8 by cost, active currency | When pricing is missing, the bars show call counts instead - a hint that pricing should be configured |
 | Tokens by model | Horizontal bar, top 8 by total tokens | Independent of pricing - always shows model traffic |
 
 ## Tables
 
-**Per-model breakdown grid** - `Model · Calls · In tok · Out tok · Cost · Avg / call`. Sortable by any column. When pricing has not been configured the Cost column still shows, reading `$0.00` for unpriced models.
+**Per-model breakdown grid** - `Model · Calls · In tok · Out tok · Cost · Avg / call`. Sorted by cost, highest first; the Cost header carries the active currency code (`Cost USD`). When pricing has not been configured the Cost column still shows, reading `$0.00` for unpriced models.
 
 **Top 10 most expensive traces** - `Time · Model · In · Out · Cost · Trace`. Each row is the click-through to the [Trace Detail dialog](../runtime/traces.md#drilldown-trace-detail-dialog) for that single turn. Useful when one outlier dragged the average up.
 
@@ -65,7 +65,7 @@ All dashboards share the [Observability global settings](../index.md#global-sett
 
 | Section | Contents |
 |---|---|
-| **Active currency chip** | Top-right `USD $` (or other active currency). Click to expand the currency editor below. |
+| **Active currency chip** | Top-right `USD $` (or other active currency). Display only; change it in the Currency section below. |
 | **Status banner** | Yellow `No model pricing configured yet` when empty; hidden otherwise. |
 | **Existing rows** | One row per pricing entry - `Model · Input $/1M · Output $/1M · Delete` |
 | **New row** | Empty input row at the bottom for adding a model |
@@ -81,13 +81,13 @@ All dashboards share the [Observability global settings](../index.md#global-sett
 
 ### Switching display currency
 
-1. In the dialog, click the **Active currency chip** (top-right) to expand the currency section.
-2. Pick a code from the dropdown (USD, EUR, KRW, JPY, and 40+ others).
-3. The change applies as soon as you pick it: every money figure in the dashboards re-renders with the new symbol and the active per-USD rate.
+1. In the dialog, expand the **Currency** section at the bottom.
+2. Pick a code from the **Display currency** dropdown (USD, EUR, KRW, JPY, and 40+ others).
+3. The change applies as soon as you pick it: every money figure on Tokens & Cost and Overview re-renders with the new symbol and the active per-USD rate. Agentic Chat keeps its costs in USD.
 
 ### Updating a currency's exchange rate
 
-The dialog's per-currency editor lets you adjust the `× rate` value for any shipped currency. Defaults are reasonable starting points but **not live** - keep them current through the dialog.
+Make the currency active, edit **Rate (per 1 USD)**, and press **Save rate**. **Add custom currency** adds one that is not shipped. Defaults are reasonable starting points but **not live** - keep them current here.
 
 ### Missing model handling
 
@@ -122,20 +122,20 @@ What shows up where:
 
 | Surface | Value |
 |---|---|
-| Total cost KPI | `$0.00` (the underlying `BigDecimal` is `0.00072`; the dashboard displays at 2-decimal precision) |
+| Total cost KPI | `$0.000720` (amounts under 0.01 show 6 decimals, larger ones 4) |
 | Avg cost / call KPI | Same row, divided by 1 |
-| Paid call share KPI | `100% (1/1)` - `gpt-4o-mini` has a pricing entry |
-| Per-model breakdown grid → `gpt-4o-mini` row | `Calls 1 · In tok 4000 · Out tok 200 · Cost $0.00 · Avg / call $0.00` |
-| Overview → Cost (USD) KPI | `$0.00` |
+| Paid call share KPI | `100% (1/1)` - the turn cost more than zero |
+| Per-model breakdown grid → `gpt-4o-mini` row | `Calls 1 · In tok 4.0k · Out tok 200 · Cost USD $0.000720 · Avg / call $0.000720` |
+| Overview → Cost (USD) KPI | `$0.000720` |
 
-Switch active currency to KRW (`× 1340`): every cost number above is multiplied by 1340 and the `$` symbol is replaced with `₩`. Trace records are unchanged.
+Switch active currency to KRW (`× 1380` by default): the exact USD cost is multiplied by 1380 before rounding and the `$` symbol is replaced with `₩`, so the total above reads `₩0.9936`. Trace records are unchanged.
 
 ## Paid vs free interpretation
 
 The **Paid call share** KPI is the operator-facing summary of *who paid for traffic in this window*:
 
 ```
-paid share = (TraceRecords whose model has a pricing entry) / (total TraceRecords in window)
+paid share = (TraceRecords with cost > 0) / (total TraceRecords in window)
 ```
 
 | Reading | Interpretation |
@@ -153,7 +153,7 @@ This is intentionally a **count-based** share, not a cost-based share - a single
 
 ## Cross-references
 
-- [Overview → Tokens & Cost section](../overview.md#tokens-cost-section-tokens-cost) - the headline area chart and stacked bar on Overview drill into this tab.
+- [Overview → Tokens & Cost section](../overview.md#tokens-cost-section-tokens-cost) - the Tokens and Cost cards and the stacked token bar on Overview open this tab; the projected cost card there extrapolates the window's cost to a month.
 - [AI Models](ai-models.md) - sibling tab that slices the same spans by model identity instead of money.
 - [Agentic Chat → Avg cost / conv](../ai-stack/agentic-chat.md) - conversation-level cost aggregation.
 - [Observability Architecture → Cost attribution](../../../observability-architecture.md#cost-attribution) - implementation reference (contributor-facing).

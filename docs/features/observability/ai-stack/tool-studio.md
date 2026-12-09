@@ -7,7 +7,7 @@ description: In-process tool execution observability - JS sandbox and local @Too
 
 *Tool Studio - counts in-process Spring AI tool callbacks, calls through the built-in MCP server's self-loopback (the default chat path), external tools the built-in server proxies, and calls external MCP clients make to `/mcp`. Direct calls to an external MCP server appear only in [MCP Servers](mcp-servers.md). The `Sandbox guard blocks` KPI ties this dashboard to the prevention layer in [Safety Architecture](../../../safety-architecture.md) regardless of where the tool was routed.*
 
-**Purpose** - observe in-process tool execution: the JS-sandbox tools authored in Tool Studio, every Spring AI `@Tool` method, anything the agent calls *without* leaving the JVM. Cross-references the sandbox prevention layer through the `sandbox.guard.blocked` counter.
+**Purpose** - observe in-process tool execution: the JS-sandbox tools authored in Tool Studio, every Spring AI `@Tool` method, anything the agent calls *without* leaving the JVM. Cross-references the sandbox prevention layer through the `saip.tool_studio.sandbox.blocked` counter.
 
 ## When to look here
 
@@ -42,9 +42,9 @@ All dashboards share the [Observability global settings](../index.md#global-sett
 | Denied calls | Part of Total tool calls that were not run because approval was not granted | Spans with `saip.hitl.outcome` |
 | p95 latency | 95th-percentile duration of executed tool calls | Span duration distribution |
 | Error rate | Percentage of executed tool spans with status `ERROR` (denied calls excluded) | Span status |
-| **Sandbox guard blocks** | Cumulative `sandbox.guard.blocked` counter | `MeterRegistry` counter incremented by the sandbox at each block |
+| **Sandbox guard blocks** | Cumulative `saip.tool_studio.sandbox.blocked` counter | `MeterRegistry` counter incremented by the sandbox at each block |
 
-The **Sandbox guard blocks** KPI is the concrete bridge to the Safety layer. See [Safety Architecture → AI Agent Tool Safety](../../../safety-architecture.md) for what triggers a block and [Observability Architecture → Foundation for behavioural controls](../../../observability-architecture.md#what-this-data-could-support) for how this counter ties Sandbox prevention to Observability visibility.
+The **Sandbox guard blocks** KPI is the concrete bridge to the Safety layer. See [Safety Architecture → AI Agent Tool Safety](../../../safety-architecture.md) for what triggers a block and [Observability Architecture → Foundation for behavioral controls](../../../observability-architecture.md#what-this-data-could-support) for how this counter ties Sandbox prevention to Observability visibility.
 
 ## Charts (six)
 
@@ -54,7 +54,7 @@ The **Sandbox guard blocks** KPI is the concrete bridge to the Safety layer. See
 | Tool latency p50 / p95 / p99 | Multi-line, ms | Diverging p99 from p50 → tail-latency regression in one tool |
 | Top tools | Horizontal bar (top 8 by call count) | The most-called tool head; helps spot accidental tool selection |
 | Sandbox level | Histogram across L0 / L3 / L4 / L5 by call | L0 = safest baseline; high L5 traffic warrants per-tool review |
-| Sandbox guard blocks | Horizontal bar (lifetime), by `category` / `reason` | Cluster of blocks → agent attempting forbidden action repeatedly (e.g. SSRF probe) |
+| Sandbox guard blocks | Horizontal bar (since start), by `category` / `reason` | Cluster of blocks → agent attempting forbidden action repeatedly (e.g. SSRF probe) |
 | Callers | Horizontal bar, Agentic Chat and each external MCP client by call count | A client name here means the built-in MCP server is being used from outside the app |
 
 ## Cross-references

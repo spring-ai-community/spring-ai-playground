@@ -143,7 +143,7 @@ knowledge source, which turns one configuration file into a complete knowledge M
 
 ## The default pipeline
 
-Embedding a document while no RAG pipeline exists yet also creates a pipeline named **All documents (simple)**, so chat has a usable RAG source without a trip through the wizard. It runs no query transformation, has no document scope so it searches the whole store, and enables score re-ranking. That makes it `stages: 3` (retrieve, re-rank, augment) with no extra model calls. It snapshots the global Top-K and similarity threshold at the moment it is created and then owns those values like any other pipeline, so later changes to the search bar's settings leave it alone.
+Embedding a document while no RAG pipeline exists yet also creates a pipeline named **All documents (simple)**, so chat has a usable RAG source without a trip through the wizard. It runs no query transformation, has no document scope so it searches every knowledge-base document, and enables score re-ranking. That makes it `stages: 3` (retrieve, re-rank, augment) with no extra model calls. It snapshots the global Top-K and similarity threshold at the moment it is created and then owns those values like any other pipeline, so later changes to the search bar's settings leave it alone.
 
 ## Next
 

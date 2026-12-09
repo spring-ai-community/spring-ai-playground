@@ -10,9 +10,9 @@ description: Tutorial 1 - author a tool in Tool Studio, earn its Local Pass, and
 
 ## What Tool Studio is for
 
-Tool Studio wraps an HTTP API - or any small piece of JavaScript - into an MCP-callable tool. The runtime is GraalVM Polyglot JavaScript inside the JVM with a deny-first sandbox: raw network, file, native, and thread access are all blocked at the Java level. Tools reach the outside world through built-in helpers - `fetch` (with a 4-layer SSRF guard), `safety.fs` (rooted at a configurable base path), and `safety.parser.{html,yaml,csv,xml}` - which is enough for REST API wrappers and small computations, which is most of what a model needs.
+Tool Studio wraps an HTTP API - or any small piece of JavaScript - into an MCP-callable tool. The runtime is GraalVM Polyglot JavaScript inside the JVM with a deny-first sandbox: raw network, file, native, and thread access are all blocked at the Java level. Tools reach the outside world through built-in helpers - `fetch` (with a 4-layer SSRF guard), `safety.fs` (rooted at a configurable base path), `safety.parser.{html,yaml,csv,xml}`, and the document, image, archive and text helpers (`safety.doc`, `safety.image`, `safety.archive`, `safety.text`). That is enough for REST API wrappers and small computations, which cover most of what a model needs.
 
-The bundled catalog ships 116 default tools. The **Starter 5** preset is exposed through the built-in MCP server out of the box - that's what this tutorial picks from:
+The bundled catalog ships 247 default tools. The **Starter 5** preset is exposed through the built-in MCP server out of the box - that's what this tutorial picks from:
 
 | Tool | Pattern |
 |---|---|
@@ -22,12 +22,12 @@ The bundled catalog ships 116 default tools. The **Starter 5** preset is exposed
 | `extractPageContent` | `fetch` + `safety.parser.html` to extract clean main text |
 | `evalExpression` | Pure expression evaluator, no network |
 
-Other presets (`Dev Essentials`, `Korea Toolkit (free)`, `File Toolkit`, `Everything`, `Custom`), chosen at setup in the desktop launcher (or via CLI / yaml), unlock more of the catalog when you need it.
+Other presets (`Coding Agent`, `Research`, `Dev Essentials`, `Korea Toolkit (free)`, `File Toolkit`, `Everything`, `Custom`), chosen at setup in the desktop launcher (or via CLI / yaml), unlock more of the catalog when you need it.
 
 ## Steps
 
 1. Open **Tool Studio** and click `getWeather` in the left rail. It's a small REST-API wrapper - exactly the shape Tool Studio is built for.
-2. Review the schema, parameters, and the JavaScript action. Notice the description tells the model *when* to use it - that's what the LLM uses for tool selection. `location` ships **optional** (the **Required** checkbox is off - an empty value falls back to the caller's IP-detected location), and it arrives with `Seoul` already in its Test Value. Tick **Required** on any parameter and its Test Value picks up the `•` marker and becomes mandatory.
+2. Review the schema, parameters, and the JavaScript action. Notice the description tells the model *when* to use it - that's what the LLM uses for tool selection. `location` ships **optional** (the **Required** checkbox is off - an empty value falls back to the location detected from the Playground host's IP), and it arrives with `Seoul` already in its Test Value. Tick **Required** on any parameter and its Test Value picks up the `•` marker and becomes mandatory.
 3. **Fill in the `Test Value` for every required parameter.** This is not just a form field - the Test Value is the **sample input** the local sandbox actually executes the tool with. The output of that run is what earns (or fails) the **Local Pass**, which is what gates publishing the tool to MCP. Garbage values here mean a garbage Local Pass.
 4. Click **Test Run** under the code editor to watch the sandbox execute the action with those Test Values. The **Debug Console** below it reports `✓ Success`, how long the call took, the final variable state, and the JSON the tool returned - that JSON is what the model will see.
 5. Click **Test & Publish** (the button is labeled **Test & Update** when the tool was already published once). It runs the same local test, and if it passes the tool earns its Local Pass and is published to the built-in MCP server in the same step - no restart, no redeploy. **Save Draft** beside it stores the form without running the test.

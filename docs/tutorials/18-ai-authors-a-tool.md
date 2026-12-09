@@ -43,10 +43,10 @@ Management tools are offered only when the built-in server requires a bearer tok
 
 1. Open **MCP Server**. The built-in server is selected in the left rail.
 2. Click the gear icon at the top right of **MCP Server Info**. Under **Authentication** pick **Bearer token**, generate or paste one, and copy it for the client. (`spring.ai.playground.mcp-server.auth-token` or `SPRING_AI_PLAYGROUND_MCP_SERVER_AUTH_TOKEN` sets the same token from configuration.)
-3. Click **Apply**. The drawer's **AI management** line changes from `AI management tools: off (no bearer token on the built-in server)` to `AI management tools: on, 51 tools, categories chat, expose, knowledge, mcp, monitor, shipyard, tools, human approval destructive`.
+3. Click **Apply**. The drawer's **AI management** line changes from `AI management tools: off (no bearer token on the built-in server)` to `AI management tools: on, 57 tools, categories chat, expose, knowledge, mcp, monitor, shipyard, tools, human approval destructive`.
 
-![The built-in MCP server drawer - Authentication set to Bearer token with the token field, and the AI management line reading on, 49 tools, categories expose, knowledge, mcp, monitor, shipyard, tools, human approval destructive](../assets/images/tutorials/tutorial-18-drawer.png)
-*One switch. The token is what turns the management tools on; `human approval destructive` is the default approval mode, so publishing asks and drafting does not. Here the token came from configuration, which is why the field is read-only. This screenshot was taken with the `chat` category off, so it reads 49 tools.*
+![The built-in MCP server drawer - Authentication set to Bearer token with the masked token, Generate and Copy, and the AI management line reading on, 57 tools, categories chat, expose, knowledge, mcp, monitor, shipyard, tools, human approval destructive](../assets/images/tutorials/tutorial-18-drawer.png)
+*One switch. The token is what turns the management tools on; `human approval destructive` is the default approval mode, so publishing asks and drafting does not. With the `chat` category off, the line reads 55 tools.*
 
 !!! note "Chat never sees these tools"
     The app's own Agentic Chat is not offered any `saip_` tool, whatever the token. Only external clients and the Inspector get them. See [Approval](../features/mcp-server/management-tools.md#approval) for the reasoning.
@@ -67,7 +67,7 @@ Register the built-in server in your client with the token in the `Authorization
 }
 ```
 
-After the client connects, its tool list shows 51 `saip_` tools next to your own, nine of them `saip_tools_*`. Two more things arrive with them: the prompt `saip_create_tool`, which starts the authoring procedure, and the resource `saip://guide/tool-authoring`, the procedure itself, with `/runtime`, `/sandbox`, `/testing`, `/mistakes` and `/examples` beside it. The AI reads those instead of guessing; [AI Guides, Templates and Samples](../features/mcp-server/ai-guides.md#tool-authoring) shows them word for word.
+After the client connects, its tool list shows 57 `saip_` tools next to your own, nine of them `saip_tools_*`. Two more things arrive with them: the prompt `saip_create_tool`, which starts the authoring procedure, and the resource `saip://guide/tool-authoring`, the procedure itself, with `/runtime`, `/sandbox`, `/testing`, `/mistakes` and `/examples` beside it. The AI reads those instead of guessing; [AI Guides, Templates and Samples](../features/mcp-server/ai-guides.md#tool-authoring) shows them word for word.
 
 ![The Inspector Tools tab filtered to saip_tools_ - cards for saip_tools_check_risk with code and sandbox fields, saip_tools_delete marked destructive, saip_tools_get and saip_tools_get_exposure marked read-only](../assets/images/tutorials/tutorial-18-inspector-tools.png)
 *The same nine tools on the Inspector's Tools tab, which is how you call them by hand. The `read-only` and `destructive` chips are the MCP hints every management tool carries, so a client knows which calls to warn about.*
@@ -120,7 +120,7 @@ It has a Local Pass because the AI ran `saip_tools_test` and the publish ran it 
 
 ## 5. Call it, then make it ask every time { #call }
 
-The tool is exposed the moment it is published (the exposure drawer's *auto-add* default), so the same client can call it right away:
+The tool is exposed the moment it is published (**Auto-expose newly published tools** in the exposure drawer is on by default), so the same client can call it right away:
 
 ```
 cafe_tip_total {"bill": 18.5, "tipPercent": 15}
@@ -173,7 +173,7 @@ Open **Observability** and the **Safety** tab. **Management tool calls** lists e
 ![The Safety tab's Management tool calls list - the AI management tools are on line, then rows such as saip_tools_delete (destructive) mcp 0.1.0 48 ms, saip_tools_get (read) and saip_tools_list (read), each marked OK with a timestamp, and the footer 2 HITL decisions](../assets/images/tutorials/tutorial-18-safety.png)
 *The same trail from the person's side: which client called which management tool, at what level, with what outcome. Declined and refused calls appear here too.*
 
-The AI can read the same trail: `saip_monitor_management_log` returns these rows and `saip_monitor_hitl` the approval counts, so an agent can check its own work before it reports to you. Both are kept in memory and start empty after a restart; the tools themselves, and their exposure, persist.
+The AI can read the same trail: `saip_monitor_management_log` returns these rows and `saip_monitor_hitl` the approval counts, so an agent can check its own work before it reports to you. The log is also on disk and comes back after a restart; the approval counts start again at zero. The tools themselves, and their exposure, persist.
 
 ??? example "Optional: watch the wait as the client sees it"
     On the Inspector, call `cafe_tip_total_v2` and wait about 25 seconds before answering, then open the **Notifications** tab. The Inspector sends a `progressToken` with every call, so the rows read `Progress [inspector-...]: 10.0 / 180.0 Waiting for approval: 170 s left`, then `20.0 / 180.0 ... 160 s left`, ten seconds apart - the notifications an external client receives while its person decides. The elicitation request itself is listed just below them.

@@ -65,7 +65,7 @@ Once Spring AI Playground is running through any of the three paths above, the *
 ![Getting started checklist on the Home screen](../assets/images/home-getting-started.png)
 
 1. **Configure a model provider** - Pick Ollama (default, local) or OpenAI. The provider pill on Home shows a green dot and "Ready" once the base URL is reachable (Ollama) or an API key is set (OpenAI). A red dot means the app cannot reach your provider - recheck the launcher config or env vars.
-2. **Start a chat** - Agentic Chat is ready the moment a provider is connected. The app ships with the **Starter 5** tools exposed by default (`getCurrentTime`, `getWeather`, `searchWikipedia`, `extractPageContent`, `evalExpression`) and a wider 116-tool bundled catalog you can opt into through Tool Studio's **Built-in MCP Server Native Tools** drawer (or the launcher's **Default MCP Tools** card), so you can test end-to-end without writing any code.
+2. **Start a chat** - Agentic Chat is ready the moment a provider is connected. The app ships with the **Starter 5** tools exposed by default (`getCurrentTime`, `getWeather`, `searchWikipedia`, `extractPageContent`, `evalExpression`) and a wider 247-tool bundled catalog you can opt into through Tool Studio's **Built-in MCP Server Native Tools** drawer (or the launcher's **Default MCP Tools** card), so you can test end-to-end without writing any code.
 3. **Upload a document for RAG** - Drop a PDF or text file into the Vector Database surface. The file is chunked, embedded, and indexed on the spot; retrieval becomes available inside chat immediately.
 4. **Create your first tool** - Open Tool Studio, write a small JavaScript function, and define its sample arguments. A new tool starts as a **Draft** - invisible to MCP and to chat. Run it locally: if the test passes, it earns its **Local Pass** and is added live to the built-in MCP server the same moment. No restart, no redeploy. Agentic Chat picks it up immediately.
 5. **Equip an agent and ask it** - Apply a [Prompt Library preset](../features/agentic-chat/prompt-presets.md) or pick tools in the chat settings drawer, then ask something that uses them - for example: *"Use the weather tool for Seoul, then summarize what `searchWikipedia` returns about that city."* This exercises two Starter 5 tools in sequence and shows the full agentic path (plan → call tool → read result → call next tool → reply). The default agent can also find tools on its own through [dynamic tool discovery](../features/agentic-chat/dynamic-tool-discovery.md).
@@ -84,7 +84,7 @@ That endpoint is central to Tool Studio, MCP Inspector, and Agentic Chat with to
 
 ## External MCP Catalog
 
-Beyond the built-in server, the app ships a **preset catalog of 58 MCP server connections** that appear in the MCP Server sidebar's **Inactive MCP** section - clicking an entry pre-fills the configuration form with the right transport, URL or stdio command, OAuth defaults, and `${ENV_VAR}` placeholders, so the easiest first external connection is a one-click activation. The catalog spans mail / calendar / chat / project trackers / code hosting / search / cloud / databases / payments / CRM / design plus two reference test servers (`MCP Everything`, `DeepWiki`). See the [MCP Catalog directory](../features/default-mcp-catalog/index.md) for the per-category browse and [MCP Server → Catalog & Sidebar Filtering](../features/mcp-server/index.md#catalog-sidebar-filtering) for the sidebar mechanics.
+Beyond the built-in server, the app ships a **preset catalog of 61 MCP server connections** that appear in the MCP Server sidebar's **Inactive MCP** section - clicking an entry pre-fills the configuration form with the right transport, URL or stdio command, OAuth defaults, and `${ENV_VAR}` placeholders, so the easiest first external connection is a one-click activation. The catalog spans mail / calendar / chat / project trackers / code hosting / search / cloud / databases / payments / CRM / design plus two reference test servers (`MCP Everything`, `DeepWiki`). See the [MCP Catalog directory](../features/default-mcp-catalog/index.md) for the per-category browse and [MCP Server → Catalog & Sidebar Filtering](../features/mcp-server/index.md#catalog-sidebar-filtering) for the sidebar mechanics. For a server outside the catalog, use [MCP Registry Search](../features/mcp-server/registry.md).
 
 ## Backend prerequisites
 
@@ -101,12 +101,12 @@ Use this setup when you want the default local-first chat and embedding flow.
 Recommended models to pre-pull:
 
 ```bash
-ollama pull qwen3.5
-ollama pull gemma4
+ollama pull qwen3.5:4b
+ollama pull gemma4:e4b
 ollama pull qwen3-embedding:0.6b
 ```
 
-`qwen3.5` is the recommended chat model for tool-calling and the [Tutorials](../tutorials/index.md). Pull `gemma4` as well if you want a stronger natural-language alternative for longer tool chains.
+`qwen3.5:4b` is the default chat model and handles tool calling. Some [Tutorials](../tutorials/index.md) switch to the larger `qwen3.5:9b` for more reliable tool calls; run `ollama pull qwen3.5:9b` before you start those. Pull `gemma4:e4b` as well if you want a stronger natural-language alternative for longer tool chains.
 
 ### If You Use OpenAI Instead of Ollama
 
@@ -124,7 +124,7 @@ Spring AI Playground is provider-agnostic with a local-first **Ollama** default 
 
 Each release ships with two integrity guarantees. Verifying is optional, but recommended for production use.
 
-Replace `<VERSION>` in the commands below with the version printed in the installer filename you downloaded (for example `0.2.0-M14`). On this page, JavaScript substitutes the latest release version automatically when GitHub is reachable.
+Replace `<VERSION>` in the commands below with the version printed in the installer filename you downloaded (for example `0.2.0-M15`). On this page, JavaScript substitutes the latest release version automatically when GitHub is reachable.
 
 ### 1. SHA-256 checksum
 
@@ -163,13 +163,14 @@ names of things you create yourself are masked; the complete event table is in t
 [Configuration reference → What is collected](configuration.md#telemetry-events).
 IPs are anonymized by Google. Development-mode runs (`mvnw spring-boot:run`, IDE) never
 send telemetry. The same opt-out switch applies to both the web app and every desktop
-launcher window (splash, server-splash, config editor, Ollama manager).
+launcher window (splash, server-splash, config editor, Ollama manager, voice model manager).
 
 To opt out, set `SPRING_AI_PLAYGROUND_TELEMETRY_ENABLED=false` before launching:
 
 - **Server / Docker / `mvn`**: export the env var in your shell
-- **Desktop launcher**: set it in your OS environment or launcher env config before starting
-  the app - the launcher forwards it to every window and to the bundled Spring process
+- **Desktop launcher**: set it in your OS environment before starting the app. The launcher
+  then forwards it to every window and to the bundled Spring process. A value set in the
+  launcher's **Environment Variables** reaches only the Spring process, not the launcher windows.
 - **From source / IDE**: pass `-Dspring.ai.playground.telemetry.enabled=false` as a JVM arg
 
 For more details, see the [README](https://github.com/spring-ai-community/spring-ai-playground#anonymous-usage-telemetry) and the [Configuration reference → Telemetry](configuration.md#telemetry).

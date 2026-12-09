@@ -17,7 +17,7 @@ Nothing can be retrieved that was not indexed well. This is the offline half of 
 
 ## Extract
 
-Upload a single PDF, DOC/DOCX, PPT/PPTX, MD, HTML, JSON, or TXT file up to 20 MB. The reader is chosen for you from the file extension and can be overridden, because the best reader is not always the obvious one: a `.pdf` of scanned slides may extract better through Tika than through either PDF reader.
+Upload a single PDF, DOC/DOCX, PPT/PPTX, MD, HTML, JSON, or TXT file up to 20 MB. The reader is chosen for you from the file extension and can be overridden, because the best reader is not always the obvious one: a `.pdf` of scanned slides may extract better through Tika than through either PDF reader. Tika reads scanned text only when Tesseract is installed on your machine.
 
 ![The Extract section of the New Document dialog - the Document Reader combo showing MARKDOWN, auto-recommended from the uploaded file, with the markdown-specific options for code blocks, blockquotes, and horizontal rules below it](../../assets/images/rag/offline-extract-section.png)
 
@@ -25,7 +25,7 @@ Each option is a Spring AI reader:
 
 | Reader | Spring AI class | Auto-picked for | Options exposed |
 | --- | --- | --- | --- |
-| `TIKA` | `TikaDocumentReader` | anything unmatched (DOC, DOCX, PPT, PPTX, ...) | none |
+| `TIKA` | `TikaTextDocumentReader` | anything unmatched (DOC, DOCX, PPT, PPTX, ...); Tika 4 without the parsers that start external programs, rebuilt after a failed build | none |
 | `TEXT` | `TextReader` | `.txt`, `.text` | character set |
 | `JSON` | `JsonReader` | `.json` | keys to extract, blank for whole objects |
 | `MARKDOWN` | `MarkdownDocumentReader` | `.md`, `.markdown` | include code blocks, include blockquotes, split at horizontal rules |
@@ -50,7 +50,7 @@ Transform runs the `TokenTextSplitter` and, optionally, the metadata enrichers.
 | Control | Default | Effect |
 | --- | --- | --- |
 | Chunk Size | 800 | target tokens per chunk |
-| Min Chunk Size Chars | 350 | a chunk shorter than this is merged forward rather than emitted |
+| Min Chunk Size Chars | 350 | a chunk is cut back to its last sentence end only if at least this many characters remain |
 | Min Chunk Length To Embed | 5 | chunks below this are dropped instead of embedded |
 | Max Num Chunks | 10000 | ceiling for one document |
 | Encoding Type | `CL100K_BASE` | tokenizer used for counting |
@@ -69,13 +69,13 @@ Each enricher costs one model call per chunk, so both of them on a 5-chunk docum
 
 ![The enrichment progress dialog titled Enriching 5 chunks, 10 LLM calls, with a progress bar and a Cancel button](../../assets/images/rag/offline-enrich-progress.png)
 
-Enrichment is cancellable. Cancelling keeps the chunks already enriched and continues with the rest unenriched, so a slow local model never traps you in the dialog.
+Enrichment is cancelable. Canceling keeps the chunks already enriched and continues with the rest unenriched, so a slow local model never traps you in the dialog.
 
 ### Where enriched metadata actually goes
 
 Enriched metadata is stored on the chunk, but it reaches neither the vector nor the prompt. It is easy to assume more happens than actually does.
 
-Spring AI picks the embedding input through `EmbeddingModel.getEmbeddingContent`, which defaults to `Document.getText()`. `OpenAiEmbeddingModel` is the only implementation in Spring AI 2.0 that overrides it, returning `getFormattedContent(MetadataMode.EMBED)` and folding every metadata key on the chunk into the embedded text. The Playground therefore pins `spring.ai.openai.embedding.metadata-mode` to `none`, so both providers vectorize the same thing: the chunk text. Without that pin the same document would produce different vectors on Ollama and on OpenAI, and internal keys such as `docInfoId` would land inside every OpenAI vector.
+Spring AI picks the embedding input through `EmbeddingModel.getEmbeddingContent`, which defaults to `Document.getText()`. `OpenAiEmbeddingModel` is the only implementation in Spring AI 2.1 that overrides it, returning `getFormattedContent(MetadataMode.EMBED)` and folding every metadata key on the chunk into the embedded text. The Playground therefore pins `spring.ai.openai.embedding.metadata-mode` to `none`, so both providers vectorize the same thing: the chunk text. Without that pin the same document would produce different vectors on Ollama and on OpenAI, and internal keys such as `docInfoId` would land inside every OpenAI vector.
 
 On the retrieval side, what reaches the prompt is decided by the augmenter's **Context format** option in the [Generation stage](pipeline-studio.md#generation), which offers document text with or without the source label. Neither setting renders enriched metadata.
 
@@ -109,7 +109,7 @@ spring:
             split: {chunk-size: 600}
           - source: {url: https://example.com/release-notes.md}
             title: Release notes
-          - source: {text: "Berths are allocated by the harbour master every Monday."}
+          - source: {text: "Berths are allocated by the harbor master every Monday."}
             title: Berth rule
 ```
 

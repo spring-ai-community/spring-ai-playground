@@ -14,10 +14,12 @@ This page is the map; each of the other architecture documents drills into one l
 - [Safe Tool Specification](safe-tool-specification.md) - the normative JSON document a tool is written as
 - [MCP Server Safety](mcp-server-safety.md) - the risk model for external servers and the tools re-exposed from them
 - [Human-in-the-Loop Approval](hitl-architecture.md) - the per-call approval gate in front of tool execution
+- [Governance Controls](governance-controls.md) - every gate, who decides it and where its evidence lands, in one table
 - [OWASP MCP Top 10](mcp-owasp-top-10.md) - how those controls map to the OWASP catalog
 - [Agent Loop](agent-loop-architecture.md) - the round governance wrapped around Spring AI's tool-calling loop
 - [Context Engineering](context-engineering-architecture.md) - what enters the model's context on each chat turn
 - [AI Agent Observability](observability-architecture.md) - the trace pipeline behind the in-app dashboards
+- [GenAI Monitoring Reference Architecture](genai-monitoring-architecture.md) - the same signals sent out under the OpenTelemetry standard names, with this app and the Grafana setup in the repository as a reference for monitoring any GenAI application
 - [Shipyard Architecture](shipyard-architecture.md) - how what passed its gates leaves the app as a standalone MCP server bundle
 - [AI Operations Architecture](ai-operations-architecture.md) - how an external AI operates the app over MCP, behind one approval gate
 
@@ -42,7 +44,7 @@ Solid arrows are the built-in server path (authored tools + proxied external too
 
 ## Design Goals
 
-**Spring AI Playground is a Safe Local Execution Layer for AI Agent Tools.** A tool a model can invoke is just code running on someone's machine - so the whole system is shaped to make that code declare what it touches *before* it touches anything. A tool is a structured spec; the spec runs in a Java-level sandbox on the author's own host; the sandbox earns the tool a Local Pass against the author's own test values; only then does the tool reach the built-in MCP server where any client (including the model) can call it. **No pass, no run** is the product, not a slogan.
+**Spring AI Playground is a Safe Local Execution Layer for AI Agent Tools.** A tool a model can invoke is just code running on someone's machine - so the whole system is shaped to make that code declare what it touches *before* it touches anything. A tool is a structured spec; the spec runs in a Java-level sandbox on the author's own host; the sandbox earns the tool a Local Pass against the author's own test values; only then does the tool reach the built-in MCP server where any client (including the model) can call it. **No pass, no run** is the product, not a slogan. A tool from an external MCP server meets the same rule through its own gates (risk cap, poisoning scan, re-review on change); [Governance Controls](governance-controls.md) lists them all.
 
 That framing drives every other choice on this page:
 
@@ -65,6 +67,8 @@ Located in `electron/`. Responsible for packaging, configuration, and process li
 - `main.js` spawns the bundled Spring Boot JAR, polls for readiness, opens the main `BrowserWindow`, and terminates the JVM on quit.
 - `launcher-config.js` holds YAML templates per provider (Ollama, OpenAI, OpenAI-compatible).
 - `ollama-manager.js` drives the Ollama model manager window.
+- `console-window.js` opens a shipped server's [console](shipyard-architecture.md#console) in a window of its own, one per server, each in its own session partition, and holds the rules both windows follow for navigation, external links and IPC.
+- **Shell hardening** - the main window and every console window run with `sandbox: true`, `contextIsolation: true` and no Node integration. The main window's page may invoke three IPC channels only (`calendar:open-ics`, `config:open-section`, `stt:transcribe`), and a console window none. A navigation away from the app's own origin is stopped: `http`, `https`, `mailto` and AI app links (Add to AI) go to the operating system, anything else is dropped, and a link that asks for a new window gets a console window (for a `/ui/console/` link), the system browser, or nothing. The launcher creates a random shutdown token per start and passes it to the JVM, so only the launcher can stop it (see [MCP transport](safety-architecture.md#mcp-transport-filters)).
 - **OS secure storage** - provider API keys and `${ENV}` secrets entered in the launcher are sealed with Electron `safeStorage` (Keychain on macOS, DPAPI on Windows, libsecret/kwallet on Linux) and written to an encrypted `secrets` store, never as plaintext when OS encryption is available.
 
 The launcher is optional. Running the JAR directly or the Docker image skips this layer entirely.
@@ -94,21 +98,25 @@ Per-feature services under `src/main/java/org/springaicommunity/playground/servi
 |---|---|---|
 | `service/chat` | `ChatService`, `ChatHistoryService`, `ChatTurnService`, `ChatToolResolver`, `ChatSessionService`, `ChatTurnRecorder`, `ProviderReadinessService`, `HeadlessChatService` (one turn without the screen, for `saip_chat_ask`) | Chat execution, history, tool/RAG composition; one turn end to end (`ChatTurnService` resolves the turn's tools through `ChatToolResolver`, then streams through `ChatService`), the per-tab chat session, and model-provider readiness |
 | `service/tool` | `ToolSpecService`, `ToolCategoryCatalog`, `ChipListBinding`, `DefaultToolPresetCatalog`, `DefaultToolsPreference{Resolver,Service}`, `ToolActivationCalculator`, `McpToolDefinition` + `ToolManifest` envelope | Tool definitions, preset/preference resolution, draft/exposure state |
-| `service/tool/runtime` | `JsToolExecutor`, `JsRuntimeGlobals`, `SafeHttpFetch`, `SafeFs`, `JsHelperException` | GraalVM sandbox, `fetch` SSRF guard, `safety.fs`, `safety.parser.*` |
+| `service/tool/runtime` | `JsToolExecutor`, `JsRuntimeGlobals`, `SafeHttpFetch`, `SafeFs`, `JsHelperException`, `JsDocumentHelpers` (`DocumentTextExtractor`, `PdfDocuments`, `Spreadsheets`, `DocxWriter`, `ImageFiles`, `ArchiveFiles`), `JsUtilityHelpers` (`JsTextHelpers`, `JsJsonHelpers`, `JsJwtHelpers`, `JsMathHelpers`, `JsFeedHelpers`), `HostHelperLimits`, `BoundedHostCall`, `BoundedRegexInput` | GraalVM sandbox, `fetch` SSRF guard, `safety.fs`, `safety.parser.*` (with `feed`), the file-backed helpers `safety.doc` / `safety.image` / `safety.archive` (same read and write gates as `safety.fs`), the pure-compute helpers `safety.text` / `safety.json` / `safety.jwt` / `safety.math` / `safety.crypto`, and the input, output and time bounds on host helper calls |
 | `service/tool/policy` | `EffectivePolicyResolver`, `SandboxPostureCalculator` | Per-tool capability overrides + **sandbox** risk-level (L0-L5) calculation (distinct from the MCP connection/exposure risk in `service/mcp/risk`) |
-| `service/agent` | `AgentLoopManager`, `AgentTurn`, `AgentLoopHarness`, `AgentRoundInterceptor` (`LoopGuard` / `HitlApproval` / `FileUpload` / `ImageReference`), `AgentTurnMessages` | The **agent loop** layer that wraps Spring AI's tool-calling loop: per-turn state, round bounds, and the chat-side interceptor chain (HITL approval, interactive upload/image, loop guards) - see [Agent Loop](agent-loop-architecture.md) |
-| `service/mcp` | `McpServerInfoService`, `McpServerHitlToolGate` | Built-in MCP server metadata and the server-side human-in-the-loop elicitation gate - see [Human-in-the-Loop Approval](hitl-architecture.md) |
-| `service/oauth` | `EncryptedFileOAuth2AuthorizedClientRepository`, `OAuthTokenEncryptor`, `McpClientRegistrationRepository`, `McpOAuth2AuthorizationCodeRequestCustomizer` | OAuth 2.1 for external MCP connections - encrypted-at-rest token store, dynamic client registration, authorization-code customizer |
-| `service/mcp/catalog` | `McpCatalogService`, `McpCategoryService`, `McpTagSuggestionService` | 58-entry preset catalog (50 remote + 8 stdio per OS) - loaded from `default-mcp-specs.json` and `default-mcp-specs-stdio-{mac,linux,windows}.json`, plus the 15-row `default-mcp-categories.json` taxonomy (14 catalog-facing categories + `CUSTOM` reserved for user-added entries), plus dynamic tag suggestions for the Config form; each entry carries `trustSignals` + `docsAdequate` metadata consumed by the risk model |
-| `service/mcp/client` | `McpClientService`, `Mcp*PropertiesService` | External MCP clients across STDIO / HTTP / SSE |
+| `service/agent` | `AgentLoopManager`, `AgentTurn`, `AgentLoopHarness`, `AgentRoundInterceptor` (`LoopGuard` / `HitlApproval` / `FileUpload` / `UserChoice` / `ImageReference`), `AgentTurnMessages` | The **agent loop** layer that wraps Spring AI's tool-calling loop: per-turn state, round bounds, and the chat-side interceptor chain (HITL approval, interactive upload/choice/image, loop guards), and image cards kept out of the model's context - see [Agent Loop](agent-loop-architecture.md) |
+| `service/mcp` | `McpServerInfoService`, `McpServerHitlToolGate`, `McpServerInspectionService`, `McpConnectionSecrets` | Built-in MCP server metadata and the server-side human-in-the-loop elicitation gate - see [Human-in-the-Loop Approval](hitl-architecture.md); the Inspector's resource, prompt and tool-call operations as a service (shared with the `saip_mcp_*` inspection and call tools); which fields of a saved connection are secrets |
+| `service/secret` | `SecretEncryptor`, `SecretValues` | One encryptor for every credential the app keeps on disk (OAuth tokens and clients, the built-in server's bearer token, literal secrets in saved MCP connections), and the rules that decide which header, environment variable or tool variable holds a secret. See [Encrypted secret storage](safety-architecture.md#encrypted-secret-storage) |
+| `service/oauth` | `EncryptedFileOAuth2AuthorizedClientRepository`, `McpClientRegistrationRepository`, `McpOAuth2AuthorizationCodeRequestCustomizer`, `McpOAuthServerDiscovery`, `McpOAuthAutomaticRegistrationService`, `McpOAuthAutomaticClientStore` | OAuth 2.1 for external MCP connections - encrypted-at-rest token store, authorization server discovery, automatic client registration with its encrypted client store, authorization-code customizer |
+| `service/mcp/catalog` | `McpCatalogService`, `McpCategoryService`, `McpTagSuggestionService` | 61-entry preset catalog (57 remote + 4 stdio per OS) - loaded from `default-mcp-specs.json` and `default-mcp-specs-stdio-{mac,linux,windows}.json`, plus the 15-row `default-mcp-categories.json` taxonomy (14 catalog-facing categories + `CUSTOM` reserved for user-added entries), plus dynamic tag suggestions for the Config form; each entry carries `trustSignals` + `docsAdequate` metadata consumed by the risk model |
+| `service/mcp/client` | `McpClientService`, `Mcp*PropertiesService`, `QuestionAwareClientOps`, `QuestionAwareDeadline`, `UrlElicitationRequired`, `McpTracePropagation` | External MCP clients across STDIO / HTTP / SSE; a request timeout that pauses while the server's question is open and the retry after a required link ([Questions from a connected server](hitl-architecture.md#server-questions)); leaving an unreachable server's tools out of a turn ([Upstream outage](mcp-server-safety.md#upstream-outage)); the W3C trace context on outgoing calls |
+| `service/mcp/registry` | `McpRegistryClient`, `McpRegistryConnectionPlanner`, `McpRegistryService`, `McpRegistryPickService` | Search of the official MCP Registry, the conversion of a registry entry (remote address, or npm / PyPI / OCI package) into a connection draft, and the added entries that wait under **Inactive MCP** (`mcp/registry-picks.json`) - see [MCP Registry Search](features/mcp-server/registry.md) |
+| `service/mcp/connect` | `AddToAiService` | What the Add to AI popup needs to add the built-in server to an AI app: its address and, for a browser on the same computer that did not come through a proxy, its bearer token |
 | `service/mcp/risk` | `McpServerRiskCalculator`, `McpToolPublishRiskCalculator`, `McpToolRiskComposer`, `McpToolPoisoningScanner`, `McpToolHashLedger`, `McpCompositionService`, `McpCompositionShadowingRules`, `McpExposedToolService`, `WrappedExternalToolCallback` | L0-L5 risk scoring for external servers/tools (transport · auth · trust · doc axes + floor rules), tool-description poisoning scan, fingerprint ledger for change detection, and tool **composition** that re-exposes upstream tools on the built-in server with alias / description / HITL overrides - see [MCP Server Safety](mcp-server-safety.md) |
 | `service/util` | `SecretMasking`, `EnvVarResolver` | Resolve `${ENV_VAR}` placeholders against the OS env; sweep connection-error notifications + per-call logs to replace any resolved secret value with `***` |
 | `service/vectorstore` | `VectorStoreService`, `OfflineEtlPipelineService`, `RagPipelineService`, `RagPipelineExecutor`, `KnowledgeIngestService`, `ConfiguredKnowledgeLoader` | Tika ingestion, chunking, embedding, search, staged retrieval; ingest by path (inside the ingest roots), URL or text for the management tools, and the documents and pipelines declared in configuration |
 | `service/mcp/bundle` | `ShipyardService`, `BundleRegistryService`, `BundleContribution` (`ToolsContribution` / `ProxiedToolsContribution` / `KnowledgeContribution`), `BundleFreshnessService`, `DeployTargetService`, `DockerCliService` | Shipyard: validates a ship request, writes the bundle from the contributions (tools, proxied tools, a frozen knowledge snapshot), keeps the registry of shipped servers, builds and runs them on the `local` or a remote Docker target, probes health and reports **Out of date** when a source changed after shipping |
-| `service/management` | `ManagementToolRegistrar`, `ManagementApprovalGate`, `ManagementAuditLog`, one `*ManagementContribution` per area (`tools`, `mcp`, `mcp-register`, `expose`, `knowledge`, `shipyard`, `monitor`, `chat`), the guide contributions | The `saip_*` [management tools](features/mcp-server/management-tools.md) an external AI uses to operate the app over `/mcp`: registered only while a bearer token is required, each call passing the approval gate (read / write / destructive, asked through MCP elicitation) and the audit log the Safety dashboard shows |
+| `service/console`, `config/Console*` | `ConsoleAccessService`, `ConsoleIdentity`, `ConsoleAccessFilter`, `ConsoleAccessController`, `ConsoleLaunchController` | The [console](shipyard-architecture.md#console) of a shipped server: the one-time handoff code, the in-memory screen sessions, the token page and the lock in front of the screens, and the `/ui/console/<name>` link the app opens it with |
+| `management`, `management/tools`, `service/audit` | `ManagementToolRegistrar` and `ManagementApprovalGate` in `management`; `ManagementAuditLog` in `service/audit`; in `management/tools`, one `*ManagementContribution` per area (`tools`, `mcp`, `mcp-register`, `mcp-call`, `expose`, `knowledge`, `shipyard`, `monitor`, `chat`), the guide contributions | The `saip_*` [management tools](features/mcp-server/management-tools.md) an external AI uses to operate the app over `/mcp`: registered only while a bearer token is required, each call passing the approval gate (read / write / destructive, asked through MCP elicitation) and the audit log the Safety dashboard shows |
 | `service/home` | `ReleaseCheckService` | Latest-release check against GitHub Releases for the Home page |
 | `service/identity` | `DeviceIdProvider`, `UserIdentityService`, `MdcIdentityFilter` (in `config`) | Stable per-device id - salted SHA-256 of the OS machine id, persisted to `identity/installation.json`; injected into MDC as `userId` / `sessionId` for log + trace correlation (see [Observability → Device-based identity](observability-architecture.md#device-identity)) |
-| `observability` *(top-level)* | `ObservabilityCollector`, `ObservabilityRingBuffer`, `ObservabilityTimeSeries`, `ModelPricingService` | Micrometer `ObservationHandler` pipeline + ring buffer / time series / JSON persistence that backs the Observability dashboards - a sibling of `service/`, shown here because it is runtime backend. Full design: [AI Agent Observability](observability-architecture.md) |
+| `observability` *(top-level)* | `ObservabilityCollector`, `ObservabilityRingBuffer`, `ObservabilityTimeSeries`, `ModelPricingService`, `AuditJournal`, `observability/source` (`SourceIdentity`, `OtlpCollector`) | Micrometer `ObservationHandler` pipeline + ring buffer / time series / JSON persistence that backs the Observability dashboards, the on-disk audit journal, and the per-source identity and OTLP settings for [external export](observability-architecture.md#external-export) - a sibling of `service/`, shown here because it is runtime backend. Full design: [AI Agent Observability](observability-architecture.md) |
 
 
 Persistence is pluggable via `PersistenceServiceInterface` and coordinated by `SpringAiPlaygroundPersistenceManager` on startup / shutdown. The default writes JSON files under the user home directory.
@@ -117,8 +125,8 @@ Persistence is pluggable via `PersistenceServiceInterface` and coordinated by `S
 
 Thin adapter layer configured in `SpringAiPlaygroundApplication` and related Spring `@Configuration` classes.
 
-- `ChatClient` is built once from the **`Advisor` beans injected as an array** (`chatClientBuilder.defaultAdvisors(Advisor[])`), minus the tool-calling advisors, ordered by each advisor's `getOrder()`. They are **`MessageChatMemoryAdvisor`** (`DEFAULT_CHAT_MEMORY_PRECEDENCE_ORDER`), **`SpringAiPlaygroundRagAdvisor`** (`ToolCallingAdvisor.DEFAULT_ORDER - 2`), **`AttachedDocumentRagAdvisor`** (`- 1`, so a selected RAG source augments before attachment context is layered on) and **`SimpleLoggerAdvisor`**. `ChatService` adds the tool-calling advisor per request: Spring AI's **`ToolCallingAdvisor`** (static tools) or **`ToolSearchToolCallingAdvisor`** (dynamic discovery), which own the tool-calling loop. Both RAG advisors sit between chat memory and the tool-calling advisor on purpose: after memory has merged history and stored the raw question, and ahead of the loop that re-invokes the rest of the chain once per tool round, so retrieval runs once per turn rather than once per round. Both tool-calling advisors are given `AgentLoopManager` as their `ToolCallingManager`, so every round runs through the [agent loop](agent-loop-architecture.md) - round bounds, the [human-in-the-loop approval gate](hitl-architecture.md), and the interactive interceptors - before any tool executes.
-- `ChatMemory` defaults to `MessageWindowChatMemory` (keeps up to `history-max-messages`, 2000 by default) backed by `InMemoryChatMemoryRepository`; the memory advisor wraps it in `LlmWindowChatMemory`, which hands the model only the last `memory-max-messages` (10 by default) - see [Context Engineering](context-engineering-architecture.md).
+- `ChatClient` is built once from the **`Advisor` beans injected as an array** (`chatClientBuilder.defaultAdvisors(Advisor[])`), minus the tool-calling advisors, ordered by each advisor's `getOrder()`. They are **`SessionMemoryAdvisor`** (placed at `DEFAULT_CHAT_MEMORY_PRECEDENCE_ORDER`, outside the tool-calling loop, so a turn is stored as the question and the final answer), **`SpringAiPlaygroundRagAdvisor`** (`ToolCallingAdvisor.DEFAULT_ORDER - 2`), **`AttachedDocumentRagAdvisor`** (`- 1`, so a selected RAG source augments before attachment context is layered on), **`SimpleLoggerAdvisor`** and **`StreamingChunkAdvisor`** (times the streamed chunks for the metrics). `ChatService` adds the tool-calling advisor per request: Spring AI's **`ToolCallingAdvisor`** (static tools) or **`ToolSearchToolCallingAdvisor`** (dynamic discovery), which own the tool-calling loop. Both RAG advisors sit between chat memory and the tool-calling advisor on purpose: after memory has merged history and stored the raw question, and ahead of the loop that re-invokes the rest of the chain once per tool round, so retrieval runs once per turn rather than once per round. Both tool-calling advisors are given `AgentLoopManager` as their `ToolCallingManager`, so every round runs through the [agent loop](agent-loop-architecture.md) - round bounds, the [human-in-the-loop approval gate](hitl-architecture.md), and the interactive interceptors - before any tool executes.
+- Conversation memory is Spring AI session memory: a `SessionService` over an `InMemorySessionRepository`, reached through `ConversationMemory`. It keeps up to `history-max-messages` (2000 by default) per conversation and, once the limit is passed, drops the oldest whole turns (window compaction). On each request it hands the memory advisor an `EventFilter.lastN` window, so the model sees only the last `memory-max-messages` (10 by default) - see [Context Engineering](context-engineering-architecture.md).
 - `VectorStore` defaults to `SimpleVectorStore` (in-memory). Swap via Spring profile or user configuration.
 - `EmbeddingModel` is resolved from the active model profile (Ollama by default, OpenAI optional).
 - **Built-in MCP Server** - wired through `spring-ai-starter-mcp-server` and exposes published Tool Studio tools over **Streamable HTTP at `/mcp`**. Runs in-process inside the JVM. While the server requires a bearer token, `ManagementToolRegistrar` adds the `saip_*` management tools, the `saip://guide/*` resources and the `saip://status/*` resources to the same server, so an external AI operates the app through the protocol it already speaks.
@@ -132,7 +140,7 @@ Everything outside the JVM:
 - **Model providers** - Ollama (local, default), OpenAI, OpenAI-compatible servers (llama.cpp, LM Studio, TabbyAPI, vLLM).
 - **Vector databases** (optional) - pgvector, Weaviate, Qdrant, Milvus, and any other Spring AI `VectorStore`. These are opt-in: add the corresponding starter dependency, rebuild, and configure the bean. The default `SimpleVectorStore` is in-process and lives in Layer 4.
 - **External MCP servers** - connect through STDIO (spawned process), Streamable HTTP, or legacy SSE.
-- **Document readers** - Apache Tika handles PDF, DOCX, HTML, and others.
+- **Document readers** - Apache Tika handles PDF, DOCX, HTML, and others. The readers never hand a file to `ffmpeg`, `exiftool` or `sox`. The only external program Tika may run is Tesseract, for OCR during RAG ingestion and chat attachments (`TikaTextDocumentReader`) when it is installed; the tool helpers exclude OCR.
 - **Docker engines** - the `local` engine this machine's CLI uses and any remote Shipyard target (a Docker context or `DOCKER_HOST`). Shipyard builds one `saip-mcp/<name>:<version>` image per shipped server there and runs the container, which serves its tools and knowledge without the playground.
 
 ## Feature Modules
@@ -145,11 +153,11 @@ flowchart LR
     EXT[External MCP Servers]
     VDB[Vector Database]
     CHAT[Agentic Chat]
-    HITL[Human-in-the-Loop<br/>approval gate]
+    HITL["Human-in-the-Loop<br/>approval gate"]
     OBS[Observability]
     SHIP[Shipyard]
-    DOCK[Shipped MCP servers<br/>Docker, no playground]
-    MGMT[Management tools<br/>external AI over /mcp]
+    DOCK["Shipped MCP servers<br/>Docker, no playground"]
+    MGMT["Management tools<br/>external AI over /mcp"]
 
     TS -- "publishes tools" --> BUILTIN
     MCPV -. "inspects · tests" .-> BUILTIN
@@ -212,9 +220,9 @@ flowchart TB
     MCPSRV --> MCPEP
 ```
 
-Sandbox policy is configurable under `spring.ai.playground.tool-studio.js-sandbox`. The defaults are deny-first: raw network I/O, file I/O, native access, and thread creation are all blocked at the Java level. A `deny-classes` list (System, Runtime, Process, Class, reflect, invoke, Thread, ClassLoader, ServiceLoader, spi) is evaluated before any allow-class match, so deny always wins. The allow-classes are limited to pure-compute packages (`java.lang/math/time/util/text.*`). Tools talk to the outside world through built-in helpers - `fetch` (four-layer SSRF guard, `strict` egress), `safety.fs` (rooted at `tool-studio.fs.base-path`), and `safety.parser.{html,yaml,csv,xml}` - and a tool that genuinely needs more opens specific capabilities through per-tool overrides on its `SandboxOverrides` block (`addAllowClasses`, `hostsAllow`, `networkMode`, `fileRead`/`fileWrite`, `fsBasePath`), which raise its visible risk level (L0-L5) computed by `SandboxPostureCalculator`. See [Tool Studio → Sandbox & Capabilities](features/tool-studio/index.md#sandbox-capabilities) for the full override shape, egress mode behavior, and risk-level rules.
+Sandbox policy is configurable under `spring.ai.playground.tool-studio.js-sandbox`. The defaults are deny-first: raw network I/O, file I/O, native access, and thread creation are all blocked at the Java level. A `deny-classes` list (System, Runtime, Process, Class, reflect, invoke, Thread, ClassLoader, ServiceLoader, spi, and the classes inside the allowed packages that do more than compute) is evaluated before any allow-class match, so deny always wins, and a test fails when a JDK class inside the allowed packages has not been reviewed. The allow-classes are limited to pure-compute packages (`java.lang/math/time/util/text.*`). Tools talk to the outside world through built-in helpers - `fetch` (four-layer SSRF guard, `strict` egress), `safety.fs` (rooted at `tool-studio.fs.base-path`), `safety.parser.{html,yaml,csv,xml,feed}`, and the document, image and archive helpers `safety.doc` / `safety.image` / `safety.archive`, which read and write through the same `safety.fs` roots and only when the tool has `fileRead` / `fileWrite`; `safety.text`, `safety.json`, `safety.jwt`, `safety.math` and `safety.crypto` compute in memory - and a tool that genuinely needs more opens specific capabilities through per-tool overrides on its `SandboxOverrides` block (`addAllowClasses`, `hostsAllow`, `networkMode`, `fileRead`/`fileWrite`, `fsBasePath`), which raise its visible risk level (L0-L5) computed by `SandboxPostureCalculator`. See [Tool Studio → Sandbox & Capabilities](features/tool-studio/index.md#sandbox-capabilities) for the full override shape, egress mode behavior, and risk-level rules.
 
-Publishing has two states. A new or unverified tool is a **Draft** - it lives in Tool Studio and is **not** registered with the built-in MCP server. A Local Pass (a successful test run with the declared test values) flips the `McpToolDefinition` exposure flag and `ToolActivationCalculator` registers the callback with `McpSyncServer`. Which built-in tools are Local-Passed (active) on boot is decided by `DefaultToolPresetCatalog` + `DefaultToolsPreferenceResolver`, configured at setup (the launcher's Default MCP Tools card or a CLI override). Tool Studio's Built-in MCP Server Native Tools drawer then selects which Local-Passed tools the server exposes.
+Publishing has two states. A new or unverified tool is a **Draft** - it lives in Tool Studio and is **not** registered with the built-in MCP server. A Local Pass (a successful test run with the declared test values) flips the `McpToolDefinition` exposure flag and `ToolActivationCalculator` registers the callback with `McpSyncServer`. A built-in tool counts as Local-Passed when the environment variables it declares are set. Which built-in tools the server exposes on boot is decided by `DefaultToolPresetCatalog` + `DefaultToolsPreferenceResolver`, configured at setup (the launcher's Default MCP Tools card or a CLI override). Tool Studio's Built-in MCP Server Native Tools drawer then changes the exposure tool by tool, among the Local-Passed tools.
 
 ### Flow 2 - External MCP server connection
 
@@ -222,7 +230,10 @@ Publishing has two states. A new or unverified tool is a **Draft** - it lives in
 
 ```mermaid
 flowchart TB
+    CATALOG["Preset catalog<br/>61 entries"]
+    REGISTRY["MCP Registry search<br/>entry → connection draft"]
     FORM["Connection view<br/>transport + JSON"]
+    OAUTH["OAuth 2.1<br/>discovery · automatic client registration · Authorize"]
     START["McpClientService<br/>start client"]
     MAP{{"Transport type"}}
     STDIO["STDIO<br/>spawn process"]
@@ -233,8 +244,12 @@ flowchart TB
     INSP["Inspector view<br/>list · test tools"]
     RISK["Risk calculator<br/>live risk chip"]
 
+    CATALOG --> FORM
+    REGISTRY --> FORM
     FORM -.->|live preview| RISK
     FORM --> START
+    FORM -.->|OAuth server| OAUTH
+    OAUTH -.->|encrypted client + tokens| START
     START --> MAP
     MAP --> STDIO & HTTP & SSE
     STDIO & HTTP & SSE --> INIT
@@ -242,11 +257,13 @@ flowchart TB
     REG --> INSP
 ```
 
+The form is filled by hand, from a catalog entry, or from an entry found in the official MCP Registry (`McpRegistryService`, `McpRegistryConnectionPlanner`); a registry entry waits under **Inactive MCP** (`McpRegistryPickService`), and nothing connects until the person clicks **Save & Connect**. For an OAuth server with a blank Client ID, `McpOAuthServerDiscovery` finds the authorization server and `McpOAuthAutomaticRegistrationService` registers the playground there (RFC 7591); the client it receives (`McpOAuthAutomaticClientStore`) and the tokens from **Authorize** are kept encrypted (see [Encrypted secret storage](safety-architecture.md#encrypted-secret-storage)).
+
 Once registered, the same connection becomes available as a tool source in Agentic Chat. While the form is open, `McpServerRiskCalculator` scores the in-progress connection and renders a live **risk chip** beside the transport selector (see [MCP Server Safety](mcp-server-safety.md)).
 
 ### Flow 2b - Exposing external tools (composition)
 
-Beyond inspecting a connection, the operator can **re-expose** selected upstream tools on the built-in MCP server through the Composed Tools drawer. `McpCompositionService` persists the selection (exposed alias, description override, per-tool HITL, max-risk cap); on enable, `McpCompositionShadowingRules` validates the set (alias collisions, cross-server references), `McpToolRiskComposer` combines server + tool risk (lowered one band when HITL is set), and `McpExposedToolService` wraps each chosen tool in a `WrappedExternalToolCallback` registered with `McpSyncServer` - so it joins the Tool Studio tools published at `/mcp`.
+Beyond inspecting a connection, the operator can **re-expose** selected upstream tools on the built-in MCP server through the Composed Tools drawer. `McpCompositionService` persists the selection (exposed alias, description override, per-tool HITL, max-risk cap); on enable, `McpCompositionShadowingRules` validates the set (alias collisions, cross-server references), `McpToolRiskComposer` combines server + tool risk (lowered one band when HITL is set), and `McpExposedToolService` wraps each chosen tool in a `WrappedExternalToolCallback` registered with `McpSyncServer` - so it joins the Tool Studio tools published at `/mcp`. When an upstream stops answering, its tools are left out of the next chat turn and the tools already published stay published; see [Upstream outage](mcp-server-safety.md#upstream-outage).
 
 ```mermaid
 flowchart LR
@@ -284,7 +301,7 @@ Chunking is a separate user step from embedding, so chunks are reviewable before
 
 ### Flow 4 - Chat advisor chain (memory + RAG)
 
-Every chat request passes through the `ChatClient` advisor chain before it reaches the model. The chain is assembled from the `Advisor` beans injected as an array (`defaultAdvisors(Advisor[])`) and ordered by each advisor's `getOrder()` - **MessageChatMemoryAdvisor**, **SpringAiPlaygroundRagAdvisor**, **AttachedDocumentRagAdvisor** - and `ChatService` adds Spring AI's **ToolCallingAdvisor** or **ToolSearchToolCallingAdvisor** per request (they own the tool-calling loop and delegate each round to `AgentLoopManager` - the [agent loop](agent-loop-architecture.md) and [human-in-the-loop gate](hitl-architecture.md); see Flow 5).
+Every chat request passes through the `ChatClient` advisor chain before it reaches the model. The chain is assembled from the `Advisor` beans injected as an array (`defaultAdvisors(Advisor[])`) and ordered by each advisor's `getOrder()` - **SessionMemoryAdvisor**, **SpringAiPlaygroundRagAdvisor**, **AttachedDocumentRagAdvisor** - and `ChatService` adds Spring AI's **ToolCallingAdvisor** or **ToolSearchToolCallingAdvisor** per request (they own the tool-calling loop and delegate each round to `AgentLoopManager` - the [agent loop](agent-loop-architecture.md) and [human-in-the-loop gate](hitl-architecture.md); see Flow 5).
 
 ```mermaid
 sequenceDiagram
@@ -292,7 +309,7 @@ sequenceDiagram
     participant CS as ChatService
     participant CCL as ChatClient
     participant MEM as Memory advisor
-    participant CMEM as ChatMemory<br/>(LLM window, last 10)
+    participant CMEM as SessionService<br/>(LLM window, last 10)
     participant RAG as RAG advisor (ours)
     participant EX as RagPipelineExecutor
     participant VS as VectorStore
@@ -323,12 +340,12 @@ RAG only runs when a RAG source is selected for the conversation - otherwise `Sp
 
 ### Flow 4b - Attached documents (size-tiered ingest)
 
-Files dropped on the chat prompt take a separate path from the RAG source selector. `ChatDocumentIntakeService` parses the file with `TikaDocumentReader`, counts tokens, and grades it: small files (up to 4,000 tokens) keep their raw text and skip indexing entirely; larger files run the same splitter and embedding as Flow 3, with chunks stamped `level: 1`, plus a map-reduce document overview built by `HierarchicalSummaryTransformer`. At ask time `AttachedDocumentRagAdvisor` (ordered after the Flow 4 advisors, so memory and any selected RAG source see the original user words) always injects small-file text and document overviews, and, when a medium or large attachment is present, runs one `docInfoId`-scoped excerpt search with similarity threshold 0. What was searched and retrieved prints in the chat RAG panel.
+Files dropped on the chat prompt take a separate path from the RAG source selector. `ChatDocumentIntakeService` parses the file with `TikaTextDocumentReader`, counts tokens, and grades it: small files (up to 4,000 tokens) keep their raw text and skip indexing entirely; larger files run the same splitter and embedding as Flow 3, with chunks stamped `level: 1`, plus a map-reduce document overview built by `HierarchicalSummaryTransformer`. At ask time `AttachedDocumentRagAdvisor` (ordered after the Flow 4 advisors, so memory and any selected RAG source see the original user words) always injects small-file text and document overviews, and, when a medium or large attachment is present, runs one `docInfoId`-scoped excerpt search with similarity threshold 0. What was searched and retrieved prints in the chat RAG panel.
 
 ```mermaid
 flowchart LR
     subgraph Attach [On attach]
-        FILE["File on prompt"] --> TIKA["TikaDocumentReader<br/>+ token count"]
+        FILE["File on prompt"] --> TIKA["TikaTextDocumentReader<br/>+ token count"]
         TIKA -->|"up to 4k tokens"| RAW["Raw text on record<br/>no vectors"]
         TIKA -->|"larger"| ETL["Flow 3 splitter + embed<br/>level 1 chunks, hidden registry entry"]
         ETL --> OV["HierarchicalSummaryTransformer<br/>map-reduce overview"]
@@ -379,6 +396,10 @@ sequenceDiagram
     TCM-->>UI: push user / tool-call events
     TCM->>CB: invoke callback
     CB->>MCP: callTool(name, args) over transport
+    opt server asks a question or needs a link
+        MCP-->>CCV: elicitation (form or URL) shown as a dialog
+        CCV-->>MCP: the person's answer
+    end
     MCP-->>CB: CallToolResult
     CB-->>TCM: tool response message
     TCM-->>UI: push tool-result event
@@ -387,7 +408,7 @@ sequenceDiagram
     MODEL-->>CCL: final assistant text
 ```
 
-The same path handles the Built-in MCP Server (loopback Streamable HTTP at `/mcp`) and external servers (STDIO, Streamable HTTP, SSE) - only the transport differs.
+The same path handles the Built-in MCP Server (loopback Streamable HTTP at `/mcp`) and external servers (STDIO, Streamable HTTP, SSE) - only the transport differs. While the call is out, a connected server may ask the person a question; the call's timeout does not run while that question is open. See [Questions from a connected server](hitl-architecture.md#server-questions).
 
 ### Flow 6 - Agentic Chat
 
@@ -439,6 +460,7 @@ Retrieved documents, every tool call, every tool result, and any reasoning trace
 3. `BundleExportService` writes `saip-bundle.json`, the `Dockerfile`, `compose.yaml`, a README and `server.json` under `<home>/mcp/bundles/<name>/`; `BundleRegistryService` records the server.
 4. **Run** builds `saip-mcp/<name>:<version>` on the chosen Docker target and starts the container; `BundleHealthProbe` reports `STARTING` until the server answers, then `RUNNING`. The container boots fail-closed from the manifest and keeps each tool's approval flag, so a HITL tool asks the client that calls it there too.
 5. `BundleFreshnessService` compares the bundle with the live sources afterwards and marks the server **Out of date** when a tool, an upstream or a document changed, until it is shipped again.
+6. **Open console** goes through `/ui/console/<name>`: the app asks the running server for a one-time code with its bearer token and sends the browser to the server's own screens, signed in, without handing over the token. See [The console](shipyard-architecture.md#console).
 
 The same flow runs from configuration (`spring.ai.playground.shipyard.servers`, written by `ConfiguredBundleExporter` at startup) and from an AI over `saip_shipyard_validate`, `saip_shipyard_ship` and `saip_shipyard_run`; the run step asks for approval with the exact `docker compose` command. The [Shipyard Architecture](shipyard-architecture.md) page covers the bundle contract, the contributions and the container in full.
 
@@ -467,7 +489,7 @@ The spec maps directly onto the four parts of the product positioning:
 A safe tool spec carries two safety-related blocks that look similar but serve opposite directions:
 
 - **`sandboxOverrides`** - what the *author* declared they need (broader network mode, FS access, additional class-allowlist entries). This is the editable surface in Tool Studio's Sandbox & Capabilities pane. Missing or null fields mean "baseline" - no override.
-- **`toolSafety`** - a descriptive snapshot of the resolved posture, shipped with the bundled catalog specs. The runtime does not read it: `EffectivePolicyResolver` builds the enforced `EffectivePolicy` from `sandboxOverrides` plus the baseline on every call, and `SandboxPostureCalculator` computes the Risk Level badge (L0-L5) the UI shows from the same `sandboxOverrides`.
+- **`toolSafety`** - a descriptive snapshot of the resolved posture, shipped with every bundled catalog spec and kept equal to its `sandboxOverrides` by a build test. The runtime does not read it: `EffectivePolicyResolver` builds the enforced `EffectivePolicy` from `sandboxOverrides` plus the baseline on every call, and `SandboxPostureCalculator` computes the Risk Level badge (L0-L5) the UI shows from the same `sandboxOverrides`.
 
 The split keeps the editable intent apart from the posture it resolves to. Because the runtime always resolves from `sandboxOverrides`, the intent and the enforced posture cannot drift, and verifying a foreign spec means re-running the resolver rather than trusting its `toolSafety` block.
 
@@ -514,7 +536,7 @@ State is serialized as JSON under the user home directory. The default `SimpleVe
 | Custom advisor | Register an additional `Advisor` bean; picked up by `ChatClient` builder |
 | Custom persistence | Implement `PersistenceServiceInterface` |
 | New Shipyard target | **Targets** in the Shipyard header, or `spring.ai.playground.shipyard.targets` with a Docker context or `DOCKER_HOST` |
-| New management tool | A `ManagementToolContribution` bean in `service/management`; `ManagementToolRegistrar` registers its tools under one of the categories, behind the approval gate and the audit log |
+| New management tool | A `ManagementToolContribution` bean in `management/tools`; `ManagementToolRegistrar` registers its tools under one of the categories, behind the approval gate and the audit log |
 
 ## Why This Shape
 

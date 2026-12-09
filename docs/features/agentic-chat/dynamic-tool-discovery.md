@@ -51,7 +51,7 @@ Most of the saving comes from prompt tokens (the definitions that are no longer 
 
 Those numbers are on large hosted models. The bigger story for a **local-first** playground is what dynamic discovery does for *small* models running on your own machine.
 
-The Playground ships **116 built-in tools** (99 of them Local-Passed and callable), and you can add many more in Tool Studio or by connecting MCP servers. Inlining 70+ tool schemas every turn is exactly what a small local model handles worst: it floods a limited context window and the model loses the thread among similar tools. Dynamic discovery takes that wall away - the model searches the catalog and pulls in only what each step needs, so the size of your toolbox stops being a ceiling on what a local model can drive.
+The Playground ships **247 built-in tools** (230 of them Local-Passed and callable without an API key), and you can add many more in Tool Studio or by connecting MCP servers. Inlining 200+ tool schemas every turn is exactly what a small local model handles worst: it floods a limited context window and the model loses the thread among similar tools. Dynamic discovery takes that wall away - the model searches the catalog and pulls in only what each step needs, so the size of your toolbox stops being a ceiling on what a local model can drive.
 
 The result is a genuine local agent. Below, the default local model (`qwen3.5:4b-mlx` on Ollama) answers a three-part request - local time, live weather, and a tip calculation - by discovering and chaining the right tools out of the full catalog. The whole seven-call turn used about **9,800 input tokens** in total, far less than inlining every definition on every one of those calls would have cost:
 
@@ -71,7 +71,7 @@ To turn it on for any chat, tick **Dynamic tool discovery** at the top of the to
 
 ![The tool selector popover with a Dynamic tool discovery checkbox on top, above a Manual built-in tool selection toggle and multi-select boxes for Custom, Built-in, and Composed external tools](../../assets/images/chat/chat-tool-selector.png){ width="404" }
 
-It reaches the whole searchable pool - every Local-Passed tool plus any composed external tool - with nothing to select by hand. Discovery only pays off with a real catalog to search, so the checkbox stays disabled until the pool clears the `min-tools` floor (default 10); add more tools in [Tool Studio](../tool-studio/index.md) if it is greyed out. Any preset or template you save can also opt in with a single **Use dynamic tool discovery** checkbox.
+It reaches the whole searchable pool - every Local-Passed tool plus any composed external tool - with nothing to select by hand. Discovery only pays off with a real catalog to search, so the checkbox stays disabled until the pool clears the `min-tools` floor (default 10); add more tools in [Tool Studio](../tool-studio/index.md) if it is grayed out. Any preset or template you save can also opt in with a single **Use dynamic tool discovery** checkbox.
 
 ## Configuration
 

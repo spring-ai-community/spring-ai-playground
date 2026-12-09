@@ -37,7 +37,7 @@ Everything between the drop and the ready chip is one pipeline: validate, parse,
 flowchart TD
     DROP["File dropped or picked"]
     GATE{"Client gate<br/>extension + 20MB"}
-    PARSE["TikaDocumentReader<br/>extract text, never trust the extension"]
+    PARSE["TikaTextDocumentReader<br/>extract text, never trust the extension"]
     COUNT{"JTokkitTokenCountEstimator<br/>extracted tokens?"}
     FAILED["Chip: Failed<br/>no extractable text"]
     SMALL["Chip: Full text<br/>raw text kept on the record<br/>no chunks, no vectors"]
@@ -61,7 +61,7 @@ The medium and large path is the same offline ETL that the Vector Database scree
 
 ## Size decides the plan
 
-When a file arrives, the client gate checks extension (`pdf`, `txt`, `md` / `markdown`, `html` / `htm`, `docx`, `pptx`) and size (20MB, the multipart limit). The server then parses it with `TikaDocumentReader` and counts tokens with `JTokkitTokenCountEstimator` - the extension is never trusted, the extracted text is what gets judged.
+When a file arrives, the client gate checks extension (`pdf`, `txt`, `md` / `markdown`, `html` / `htm`, `docx`, `pptx`) and size (20MB, the multipart limit). The server then parses it with `TikaTextDocumentReader` and counts tokens with `JTokkitTokenCountEstimator` - the extension is never trusted, the extracted text is what gets judged.
 
 | Extracted tokens | Tier | What is built | What a question gets |
 |---|---|---|---|
@@ -74,7 +74,7 @@ The small tier is half of the design. Most real attachments - meeting notes, a r
 
 ## Ingest: the offline pipeline, reused
 
-Medium and large files run the same ETL machinery as the Vector Database screen: `TokenTextSplitter` chunks (800 tokens, minimum 350), each chunk stamped with `docInfoId`, `source`, and `level: 1` metadata, then embedded into the shared vector store. The document stays **conversation-scoped**: it does not appear in Sources -> Documents or in the chat RAG source selector until you register it (see the lifecycles section below).
+Medium and large files run the same ETL machinery as the Vector Database screen: `TokenTextSplitter` chunks (the default splitter settings, 800 tokens), each chunk stamped with `docInfoId`, `source`, and `level: 1` metadata, then embedded into the shared vector store. The document stays **conversation-scoped**: it does not appear in Sources -> Documents or in the chat RAG source selector until you register it (see the lifecycles section below).
 
 On top of the chunks, `HierarchicalSummaryTransformer` (a `DocumentTransformer`, like every other transform stage) builds a document overview by map-reduce: chunk windows are summarized, and the window summaries are reduced into one overview of at most a few hundred tokens. This is the flat, order-preserving end of the [RAPTOR](https://arxiv.org/abs/2401.18059) family - RAPTOR clusters chunks and recurses into a retrieval tree; here the windows follow document order and only the root summary is kept. The intermediate section summaries (level 2) are computed but not stored; keeping them out of the store means the existing `docInfoId` filters cannot accidentally serve a summary where an excerpt was expected.
 
@@ -142,7 +142,7 @@ Each decision above borrows a known pattern rather than inventing one:
 | Piece | Known name | Class |
 |---|---|---|
 | Small tier | context stuffing | `ChatDocumentIntakeService` |
-| Chunk indexing | RAG offline ETL | `TikaDocumentReader` + `TokenTextSplitter` (reused) |
+| Chunk indexing | RAG offline ETL | `TikaTextDocumentReader` + `TokenTextSplitter` (reused) |
 | Document overview | hierarchical (map-reduce) summarization, RAPTOR family | `HierarchicalSummaryTransformer` |
 | Always-on overview | Document Summary Index, inverted | `AttachedDocumentRagAdvisor` |
 
