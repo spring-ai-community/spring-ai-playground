@@ -36,12 +36,16 @@ public class BundleArtifactWriter {
 
     public static final String REGISTRY_NAMESPACE_PLACEHOLDER = "io.github.OWNER";
     public static final String REGISTRY_IMAGE_PLACEHOLDER = "ghcr.io/OWNER";
+    public static final String REGISTRY_SERVER_NAME_LABEL = "io.modelcontextprotocol.server.name";
+    public static final String REGISTRY_SERVER_SCHEMA =
+            "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json";
     public static final String LOCAL_IMAGE_REPOSITORY = "saip-mcp";
     public static final String OLLAMA_BASE_URL_OVERRIDE_ENV = "SAIP_OLLAMA_BASE_URL";
     public static final String CONTAINER_OLLAMA_BASE_URL = "http://host.docker.internal:11434";
     public static final String HOST_GATEWAY = "host.docker.internal:host-gateway";
     static final String BUNDLE_ACTUATOR_ENDPOINTS = "health,info,metrics,prometheus," + BundleStatusEndpoint.ID;
     static final String UI_ENABLED_ENV = "SPRING_AI_PLAYGROUND_UI_ENABLED";
+    static final String UI_ACCESS_ENV = "SPRING_AI_PLAYGROUND_UI_ACCESS";
     static final String SOURCE_KIND_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_KIND";
     static final String SOURCE_NAME_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_NAME";
     static final String SOURCE_SHIPYARD_SERVER_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_SHIPYARDSERVER";
@@ -93,9 +97,7 @@ public class BundleArtifactWriter {
 
         Map<String, Object> ociPackage = new LinkedHashMap<>();
         ociPackage.put("registryType", "oci");
-        ociPackage.put("identifier", REGISTRY_IMAGE_PLACEHOLDER + "/"
-                + manifest.server().name().toLowerCase(Locale.ROOT));
-        ociPackage.put("version", manifest.server().version());
+        ociPackage.put("identifier", registryImage(manifest));
         ociPackage.put("runtimeHint", "docker");
         if (usesOllama(manifest.requires().models())) {
             Map<String, Object> addHost = new LinkedHashMap<>();
@@ -108,8 +110,8 @@ public class BundleArtifactWriter {
         ociPackage.put("environmentVariables", environmentVariables);
 
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put("$schema", "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.json");
-        root.put("name", REGISTRY_NAMESPACE_PLACEHOLDER + "/" + manifest.server().name());
+        root.put("$schema", REGISTRY_SERVER_SCHEMA);
+        root.put("name", registryServerName(manifest));
         root.put("description", manifest.server().description() == null
                 || manifest.server().description().isBlank()
                 ? "MCP tool server exported from Spring AI Playground"
@@ -164,6 +166,15 @@ public class BundleArtifactWriter {
     public static String registryImage(BundleManifest manifest) {
         return REGISTRY_IMAGE_PLACEHOLDER + "/" + manifest.server().name().toLowerCase(Locale.ROOT) + ":"
                 + manifest.server().version();
+    }
+
+    public static String registryServerName(BundleManifest manifest) {
+        return REGISTRY_NAMESPACE_PLACEHOLDER + "/" + manifest.server().name();
+    }
+
+    public static String registryBuildArguments(BundleManifest manifest) {
+        return "build --label " + REGISTRY_SERVER_NAME_LABEL + "=" + registryServerName(manifest) + " -t "
+                + registryImage(manifest);
     }
 
     public static String localImage(BundleManifest manifest) {
@@ -350,8 +361,10 @@ public class BundleArtifactWriter {
         }
 
         md.append("\n## Web UI\n\nThe image is the full application, so the published port also serves the app's ")
-                .append("screens: open `http://<host>:<port>/` to inspect a running server in a browser. The bearer ")
-                .append("token protects `/mcp` and the bundle status, not the screens. Set `").append(UI_ENABLED_ENV)
+                .append("screens: open `http://<host>:<port>/` to inspect a running server in a browser. A server ")
+                .append("started with a bearer token locks them behind a token page at `/ui/login` that takes ")
+                .append("the same token; without a token they are open like `/mcp`. `").append(UI_ACCESS_ENV)
+                .append("=open` or `=token` overrides that choice. Set `").append(UI_ENABLED_ENV)
                 .append("=false` in the container's environment to run it headless, with every path other than ")
                 .append("`/mcp` and the actuator endpoints answering `404`.\n");
 
@@ -380,7 +393,8 @@ public class BundleArtifactWriter {
         md.append("Set `SAIP_MCP_AUTH_TOKEN` in the compose environment (wired to ")
                 .append("`SPRING_AI_PLAYGROUND_MCPSERVER_AUTHTOKEN` in the container) to require a bearer ")
                 .append("token; without it the endpoint is unauthenticated, so do not expose it beyond ")
-                .append("localhost or a trusted network.\n\n");
+                .append("localhost or a trusted network. The same token locks the server's screens (see ")
+                .append("Web UI below).\n\n");
         for (ConnectionSnippetService.Snippet snippet : this.connectionSnippetService.snippetsFor(manifest,
                 DeployTarget.local(), request.effectiveHttpPort(), Optional.empty())) {
             md.append("### ").append(snippet.label()).append("\n\n```")
@@ -393,11 +407,13 @@ public class BundleArtifactWriter {
         md.append("The bundle ships a starter `server.json` for the official MCP Registry ")
                 .append("(registry.modelcontextprotocol.io). To publish:\n\n");
         String registryImage = registryImage(manifest);
-        md.append("1. Push the same image you ran locally under your registry name:\n\n```bash\n")
-                .append("docker compose build\ndocker tag ").append(localImage(manifest)).append(' ')
-                .append(registryImage).append("\ndocker push ").append(registryImage).append("\n```\n\n");
-        md.append("2. In `server.json`, replace `OWNER` with your GitHub username in both `name` ")
-                .append("(`io.github.OWNER/...`) and the package `identifier`.\n");
+        md.append("1. Build the image under your registry name with the label the registry checks for ")
+                .append("ownership, then push it. Replace `OWNER` with your GitHub username in both places:")
+                .append("\n\n```bash\ndocker ").append(registryBuildArguments(manifest)).append(" .\n")
+                .append("docker push ").append(registryImage).append("\n```\n\n");
+        md.append("2. In `server.json`, replace `OWNER` the same way in both `name` ")
+                .append("(`io.github.OWNER/...`) and the package `identifier`. The `name` must equal the `")
+                .append(REGISTRY_SERVER_NAME_LABEL).append("` label of the image you pushed.\n");
         md.append("3. Publish with the registry CLI:\n\n```bash\nmcp-publisher login github\n")
                 .append("mcp-publisher publish\n```\n");
         return md.toString();

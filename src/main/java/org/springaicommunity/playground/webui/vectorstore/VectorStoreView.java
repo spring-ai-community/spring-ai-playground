@@ -44,6 +44,7 @@ import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.service.analytics.UsageAnalyticsService;
 import org.springaicommunity.playground.service.vectorstore.ConfiguredKnowledgeLoader;
 import org.springaicommunity.playground.service.vectorstore.DocumentSpec;
@@ -114,7 +115,7 @@ public class VectorStoreView extends ContentWorkspaceView {
             OfflineEtlPipelineService offlineEtlPipelineService, UsageAnalyticsService usageAnalyticsService,
             UsageEventTracker usageEventTracker, RagPipelineService ragPipelineService,
             RagPipelineExecutor ragPipelineExecutor, KnowledgeIngestService knowledgeIngestService,
-            ConfiguredKnowledgeLoader knowledgeLoader) {
+            ConfiguredKnowledgeLoader knowledgeLoader, ConsoleIdentity consoleIdentity) {
         this.vectorStoreService = vectorStoreService;
         this.knowledgeIngestService = knowledgeIngestService;
         this.offlineEtlPipelineService = offlineEtlPipelineService;
@@ -153,7 +154,7 @@ public class VectorStoreView extends ContentWorkspaceView {
         this.vectorStoreContentView.setMargin(false);
         this.vectorStoreContentView.setPadding(false);
 
-        this.vectorStorePipelineRunView = new VectorStorePipelineRunView(ragPipelineExecutor);
+        this.vectorStorePipelineRunView = new VectorStorePipelineRunView(ragPipelineExecutor, !consoleIdentity.shipped());
         this.vectorStorePipelineRunView.setOnEditRequest(this::onEditPipelineRequested);
 
         this.mainSplitLayout = new SplitLayout(SplitLayout.Orientation.VERTICAL);

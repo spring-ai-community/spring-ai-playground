@@ -28,6 +28,7 @@ import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.chat.ProviderReadinessService;
+import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.service.home.ReleaseCheckService;
 import org.springaicommunity.playground.service.tool.ToolActivationCalculator;
 import org.springaicommunity.playground.service.tool.ToolSpecPersistenceService;
@@ -61,12 +62,13 @@ public class HomeView extends ContentWorkspaceView {
             SystemMetricsSnapshot systemMetricsSnapshot,
             McpRiskEventRingBuffer mcpRiskEventRingBuffer,
             ReleaseCheckService releaseCheckService,
-            Environment environment) {
+            Environment environment, ConsoleIdentity identity) {
         configureSidebar(new HomeItemView(), "Links");
         setHeaderLabel("Welcome");
         setContent(new HomeInfoView(toolSpecService, mcpServerInfoService, mcpClientService, mcpCatalogService,
                 offlineEtlPipelineService, chatHistoryService, toolSpecPersistenceService, toolActivationCalculator,
                 chatModelProvider, providerReadinessService,
-                observabilityTimeSeries, systemMetricsSnapshot, mcpRiskEventRingBuffer, releaseCheckService, environment));
+                observabilityTimeSeries, systemMetricsSnapshot, mcpRiskEventRingBuffer, releaseCheckService, environment,
+                identity));
     }
 }

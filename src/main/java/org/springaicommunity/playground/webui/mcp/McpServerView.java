@@ -26,6 +26,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.service.analytics.UsageAnalyticsService;
 import org.springaicommunity.playground.service.management.ManagementToolRegistrar;
 import org.springaicommunity.playground.service.mcp.McpRegistrationService;
@@ -97,7 +98,7 @@ public class McpServerView extends ContentWorkspaceView {
             ToolSpecService toolSpecService, UsageAnalyticsService usageAnalyticsService,
             UsageEventTracker usageEventTracker, McpServerAuthTokenService mcpServerAuthTokenService,
             ShipyardService shipyardService, ManagementToolRegistrar managementRegistrar,
-            McpRegistrationService mcpRegistrationService) {
+            McpRegistrationService mcpRegistrationService, ConsoleIdentity consoleIdentity) {
         this.shipyardService = shipyardService;
         this.mcpRegistrationService = mcpRegistrationService;
         this.managementRegistrar = managementRegistrar;
@@ -152,7 +153,9 @@ public class McpServerView extends ContentWorkspaceView {
 
         Button shipServerButton = styledButton("Ship MCP Server", VaadinIcon.ANCHOR.create(),
                 event -> ShipyardView.requestShipFlowWith(this.shipyardService.requestFromCurrentExposure()));
-        getHeaderEndMenuBar().addItem(shipServerButton);
+        if (!consoleIdentity.shipped()) {
+            getHeaderEndMenuBar().addItem(shipServerButton);
+        }
 
         WorkspaceSettingsDrawer builtInServerDrawer = installSettingsDrawer(VaadinIcon.COG_O,
                 "Built-in MCP Server",

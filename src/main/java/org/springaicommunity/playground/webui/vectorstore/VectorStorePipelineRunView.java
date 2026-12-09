@@ -63,10 +63,16 @@ public class VectorStorePipelineRunView extends VerticalLayout {
     private final List<TraceEvent> currentRunEvents = new CopyOnWriteArrayList<>();
     private final RagPipelineExecutor.Session runSession;
 
+    private final boolean shippable;
     private RagPipeline currentPipeline;
     private Consumer<RagPipeline> onEditRequest;
 
     public VectorStorePipelineRunView(RagPipelineExecutor ragPipelineExecutor) {
+        this(ragPipelineExecutor, true);
+    }
+
+    public VectorStorePipelineRunView(RagPipelineExecutor ragPipelineExecutor, boolean shippable) {
+        this.shippable = shippable;
         this.ragPipelineExecutor = ragPipelineExecutor;
         this.runSession = ragPipelineExecutor.newSession();
         addClassName("vstore-pipeline-run");
@@ -196,7 +202,10 @@ public class VectorStorePipelineRunView extends VerticalLayout {
             ShipyardView.requestShipFlowWith(ShipFlowPrefill.knowledge(knowledgeSourceId(this.currentPipeline),
                     this.lastQuery));
         });
-        container.add(editButton, shipButton);
+        container.add(editButton);
+        if (this.shippable) {
+            container.add(shipButton);
+        }
         return container;
     }
 

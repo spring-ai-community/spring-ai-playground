@@ -39,8 +39,8 @@ class ConnectionSnippetServiceTest {
         String steps = this.service.publishSteps(entry(), DeployTarget.local());
 
         assertThat(steps.lines()).startsWith(
-                "docker compose -f /bundles/qa-remote/compose.yaml build",
-                "docker tag saip-mcp/qa-remote:0.1.0 ghcr.io/OWNER/qa-remote:0.1.0",
+                "docker build --label io.modelcontextprotocol.server.name=io.github.OWNER/qa-remote"
+                        + " -t ghcr.io/OWNER/qa-remote:0.1.0 /bundles/qa-remote",
                 "docker push ghcr.io/OWNER/qa-remote:0.1.0");
     }
 
@@ -51,8 +51,9 @@ class ConnectionSnippetServiceTest {
         String steps = this.service.publishSteps(entry(), remote);
 
         assertThat(steps.lines()).startsWith(
-                "docker --host tcp://10.0.0.5:2376 compose -f /bundles/qa-remote/compose.yaml build",
-                "docker --host tcp://10.0.0.5:2376 tag saip-mcp/qa-remote:0.1.0 ghcr.io/OWNER/qa-remote:0.1.0",
+                "docker --host tcp://10.0.0.5:2376 build --label"
+                        + " io.modelcontextprotocol.server.name=io.github.OWNER/qa-remote"
+                        + " -t ghcr.io/OWNER/qa-remote:0.1.0 /bundles/qa-remote",
                 "docker --host tcp://10.0.0.5:2376 push ghcr.io/OWNER/qa-remote:0.1.0");
     }
 

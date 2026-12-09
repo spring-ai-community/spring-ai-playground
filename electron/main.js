@@ -26,11 +26,26 @@ const {
   OLLAMA_APPLE_SILICON_YAML,
   toMlxModel,
 } = require('./launcher-config');
+const {
+  consoleNavigationAction, pinnedOriginAfter, consolePermissionAllowed, loggableUrl,
+  ipcAllowedFor, mainWindowOpenTarget, consoleChildOpenGoesToBrowser, reuseConsoleWindow,
+} = require('./console-window');
 const ollamaManager = require('./ollama-manager');
 const whisperManager = require('./whisper-manager');
 const whisperStt = require('./whisper-stt');
 const updater = require('./updater');
 const { createRecentActivityStore, toActivityPath, labelForEntry } = require('./recent-activity');
+
+const consoleWindows = new Map();
+const consolePinnedOrigins = new Map();
+const consoleWebContentsIds = new Set();
+const registerIpcHandler = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (channel, listener) => registerIpcHandler(channel, (event, ...args) => {
+  if (!ipcAllowedFor(event.sender.id, consoleWebContentsIds)) {
+    throw new Error(`Blocked IPC channel for a console window: ${channel}`);
+  }
+  return listener(event, ...args);
+});
 
 function warmWhisperSttInBackground() {
   if (!whisperManager.isSttEnabled()) {
@@ -2583,7 +2598,9 @@ function createMainWindow() {
     recordMainWindowActivity(contents.getURL(), title);
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-      shell.openExternal(url);
+      const target = mainWindowOpenTarget(url, dynamicServerUrl);
+      if (target.action === 'console') openConsoleWindow(target.launch);
+      else shell.openExternal(url);
       return { action: 'deny' };
     });
 }
@@ -3164,6 +3181,80 @@ function startSpringServerWhenSecretsReady() {
 }
 
 ipcMain.handle('config:load', async () => buildConfigLoadPayload());
+
+
+function openConsoleWindow(launch) {
+  if (reuseConsoleWindow(consoleWindows.get(launch.serverName), launch, consolePinnedOrigins)) return;
+  const consoleSession = session.fromPartition(launch.partition);
+  consoleSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    callback(consolePermissionAllowed(permission));
+  });
+  consoleSession.setPermissionCheckHandler((webContents, permission) => consolePermissionAllowed(permission));
+  const { workAreaSize } = screen.getPrimaryDisplay();
+  const consoleWindow = new BrowserWindow({
+    width: Math.max(1180, Math.floor(workAreaSize.width * 0.76)),
+    height: Math.max(760, Math.floor(workAreaSize.height * 0.84)),
+    minWidth: 1024, minHeight: 700,
+    title: `${launch.serverName} · Spring AI Playground`,
+    autoHideMenuBar: true,
+    backgroundColor: '#141920',
+    icon: getWindowIconPath(),
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      session: consoleSession,
+    },
+  });
+  const contents = consoleWindow.webContents;
+  const contentsId = contents.id;
+  consolePinnedOrigins.delete(launch.serverName);
+  consoleWindows.set(launch.serverName, consoleWindow);
+  consoleWebContentsIds.add(contentsId);
+  consoleWindow.on('closed', () => {
+    consoleWebContentsIds.delete(contentsId);
+    if (consoleWindows.get(launch.serverName) === consoleWindow) {
+      consoleWindows.delete(launch.serverName);
+      consolePinnedOrigins.delete(launch.serverName);
+    }
+  });
+  const guardNavigation = (event, url) => {
+    const pinnedOrigin = consolePinnedOrigins.get(launch.serverName) || null;
+    const action = consoleNavigationAction(url, { rootUrl: dynamicServerUrl, pinnedOrigin });
+    if (action === 'allow') return;
+    event.preventDefault();
+    if (action === 'focus-root') focusRootWindow();
+    else if (action === 'external') shell.openExternal(url);
+  };
+  contents.on('will-navigate', guardNavigation);
+  contents.on('will-redirect', guardNavigation);
+  contents.on('did-navigate', (event, url) => {
+    const pinnedOrigin = pinnedOriginAfter(url, {
+      rootUrl: dynamicServerUrl, pinnedOrigin: consolePinnedOrigins.get(launch.serverName) || null,
+    });
+    if (pinnedOrigin) consolePinnedOrigins.set(launch.serverName, pinnedOrigin);
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    if (consoleChildOpenGoesToBrowser(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  contents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    appendLog(`Console window failed to load (${errorCode}): ${errorDescription} - ${loggableUrl(validatedURL)}`, true);
+  });
+  consoleWindow.loadURL(launch.url);
+  appendLog(`Opened console window for ${launch.serverName}`);
+}
+
+function focusRootWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+  openAppFromTray();
+}
 
 ipcMain.handle('config:open-section', (event, section) => {
   openConfigSection(typeof section === 'string' && section ? section : null);

@@ -27,7 +27,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessMode;
-import org.springaicommunity.playground.service.oauth.OAuthTokenEncryptor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.io.IOException;
@@ -44,7 +44,7 @@ class McpServerAccessPanelTest extends SpringBrowserlessTest {
     private McpServerAuthTokenService newService(String configuredToken) throws IOException {
         return new McpServerAuthTokenService(new SpringAiPlaygroundOptions(null, false, null, null, null,
                 new SpringAiPlaygroundOptions.McpServer(null, null, configuredToken), null, null, null, null), this.homeDir,
-                new OAuthTokenEncryptor(this.homeDir), event -> { });
+                new SecretEncryptor(this.homeDir), event -> { });
     }
 
     private Component attach(McpServerAccessPanel accessPanel) {

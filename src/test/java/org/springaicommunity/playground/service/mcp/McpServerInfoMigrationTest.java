@@ -17,9 +17,11 @@ package org.springaicommunity.playground.service.mcp;
 
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -103,8 +105,8 @@ class McpServerInfoMigrationTest {
 
     private static McpServerInfoPersistenceService stubService() {
         try {
-            return new McpServerInfoPersistenceService(Files.createTempDirectory("mcp-migration-test"),
-                    null, null) {
+            Path home = Files.createTempDirectory("mcp-migration-test");
+            return new McpServerInfoPersistenceService(home, null, null, new SecretEncryptor(home)) {
                 @Override public void save(McpServerInfo s) {}
                 @Override public void onStart() {}
             };

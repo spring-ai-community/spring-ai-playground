@@ -17,6 +17,7 @@ package org.springaicommunity.playground.service.oauth;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -36,9 +37,9 @@ final class EncryptedFileDirectory {
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._-]+");
 
     private final Path directory;
-    private final OAuthTokenEncryptor encryptor;
+    private final SecretEncryptor encryptor;
 
-    EncryptedFileDirectory(Path directory, OAuthTokenEncryptor encryptor) throws IOException {
+    EncryptedFileDirectory(Path directory, SecretEncryptor encryptor) throws IOException {
         Files.createDirectories(directory);
         this.directory = directory;
         this.encryptor = encryptor;

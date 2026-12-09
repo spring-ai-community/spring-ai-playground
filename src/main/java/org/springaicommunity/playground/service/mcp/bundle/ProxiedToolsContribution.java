@@ -24,6 +24,7 @@ import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.risk.McpComposition;
 import org.springaicommunity.playground.service.mcp.risk.McpCompositionService;
+import org.springaicommunity.playground.service.secret.SecretValues;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springaicommunity.playground.service.util.EnvVarResolver;
 import org.springframework.beans.factory.ObjectProvider;
@@ -106,7 +107,7 @@ public class ProxiedToolsContribution implements BundleContribution {
                     + "cannot ship yet");
         }
         headersOf(connection).forEach((header, value) -> {
-            if (BundleSecrets.literalSecretHeader(header, value)) {
+            if (SecretValues.literalSecretHeader(header, value)) {
                 blockers.add("Upstream '" + name + "' header '" + header + "' holds a literal secret; reference "
                         + "it as ${ENV_VAR} instead");
             }
@@ -115,7 +116,7 @@ public class ProxiedToolsContribution implements BundleContribution {
             int separator = parameter.indexOf('=');
             if (separator <= 0) continue;
             String parameterName = parameter.substring(0, separator);
-            if (BundleSecrets.literalSecretHeader(parameterName, parameter.substring(separator + 1))) {
+            if (SecretValues.literalSecretHeader(parameterName, parameter.substring(separator + 1))) {
                 blockers.add("Upstream '" + name + "' URL parameter '" + parameterName
                         + "' holds a literal secret; reference it as ${ENV_VAR} instead");
             }
@@ -136,7 +137,7 @@ public class ProxiedToolsContribution implements BundleContribution {
         }
         return refs.stream().map(ref -> new BundleManifest.EnvVar(ref,
                 UPSTREAM_PURPOSE_PREFIX + " '" + upstream.serverName() + "'",
-                headerRefs.contains(ref) || BundleSecrets.secretName(ref))).toList();
+                headerRefs.contains(ref) || SecretValues.secretName(ref))).toList();
     }
 
     @Override

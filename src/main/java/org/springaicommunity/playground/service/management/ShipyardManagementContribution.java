@@ -30,8 +30,8 @@ import io.modelcontextprotocol.spec.McpSchema.TextResourceContents;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ComposedTool;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardKnowledge;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardModel;
-import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardServer;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService.ExportResult;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService.ValidationReport;
@@ -50,6 +50,8 @@ import org.springaicommunity.playground.service.mcp.bundle.RunPlanner.RunRequest
 import org.springaicommunity.playground.service.mcp.bundle.ShipRequest;
 import org.springaicommunity.playground.service.mcp.bundle.ShipRequest.Transport;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService;
+import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleInfo;
+import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleLink;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.FlowDraft;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ServerState;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ServerSummary;
@@ -105,7 +107,8 @@ public class ShipyardManagementContribution implements ManagementToolContributio
     public record LogsInput(@JsonPropertyDescription("Shipped server name.") String server,
                             @Nullable @JsonPropertyDescription("Number of trailing log lines, default 100, max 1000.")
                             Integer lines,
-                            @Nullable @JsonPropertyDescription("Only lines of this level: ERROR, WARN, INFO, DEBUG or TRACE.")
+                            @Nullable @JsonPropertyDescription("Only lines of this level: ERROR, WARN, INFO, DEBUG or "
+                                    + "TRACE.")
                             String level,
                             @Nullable @JsonPropertyDescription("Only lines that contain this text, ignoring case.")
                             String text) {
@@ -168,10 +171,17 @@ public class ShipyardManagementContribution implements ManagementToolContributio
             List<KnowledgeInput> knowledge) {
     }
 
+    public record ConsoleData(String url, String access, String reason) {
+    }
+
+    public record ConsoleLinkData(String name, String url, boolean singleUse, int expiresInSeconds,
+                                  String nextStep) {
+    }
+
     public record ServerData(String name, String version, String description, int toolCount, int proxiedCount,
                              int knowledgeCount, boolean modelFree, String state, String endpoint, String target,
                              boolean outOfDate, boolean managedByConfiguration, String problem,
-                             SourceIdentity.Summary source) {
+                             SourceIdentity.Summary source, ConsoleData console) {
     }
 
     public record ServersData(List<ServerData> servers) {
@@ -206,7 +216,7 @@ public class ShipyardManagementContribution implements ManagementToolContributio
     }
 
     public record RunData(String name, String target, String endpoint, String state, boolean tokenRequired,
-                          String nextStep, SourceIdentity.Summary source) {
+                          String nextStep, SourceIdentity.Summary source, ConsoleData console) {
     }
 
     public record SnippetData(String client, String content) {
@@ -219,7 +229,7 @@ public class ShipyardManagementContribution implements ManagementToolContributio
     public record StatusData(String name, String state, String target, String endpoint, int hostPort,
                              boolean tokenConfigured, List<String> unavailable, List<String> changedSinceShipped,
                              boolean managedByConfiguration, List<SnippetData> connect, ContainerData container,
-                             SourceIdentity.Summary source) {
+                             SourceIdentity.Summary source, ConsoleData console) {
     }
 
     public record LogsData(String name, int lines, int matched, String text) {
@@ -243,7 +253,7 @@ public class ShipyardManagementContribution implements ManagementToolContributio
     @Override
     public List<ManagementTool> tools() {
         return List.of(listServers(), listShippable(), validate(), ship(), run(), stop(), status(), logs(),
-                delete(), targets());
+                console(), delete(), targets());
     }
 
     @Override
@@ -406,7 +416,7 @@ public class ShipyardManagementContribution implements ManagementToolContributio
                             "Call saip_shipyard_status until state is RUNNING, then hand over the connection "
                                     + "snippet." + (result.authToken().isPresent()
                                     ? " The bearer token is shown to the person in the app, not here." : ""),
-                            state.source().summary());
+                            state.source().summary(), consoleData(state));
                     return ManagementResult.ok("Container of '" + entry.name() + "' is " + data.state() + " on "
                             + result.target().where() + ".", data);
                 });
@@ -446,7 +456,8 @@ public class ShipyardManagementContribution implements ManagementToolContributio
                                     .map(dependency -> dependency.name() + " (" + dependency.kind() + "): "
                                             + dependency.detail()).toList(),
                             state.changes().stream().map(change -> change.change() + " " + change.source()).toList(),
-                            state.managedByConfiguration(), connect, containerData(state), state.source().summary());
+                            state.managedByConfiguration(), connect, containerData(state), state.source().summary(),
+                            consoleData(state));
                     return ManagementResult.ok("'" + data.name() + "' is " + data.state() + " on "
                             + state.target().where() + (state.changes().isEmpty() ? "." : ", out of date."), data);
                 });
@@ -473,6 +484,36 @@ public class ShipyardManagementContribution implements ManagementToolContributio
                     return ManagementResult.ok(message, new LogsData(input.server(), lines, matched.size(),
                             ManagementSecrets.maskText(String.join("\n", matched))));
                 });
+    }
+
+    private ManagementTool console() {
+        return ManagementTool.named("saip_shipyard_console", CATEGORY, ServerInput.class).data(ConsoleLinkData.class)
+                .description("A link that opens the screens (the console) of a running shipped server in a "
+                        + "browser: its own Home, MCP Server, Tool Studio and Observability pages, which identify "
+                        + "the server in their title and banner. When the server requires a bearer token the link "
+                        + "is a one-time handoff that expires in 60 seconds and never contains the token; hand it "
+                        + "to the person right away. The console url itself and its access (OPEN, TOKEN, LEGACY "
+                        + "for an older image without the screen lock, UNKNOWN when the status could not be read, "
+                        + "UNAVAILABLE) are in saip_shipyard_status.")
+                .write(input -> "Open the console of '" + this.shipyardService.entry(input.server()).name() + "'")
+                .handle((input, caller) -> {
+                    ConsoleLink link = this.shipyardService.consoleLink(input.server(), null);
+                    ConsoleLinkData data = new ConsoleLinkData(input.server(), link.url(), link.singleUse(),
+                            link.expiresInSeconds(), consoleNextStep(link));
+                    return ManagementResult.ok("Console link for '" + input.server() + "' is ready.", data);
+                });
+    }
+
+    private static String consoleNextStep(ConsoleLink link) {
+        if (link.singleUse()) {
+            return "Give the person this link now; it opens once, within " + link.expiresInSeconds()
+                    + " seconds, then shows a token prompt.";
+        }
+        if (link.asksForTheToken()) {
+            return "Give the person this link; this app could not unlock the screens for them, so the server's "
+                    + "token page asks for its bearer token, which the person reads in the app.";
+        }
+        return "Give the person this link; the server's screens are open to anyone who can reach its port.";
     }
 
     private ManagementTool delete() {
@@ -561,7 +602,7 @@ public class ShipyardManagementContribution implements ManagementToolContributio
     private ServerData serverData(ServerSummary summary) {
         if (summary.entry().isEmpty()) {
             return new ServerData(summary.name(), null, null, 0, 0, 0, true, "NOT_EXPORTED", null, null, false,
-                    true, summary.problem(), null);
+                    true, summary.problem(), null, null);
         }
         ServerState state = this.shipyardService.state(summary.name());
         BundleManifest manifest = state.entry().manifest();
@@ -570,7 +611,13 @@ public class ShipyardManagementContribution implements ManagementToolContributio
                 manifest.contents().ragPipelines().size(), manifest.requires().models().modelFree(),
                 state.status().state().name(), ConnectionSnippetService.mcpUrl(state.target(), state.hostPort()),
                 state.target().name(), summary.outOfDate(), state.managedByConfiguration(), summary.problem(),
-                state.source().summary());
+                state.source().summary(), consoleData(state));
+    }
+
+    private static ConsoleData consoleData(ServerState state) {
+        ConsoleInfo console = ShipyardService.consoleInfo(state.entry(), state.target(), state.status(),
+                state.hostPort());
+        return new ConsoleData(console.url(), console.access().name(), console.reasonText());
     }
 
     private static ShippableTool shippable(ToolSpec tool, String kind, ToolChoices choices) {

@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.mcp;
 import org.springaicommunity.playground.service.PersistenceExecutor;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -33,23 +34,28 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class McpServerInfoPersistenceService implements PersistenceServiceInterface<McpServerInfo> {
 
     private static final Logger logger = LoggerFactory.getLogger(McpServerInfoPersistenceService.class);
+    static final String CONNECTION_FIELD = "connectionAsJson";
 
     private final Path saveDir;
     private final ObjectProvider<McpServerInfoService> mcpServerInfoServiceProvider;
     private final List<McpServerInfo> mcpServerInfos;
     private final PersistenceExecutor persistenceExecutor;
+    private final SecretEncryptor secretEncryptor;
+    private final Map<String, Map<String, String>> unreadableSecrets = new ConcurrentHashMap<>();
 
     public McpServerInfoPersistenceService(Path springAiPlaygroundHomeDir,
             ObjectProvider<McpServerInfoService> mcpServerInfoServiceProvider,
-            PersistenceExecutor persistenceExecutor) throws IOException {
+            PersistenceExecutor persistenceExecutor, SecretEncryptor secretEncryptor) throws IOException {
         this.saveDir = springAiPlaygroundHomeDir.resolve("mcp").resolve("save");
         Files.createDirectories(this.saveDir);
         this.mcpServerInfoServiceProvider = mcpServerInfoServiceProvider;
+        this.secretEncryptor = secretEncryptor;
         this.mcpServerInfos = this.loads();
         this.persistenceExecutor = persistenceExecutor;
     }
@@ -84,13 +90,31 @@ public class McpServerInfoPersistenceService implements PersistenceServiceInterf
     }
 
     @Override
+    public void buildSaveData(McpServerInfo mcpServerInfo, Map<String, Object> saveObjectMap) {
+        saveObjectMap.put(CONNECTION_FIELD, McpConnectionSecrets.seal(mcpServerInfo.connectionAsJson(),
+                this.secretEncryptor, this.unreadableSecrets.getOrDefault(buildSaveFileName(mcpServerInfo),
+                        new ConcurrentHashMap<>())));
+    }
+
+    @Override
+    public void save(McpServerInfo mcpServerInfo) throws IOException {
+        PersistenceServiceInterface.super.save(mcpServerInfo);
+        SecretEncryptor.ownerOnly(getSaveDir().resolve(buildSaveFileName(mcpServerInfo) + ".json"));
+    }
+
+    @Override
     public McpServerInfo convertTo(Map<String, Object> saveObjectMap) {
         McpTransportType mcpTransportType = McpTransportType.valueOf((String) saveObjectMap.get("mcpTransportType"));
         String serverName = (String) saveObjectMap.get("serverName");
         String description = (String) saveObjectMap.get("description");
         long createTimestamp = ((Number) saveObjectMap.get("createTimestamp")).longValue();
         long updateTimestamp = ((Number) saveObjectMap.get("updateTimestamp")).longValue();
-        String connectionAsJson = (String) saveObjectMap.get("connectionAsJson");
+        Map<String, String> unreadable = new ConcurrentHashMap<>();
+        String connectionAsJson = McpConnectionSecrets.unseal((String) saveObjectMap.get(CONNECTION_FIELD),
+                this.secretEncryptor, serverName, unreadable);
+        if (!unreadable.isEmpty()) {
+            this.unreadableSecrets.put(mcpTransportType + "-" + serverName, unreadable);
+        }
         String category = (String) saveObjectMap.get("category");
         @SuppressWarnings("unchecked")
         Collection<String> tagCol = (Collection<String>) saveObjectMap.get("tags");

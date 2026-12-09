@@ -26,7 +26,7 @@ import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.Au
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.ExposurePosture;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.PostureKind;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.Source;
-import org.springaicommunity.playground.service.oauth.OAuthTokenEncryptor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.io.IOException;
@@ -49,7 +49,7 @@ class McpServerAuthTokenServiceTest {
         ApplicationEventPublisher eventPublisher = this.publishedEvents::add;
         return new McpServerAuthTokenService(new SpringAiPlaygroundOptions(null, false, null, null, null,
                 new SpringAiPlaygroundOptions.McpServer(null, null, configuredToken), null, null, null, null), this.homeDir,
-                new OAuthTokenEncryptor(this.homeDir), eventPublisher);
+                new SecretEncryptor(this.homeDir), eventPublisher);
     }
 
     private Path tokenPath() {

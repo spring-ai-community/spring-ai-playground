@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.config;
 
 import com.vaadin.flow.spring.security.VaadinSecurityConfigurer;
+import org.springaicommunity.playground.service.console.ConsoleAccessService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleReadiness;
 import org.springaicommunity.playground.service.oauth.McpClientRegistrationRepository;
@@ -50,8 +51,8 @@ public class SecurityConfig {
     SecurityFilterChain mcpClientSecurityFilterChain(HttpSecurity http,
             McpServerAuthTokenService authTokenService, BundleReadiness bundleReadiness, UiProperties uiProperties,
             McpClientRegistrationRepository clientRegistrationRepository,
-            McpOAuthAutomaticRegistrationService automaticRegistration) throws Exception {
-        // Single-user desktop app with no authentication.
+            McpOAuthAutomaticRegistrationService automaticRegistration,
+            ConsoleAccessService consoleAccessService) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/mcp", "/mcp/**", "/sse", "/sse/**", "/actuator/**",
                         "/oauth2/authorization/**", "/login/oauth2/code/**",
@@ -62,6 +63,8 @@ public class SecurityConfig {
         http.csrf(csrf -> csrf.disable());
 
         http.addFilterBefore(new UiAccessFilter(uiProperties), AuthorizationFilter.class);
+        http.addFilterBefore(new ConsoleAccessFilter(uiProperties, consoleAccessService),
+                OAuth2AuthorizationRequestRedirectFilter.class);
         http.addFilterBefore(new BundleReadinessFilter(bundleReadiness), AuthorizationFilter.class);
         http.addFilterBefore(new McpServerAuthTokenFilter(authTokenService), AuthorizationFilter.class);
 

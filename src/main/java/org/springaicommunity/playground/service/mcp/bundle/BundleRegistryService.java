@@ -62,6 +62,15 @@ public class BundleRegistryService {
         return Files.isRegularFile(manifestFile(dir));
     }
 
+    public boolean hasBundles() {
+        if (!Files.isDirectory(this.bundlesDir)) return false;
+        try (Stream<Path> children = Files.list(this.bundlesDir)) {
+            return children.anyMatch(this::isBundleDir);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to list bundles: " + this.bundlesDir, e);
+        }
+    }
+
     public List<BundleEntry> list() {
         if (!Files.isDirectory(this.bundlesDir)) return List.of();
         try (Stream<Path> children = Files.list(this.bundlesDir)) {

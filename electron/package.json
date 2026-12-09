@@ -10,6 +10,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "prepare:resources": "node scripts/prepare-resources.mjs",
     "prepare:resources:native": "node scripts/prepare-resources.mjs",
     "dist": "electron-builder --publish never",

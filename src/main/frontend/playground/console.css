@@ -1,0 +1,4 @@
+vaadin-app-layout.saip-shipped::part(navbar) {
+  background: var(--lumo-primary-color-10pct);
+  box-shadow: inset 0 -2px 0 var(--lumo-primary-color);
+}

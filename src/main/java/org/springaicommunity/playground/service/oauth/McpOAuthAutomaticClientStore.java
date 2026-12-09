@@ -17,6 +17,7 @@ package org.springaicommunity.playground.service.oauth;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -36,7 +37,7 @@ public class McpOAuthAutomaticClientStore {
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private final ConcurrentHashMap<String, McpOAuthAutomaticClient> cache = new ConcurrentHashMap<>();
 
-    public McpOAuthAutomaticClientStore(Path springAiPlaygroundHomeDir, OAuthTokenEncryptor encryptor)
+    public McpOAuthAutomaticClientStore(Path springAiPlaygroundHomeDir, SecretEncryptor encryptor)
             throws IOException {
         this.clientFiles = new EncryptedFileDirectory(springAiPlaygroundHomeDir.resolve("mcp").resolve("oauth-clients"),
                 encryptor);

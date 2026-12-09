@@ -44,8 +44,8 @@ public class ConnectionSnippetService {
     public String publishSteps(BundleRegistryService.BundleEntry entry, DeployTarget target) {
         String registryImage = BundleArtifactWriter.registryImage(entry.manifest());
         String docker = dockerCommand(target);
-        return docker + " compose -f " + entry.dir().resolve("compose.yaml") + " build\n"
-                + docker + " tag " + BundleArtifactWriter.localImage(entry.manifest()) + " " + registryImage + "\n"
+        return docker + " " + BundleArtifactWriter.registryBuildArguments(entry.manifest()) + " " + entry.dir()
+                + "\n"
                 + docker + " push " + registryImage + "\n"
                 + "mcp-publisher login github\n"
                 + "mcp-publisher publish";

@@ -22,6 +22,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Span;
@@ -50,6 +51,8 @@ import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.Cont
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerStatus;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.DockerAvailability;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService;
+import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleInfo;
+import org.springaicommunity.playground.webui.ConsoleLinks;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.BundleFile;
 
 import java.util.ArrayList;
@@ -85,10 +88,11 @@ public class ServerPageView extends Div {
         this.changes = changes;
         this.live = status.state() == ContainerState.RUNNING || status.state() == ContainerState.STARTING;
         int hostPort = status.hostPort() != null ? status.hostPort() : entry.effectiveHttpPort();
+        ConsoleInfo console = ShipyardService.consoleInfo(entry, target, status, hostPort);
 
-        add(hero(entry, target, docker, status, managedByConfiguration, !changes.isEmpty(), actions));
+        add(hero(entry, target, docker, status, managedByConfiguration, !changes.isEmpty(), console, actions));
 
-        addTab("Overview", overviewPanel(entry, target, status, image, hostPort, authToken,
+        addTab("Overview", overviewPanel(entry, target, status, image, hostPort, authToken, console,
                 connectionSnippetService, testResult, actions));
         addTab("Tools (" + entry.manifest().contents().toolCount() + ")", toolsPanel(entry));
         if (!entry.manifest().contents().ragPipelines().isEmpty()) {
@@ -119,7 +123,8 @@ public class ServerPageView extends Div {
     }
 
     private Component hero(BundleEntry entry, DeployTarget target, DockerAvailability docker,
-            ContainerStatus status, boolean managedByConfiguration, boolean outOfDate, Actions actions) {
+            ContainerStatus status, boolean managedByConfiguration, boolean outOfDate, ConsoleInfo console,
+            Actions actions) {
         Div avatar = ShipyardVisuals.serverAvatar(entry.name(), ShipyardVisuals.AvatarSize.HERO);
 
         H2 title = new H2(entry.name());
@@ -180,6 +185,11 @@ public class ServerPageView extends Div {
                     + "target in the run dialog");
         }
 
+        Button openConsoleButton = new Button(ConsoleLinks.OPEN_LABEL, VaadinIcon.EXTERNAL_LINK.create());
+        openConsoleButton.setEnabled(console.available());
+        Anchor openConsole = ConsoleLinks.launch(entry.name(), openConsoleButton);
+        ConsoleLinks.availability(openConsole, entry.name(), console);
+
         MenuBar overflow = new MenuBar();
         overflow.addThemeVariants(MenuBarVariant.LUMO_TERTIARY);
         MenuItem more = overflow.addItem(VaadinIcon.ELLIPSIS_DOTS_H.create());
@@ -189,7 +199,7 @@ public class ServerPageView extends Div {
         more.getSubMenu().addItem("Rebuild", e -> actions.rebuild().run()).setEnabled(!managedByConfiguration);
         more.getSubMenu().addItem("Delete", e -> actions.delete().run()).setEnabled(!managedByConfiguration);
 
-        HorizontalLayout ctas = new HorizontalLayout(primary, overflow);
+        HorizontalLayout ctas = new HorizontalLayout(primary, openConsole, overflow);
         ctas.setAlignItems(HorizontalLayout.Alignment.CENTER);
         ctas.getStyle().set("gap", "var(--lumo-space-xs)");
 
@@ -270,9 +280,9 @@ public class ServerPageView extends Div {
     }
 
     private Component overviewPanel(BundleEntry entry, DeployTarget target, ContainerStatus status, String image,
-            int hostPort, Optional<String> authToken, ConnectionSnippetService connectionSnippetService,
-            Span testResult, Actions actions) {
-        ConnectSection connect = new ConnectSection(entry, target, hostPort, authToken,
+            int hostPort, Optional<String> authToken, ConsoleInfo console,
+            ConnectionSnippetService connectionSnippetService, Span testResult, Actions actions) {
+        ConnectSection connect = new ConnectSection(entry, target, hostPort, authToken, console,
                 connectionSnippetService, actions.addToThisApp(), actions.testConnection(), testResult);
         connect.setWidthFull();
 

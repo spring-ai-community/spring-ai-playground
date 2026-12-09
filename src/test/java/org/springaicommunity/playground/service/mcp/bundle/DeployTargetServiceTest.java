@@ -63,7 +63,7 @@ class DeployTargetServiceTest {
                 .bindOrCreate("spring.ai.playground", SpringAiPlaygroundOptions.class);
         MockEnvironment environment = new MockEnvironment();
         properties.forEach(environment::setProperty);
-        return new DeployTargetService(docker, options, this.home, environment);
+        return new DeployTargetService(docker, options, this.home, environment, event -> {});
     }
 
     private DeployTargetService service() {
@@ -286,4 +286,22 @@ class DeployTargetServiceTest {
         assertThat(restarted.authToken("hotspots")).contains("configured-token");
     }
 
+    @Test
+    void aStartedServerIsAnnouncedByNameAndARefusedRunAnnouncesNothing() {
+        List<Object> published = new ArrayList<>();
+        DeployTargetService service = new DeployTargetService(new DockerCliService(
+                (command, extraEnv, timeout) -> new ProcResult(0, command.contains("context") ? CONTEXTS : "", ""),
+                baseUrl -> true, "docker"), new Binder(new MapConfigurationPropertySource(Map.of()))
+                .bindOrCreate("spring.ai.playground", SpringAiPlaygroundOptions.class), this.home,
+                new MockEnvironment(), published::add);
+        DeployTarget buildBox = service.find("build-box").orElseThrow();
+
+        assertThatThrownBy(() -> service.run(entry("hotspots"), buildBox, Map.of()))
+                .hasMessageContaining("bearer token");
+        assertThat(published).isEmpty();
+
+        service.run(entry("hotspots"), DeployTarget.local(), Map.of());
+
+        assertThat(published).containsExactly(new ShipyardServerStarted("hotspots"));
+    }
 }
