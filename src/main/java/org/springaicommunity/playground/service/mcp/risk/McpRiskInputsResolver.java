@@ -22,11 +22,12 @@ import org.springaicommunity.playground.service.mcp.catalog.McpCatalogEntry;
 import org.springaicommunity.playground.service.mcp.catalog.McpRiskFactors;
 import org.springaicommunity.playground.service.mcp.catalog.McpToolDescriptor;
 import org.springaicommunity.playground.service.mcp.catalog.McpTrustSignal;
+import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -49,7 +50,9 @@ public class McpRiskInputsResolver {
         Set<McpTrustSignal> trustSignals = entry == null ? Set.of() : McpTrustSignal.parseAll(entry.trustSignals());
         McpRiskFactors aggregate = entry == null ? McpRiskFactors.SAFE_READ_ONLY : entry.serverDerivedRiskFactors();
         McpServerRiskCalculator.DocCompleteness doc = docCompletenessOf(serverInfo, entry);
-        List<String> oauthScopes = resolveOauthScopes(entry);
+        McpConnectionSpec connection = McpConnectionSpec.from(serverInfo.mcpTransportType(),
+                serverInfo.connectionAsJson());
+        List<String> oauthScopes = resolveOauthScopes(connection.oauthScopes(), entry);
         return new McpServerRiskCalculator.Inputs(
                 serverInfo.serverName(),
                 serverInfo.serverName(),
@@ -156,15 +159,15 @@ public class McpRiskInputsResolver {
         return new McpServerRiskCalculator.DocCompleteness(docsUrlPresent, docsAdequate, recentlyUsed);
     }
 
-    List<String> resolveOauthScopes(McpCatalogEntry entry) {
-        if (entry == null) return List.of();
-        List<String> scopes = new ArrayList<>();
+    static List<String> resolveOauthScopes(List<String> requestedScopes, McpCatalogEntry entry) {
+        Set<String> scopes = new LinkedHashSet<>(requestedScopes);
+        if (entry == null) return List.copyOf(scopes);
         for (McpCatalogEntry.TransportSpec t : entry.transports()) {
             if (t.oauthDefaults() != null && t.oauthDefaults().scopes() != null) {
                 scopes.addAll(t.oauthDefaults().scopes());
             }
         }
-        return scopes;
+        return List.copyOf(scopes);
     }
 
     McpToolPublishRiskCalculator.SideEffectScope inferSideEffectScope(McpRiskFactors riskFactors) {

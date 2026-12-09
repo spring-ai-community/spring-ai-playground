@@ -50,6 +50,7 @@ import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpClie
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.oauth2.client.ClientAuthorizationRequiredException;
@@ -58,7 +59,10 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -124,6 +128,7 @@ public class McpClientService {
     public record McpToolSource(String serverName, String transport, String riskFinal) {}
 
     public static final String TEST_CLIENT_INFIX = " - test - ";
+    static final Duration TOOL_LISTING_PAUSE_AFTER_TIMEOUT = Duration.ofSeconds(60);
     public static final String MANUAL_SAMPLING_MODEL = "manual-inspector-response";
 
     private static final McpSchema.ClientCapabilities INTERACTIVE_CLIENT_CAPABILITIES =
@@ -152,7 +157,11 @@ public class McpClientService {
     private final Map<String, StatusEntry> statusCache;
 
     private final Map<String, McpToolSource> toolNameToSource = new ConcurrentHashMap<>();
+    private final Set<String> serversWithToolsLeftOut = ConcurrentHashMap.newKeySet();
+    private final Map<String, Instant> toolListingPausedUntil = new ConcurrentHashMap<>();
+    private final InstantSource clock;
 
+    @Autowired
     public McpClientService(@Nullable McpSyncClientConfigurer mcpSyncClientConfigurer,
             @Nullable McpAsyncClientConfigurer mcpAsyncClientConfigurer,
             McpClientCommonProperties mcpClientCommonProperties, ObjectMapper objectMapper,
@@ -166,6 +175,26 @@ public class McpClientService {
             McpTracePropagation tracePropagation, McpLoopbackProof loopbackProof,
             SpringAiPlaygroundOptions playgroundOptions,
             ObjectProvider<ToolSpecService> toolSpecServiceProvider) {
+        this(mcpSyncClientConfigurer, mcpAsyncClientConfigurer, mcpClientCommonProperties, objectMapper,
+                mcpClientPropertiesServices, oauth2ClientManager, oauth2AuthorizedClientService,
+                mcpServerInfoServiceProvider, riskEvaluatorProvider, notificationStore, meterRegistry,
+                tracePropagation, loopbackProof, playgroundOptions, toolSpecServiceProvider,
+                InstantSource.system());
+    }
+
+    McpClientService(@Nullable McpSyncClientConfigurer mcpSyncClientConfigurer,
+            @Nullable McpAsyncClientConfigurer mcpAsyncClientConfigurer,
+            McpClientCommonProperties mcpClientCommonProperties, ObjectMapper objectMapper,
+            McpClientPropertiesService<?>[] mcpClientPropertiesServices,
+            @Nullable OAuth2AuthorizedClientManager oauth2ClientManager,
+            @Nullable OAuth2AuthorizedClientService oauth2AuthorizedClientService,
+            ObjectProvider<McpServerInfoService> mcpServerInfoServiceProvider,
+            ObjectProvider<McpToolRiskEvaluator> riskEvaluatorProvider,
+            McpNotificationStore notificationStore,
+            MeterRegistry meterRegistry,
+            McpTracePropagation tracePropagation, McpLoopbackProof loopbackProof,
+            SpringAiPlaygroundOptions playgroundOptions,
+            ObjectProvider<ToolSpecService> toolSpecServiceProvider, InstantSource clock) {
         this.mcpSyncClientConfigurer = mcpSyncClientConfigurer;
         this.mcpAsyncClientConfigurer = mcpAsyncClientConfigurer;
         this.mcpClientCommonProperties = mcpClientCommonProperties;
@@ -184,6 +213,7 @@ public class McpClientService {
         this.toolSpecServiceProvider = toolSpecServiceProvider;
         this.connectingMcpClientOpsMap = new ConcurrentHashMap<>();
         this.statusCache = new ConcurrentHashMap<>();
+        this.clock = clock;
     }
 
     public String selfLoopbackServerName() {
@@ -431,8 +461,7 @@ public class McpClientService {
             }
         } catch (RuntimeException e) {
             if (isAuthorizationRequired(e)) {
-                String authorizationUrl = "/oauth2/authorization/" + OAuthClientRegistrations.registrationId(
-                        mcpServerInfo);
+                String authorizationUrl = authorizationUrlOf(mcpServerInfo);
                 logger.info("MCP client awaiting OAuth authorization: serverName={}, authorizationUrl={}",
                         mcpServerInfo.serverName(), authorizationUrl);
                 statusCache.put(key, StatusEntry.awaitingAuthorization(authorizationUrl));
@@ -449,6 +478,10 @@ public class McpClientService {
             if (registrationFailure.isPresent()) throw registrationFailure.get();
             throw e;
         }
+    }
+
+    private static String authorizationUrlOf(McpServerInfo mcpServerInfo) {
+        return "/oauth2/authorization/" + OAuthClientRegistrations.registrationId(mcpServerInfo);
     }
 
     private void closePreviousClientUntilAuthorized(McpServerInfo mcpServerInfo, String key) {
@@ -649,6 +682,8 @@ public class McpClientService {
         McpClientOps mcpClientOps = connectingMcpClientOpsMap.get(key);
         logger.info("Stopping MCP client: serverName={}, mcpClientOps={}", mcpServerInfo.serverName(), mcpClientOps);
         statusCache.put(key, StatusEntry.OFFLINE);
+        serversWithToolsLeftOut.remove(key);
+        toolListingPausedUntil.remove(key);
         evictToolIndex(mcpServerInfo);
         closeApprovalAwareClient(key);
         if (Objects.nonNull(mcpClientOps)) {
@@ -974,19 +1009,74 @@ public class McpClientService {
 
     public List<ToolCallbackProvider> buildToolCallbackProviders(McpServerInfo... mcpServerInfos) {
         return Arrays.stream(mcpServerInfos)
-                .filter(info -> connectingMcpClientOpsMap.containsKey(clientKey(info)))
-                .map(info -> {
-                    McpClientOps ops = connectingMcpClientOpsMap.get(clientKey(info));
-                    Set<String> secrets = SecretMasking.collectFromTemplate(info.connectionAsJson());
-                    boolean selfLoopback = isSelfLoopback(info.serverName());
-                    ToolCallback[] wrapped = Arrays.stream(ops.toolCallbackProvider().getToolCallbacks())
-                            .filter(cb -> !selfLoopback || !ManagementToolNames.isReserved(cb.getToolDefinition().name()))
-                            .map(cb -> (ToolCallback) new LoggingMcpToolCallback(cb, info.serverName(), secrets,
-                                    riskFinalOf(cb)))
-                            .toArray(ToolCallback[]::new);
-                    return (ToolCallbackProvider) () -> wrapped;
-                })
+                .flatMap(info -> Optional.ofNullable(connectingMcpClientOpsMap.get(clientKey(info)))
+                        .flatMap(ops -> listToolCallbacks(info, ops)).stream())
+                .map(wrapped -> (ToolCallbackProvider) () -> wrapped)
                 .toList();
+    }
+
+    Optional<ToolCallback[]> listToolCallbacks(McpServerInfo info, McpClientOps ops) {
+        if (toolListingIsPaused(info)) return Optional.empty();
+        try {
+            return toolsListed(info, wrapToolCallbacks(info, ops));
+        } catch (RuntimeException e) {
+            if (isAuthorizationRequired(e)) return awaitAuthorization(info, e);
+            if (isUnreachable(e)) return leaveToolsOut(info, e);
+            return listToolCallbacksOnTheRenewedSession(info, ops);
+        }
+    }
+
+    private Optional<ToolCallback[]> awaitAuthorization(McpServerInfo info, RuntimeException failure) {
+        StatusEntry previous = this.statusCache.put(clientKey(info),
+                StatusEntry.awaitingAuthorization(authorizationUrlOf(info)));
+        if (previous == null || previous.status() != ServerStatus.AWAITING_AUTHORIZATION) {
+            recordLifecycle("awaiting_auth", info);
+        }
+        return leaveToolsOut(info, failure);
+    }
+
+    private Optional<ToolCallback[]> listToolCallbacksOnTheRenewedSession(McpServerInfo info, McpClientOps ops) {
+        try {
+            return toolsListed(info, wrapToolCallbacks(info, ops));
+        } catch (RuntimeException e) {
+            return leaveToolsOut(info, e);
+        }
+    }
+
+    private Optional<ToolCallback[]> toolsListed(McpServerInfo info, ToolCallback[] callbacks) {
+        this.toolListingPausedUntil.remove(clientKey(info));
+        if (this.serversWithToolsLeftOut.remove(clientKey(info))) {
+            logger.info("MCP server {} lists its tools again", info.serverName());
+        }
+        return Optional.of(callbacks);
+    }
+
+    private boolean toolListingIsPaused(McpServerInfo info) {
+        Instant pausedUntil = this.toolListingPausedUntil.get(clientKey(info));
+        return pausedUntil != null && this.clock.instant().isBefore(pausedUntil);
+    }
+
+    private Optional<ToolCallback[]> leaveToolsOut(McpServerInfo info, RuntimeException failure) {
+        if (isTimeout(failure)) {
+            this.toolListingPausedUntil.put(clientKey(info),
+                    this.clock.instant().plus(TOOL_LISTING_PAUSE_AFTER_TIMEOUT));
+        }
+        if (this.serversWithToolsLeftOut.add(clientKey(info))) {
+            logger.warn("Leaving out the tools of MCP server {} until it lists them again: {}", info.serverName(),
+                    safeErrorMessage(info, failure));
+        }
+        return Optional.empty();
+    }
+
+    private ToolCallback[] wrapToolCallbacks(McpServerInfo info, McpClientOps ops) {
+        Set<String> secrets = SecretMasking.collectFromTemplate(info.connectionAsJson());
+        boolean selfLoopback = isSelfLoopback(info.serverName());
+        return Arrays.stream(ops.toolCallbackProvider().getToolCallbacks())
+                .filter(callback -> !selfLoopback
+                        || !ManagementToolNames.isReserved(callback.getToolDefinition().name()))
+                .map(callback -> (ToolCallback) new LoggingMcpToolCallback(callback, info.serverName(), secrets,
+                        riskFinalOf(callback)))
+                .toArray(ToolCallback[]::new);
     }
 
     private String riskFinalOf(ToolCallback cb) {
@@ -1012,6 +1102,10 @@ public class McpClientService {
 
     public boolean isConnecting(McpServerInfo mcpServerInfo) {
         return this.connectingMcpClientOpsMap.containsKey(clientKey(mcpServerInfo));
+    }
+
+    public boolean leavesToolsOut(McpServerInfo mcpServerInfo) {
+        return this.serversWithToolsLeftOut.contains(clientKey(mcpServerInfo));
     }
 
     private String clientKey(McpServerInfo mcpServerInfo) {
@@ -1055,6 +1149,13 @@ public class McpClientService {
     private static boolean isTimeout(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof TimeoutException) return true;
+        }
+        return false;
+    }
+
+    private static boolean isUnreachable(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof IOException || cause instanceof TimeoutException) return true;
         }
         return false;
     }

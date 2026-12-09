@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
+import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springaicommunity.playground.service.util.SecretMasking;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -32,7 +33,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -65,24 +69,26 @@ public class McpCompositionToolCallbackProvider implements ToolCallbackProvider 
 
     @Override
     public ToolCallback[] getToolCallbacks() {
+        return wrapMembers(this.compositionService.getEnabled());
+    }
+
+    public ToolCallback[] getToolCallbacksFor(McpComposition composition) {
+        return wrapMembers(List.of(composition));
+    }
+
+    private ToolCallback[] wrapMembers(List<McpComposition> compositions) {
+        Map<McpServerInfo, List<ToolCallback>> upstreamToolsByServer = new HashMap<>();
         List<ToolCallback> wrapped = new ArrayList<>();
-        for (McpComposition composition : this.compositionService.getEnabled()) {
+        for (McpComposition composition : compositions) {
             for (McpComposition.Member member : composition.members()) {
-                wrapMember(composition, member).ifPresent(wrapped::add);
+                wrapMember(composition, member, upstreamToolsByServer).ifPresent(wrapped::add);
             }
         }
         return wrapped.toArray(new ToolCallback[0]);
     }
 
-    public ToolCallback[] getToolCallbacksFor(McpComposition composition) {
-        List<ToolCallback> wrapped = new ArrayList<>();
-        for (McpComposition.Member member : composition.members()) {
-            wrapMember(composition, member).ifPresent(wrapped::add);
-        }
-        return wrapped.toArray(new ToolCallback[0]);
-    }
-
-    private Optional<ToolCallback> wrapMember(McpComposition composition, McpComposition.Member member) {
+    private Optional<ToolCallback> wrapMember(McpComposition composition, McpComposition.Member member,
+            Map<McpServerInfo, List<ToolCallback>> upstreamToolsByServer) {
         Optional<McpServerInfo> serverInfo = findServerByName(member.serverId());
         if (serverInfo.isEmpty()) {
             logger.debug("Composition {} member {} skipped — server not registered",
@@ -94,7 +100,8 @@ public class McpCompositionToolCallbackProvider implements ToolCallbackProvider 
                     composition.id(), member.serverId());
             return Optional.empty();
         }
-        Optional<ToolCallback> upstream = findUpstreamCallback(serverInfo.get(), member.toolName());
+        Optional<ToolCallback> upstream = findUpstreamCallback(serverInfo.get(), member.toolName(),
+                upstreamToolsByServer);
         if (upstream.isEmpty()) {
             logger.debug("Composition {} member {} skipped — tool {} not present upstream",
                     composition.id(), member.serverId(), member.toolName());
@@ -105,6 +112,12 @@ public class McpCompositionToolCallbackProvider implements ToolCallbackProvider 
             return Optional.empty();
         }
 
+        RiskLevel inherent = inherentLevel(serverInfo.get(), member, upstream.get());
+        if (inherent.ordinal() > composition.maxRiskLevel().ordinal()) {
+            logger.warn("Composition {} member {}::{} withheld - inherent risk {} is above the cap {}",
+                    composition.id(), member.serverId(), member.toolName(), inherent, composition.maxRiskLevel());
+            return Optional.empty();
+        }
         McpToolRiskComposer.Composed risk = computeRisk(serverInfo.get(), member, upstream.get());
         Set<String> secrets = SecretMasking.collectFromTemplate(serverInfo.get().connectionAsJson());
         String transport = serverInfo.get().mcpTransportType() == null
@@ -122,17 +135,30 @@ public class McpCompositionToolCallbackProvider implements ToolCallbackProvider 
                 .findFirst();
     }
 
-    private Optional<ToolCallback> findUpstreamCallback(McpServerInfo serverInfo, String toolName) {
+    private Optional<ToolCallback> findUpstreamCallback(McpServerInfo serverInfo, String toolName,
+            Map<McpServerInfo, List<ToolCallback>> upstreamToolsByServer) {
         if (toolName == null) return Optional.empty();
-        List<ToolCallbackProvider> providers = this.mcpClientService.buildToolCallbackProviders(serverInfo);
-        for (ToolCallbackProvider provider : providers) {
-            for (ToolCallback cb : provider.getToolCallbacks()) {
-                if (cb.getToolDefinition() != null && toolName.equals(cb.getToolDefinition().name())) {
-                    return Optional.of(cb);
-                }
-            }
-        }
-        return Optional.empty();
+        return upstreamToolsByServer.computeIfAbsent(serverInfo, this::upstreamTools).stream()
+                .filter(callback -> callback.getToolDefinition() != null
+                        && toolName.equals(callback.getToolDefinition().name()))
+                .findFirst();
+    }
+
+    private List<ToolCallback> upstreamTools(McpServerInfo serverInfo) {
+        return this.mcpClientService.buildToolCallbackProviders(serverInfo).stream()
+                .flatMap(provider -> Arrays.stream(provider.getToolCallbacks()))
+                .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private RiskLevel inherentLevel(McpServerInfo serverInfo, McpComposition.Member member, ToolCallback upstream) {
+        ToolDefinition definition = upstream.getToolDefinition();
+        JsonNode schema = parseSchema(definition == null ? null : definition.inputSchema());
+        Map<String, Object> inputSchema = schema == null || !schema.isObject() ? Map.of()
+                : this.objectMapper.convertValue(schema, Map.class);
+        return this.riskEvaluatorProvider.getObject().evaluateTool(serverInfo, member.toolName(),
+                definition == null ? "" : definition.description(),
+                McpToolRiskEvaluator.propertySchemas(inputSchema)).inherentLevel();
     }
 
     private McpToolRiskComposer.Composed computeRisk(McpServerInfo serverInfo, McpComposition.Member member,

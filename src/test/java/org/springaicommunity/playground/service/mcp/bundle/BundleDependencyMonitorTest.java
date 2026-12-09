@@ -148,6 +148,19 @@ class BundleDependencyMonitorTest {
     }
 
     @Test
+    void aLiveUpstreamThatListedNoToolsIsSyncedAgain() {
+        when(this.mcpClientService.isConnecting(DEEPWIKI)).thenReturn(true);
+        when(this.mcpClientService.pingAndUpdateStatus(DEEPWIKI)).thenReturn(StatusEntry.ok());
+        when(this.mcpClientService.leavesToolsOut(DEEPWIKI)).thenReturn(true);
+
+        this.monitor.watch(manifest(new BundleManifest.Models(null, null), true), List.of(DEEPWIKI));
+
+        assertThat(dependency("DeepWiki").state()).isEqualTo(State.UP);
+        verify(this.mcpClientService, never()).startMcpClient(DEEPWIKI);
+        verify(this.exposedToolService).sync();
+    }
+
+    @Test
     void ollamaModelsAreProbedAtTheConfiguredEndpoint() {
         this.environment.setProperty("spring.ai.ollama.base-url", "http://host.docker.internal:11434");
         this.ollamaTags = "{\"models\":[{\"name\":\"qwen3-embedding:0.6b\"}]}";

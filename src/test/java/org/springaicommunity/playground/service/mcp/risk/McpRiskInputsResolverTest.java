@@ -173,4 +173,21 @@ class McpRiskInputsResolverTest {
         assertEquals("https://api.example.com/mcp", inputs.url());
         assertEquals(McpTransportType.STREAMABLE_HTTP, inputs.transportType());
     }
+
+    @Test
+    void scopesOfASavedServerJoinTheCatalogScopes() {
+        McpServerInfo typed = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Typed", "", 0L, 0L,
+                "{\"url\":\"https://api.example.com/mcp\",\"oauth\":{\"issuerUri\":\"https://x.example.com\","
+                        + "\"scopes\":[\"Mail.ReadWrite.All\"]}}");
+        assertEquals(List.of("Mail.ReadWrite.All"),
+                resolver.resolveServerInputs(typed, null, true, false).oauthScopes());
+
+        TransportSpec transport = new TransportSpec(McpTransportType.STREAMABLE_HTTP,
+                "https://api.example.com/mcp", null, "OAUTH", List.of(), List.of(), List.of(),
+                new OAuthDefaults("https://x.example.com", List.of("read")), List.of(), null);
+        McpCatalogEntry entry = new McpCatalogEntry("Test", "Test", "DEV", Set.of(), 1, "v", true, "", "GA", null,
+                false, List.of(transport), "", false, Set.of(), List.of(), "");
+        assertEquals(Set.of("Mail.ReadWrite.All", "read"),
+                Set.copyOf(resolver.resolveServerInputs(typed, entry, false, false).oauthScopes()));
+    }
 }

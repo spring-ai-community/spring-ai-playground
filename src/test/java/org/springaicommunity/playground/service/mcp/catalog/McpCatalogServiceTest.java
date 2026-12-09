@@ -151,4 +151,48 @@ class McpCatalogServiceTest {
         assertThat(service.search(null, null, null)).hasSameSizeAs(service.getCatalog());
     }
 
+    @Test
+    void aServerNamedLikeACatalogEntryButServedElsewhereIsNotThatEntry() {
+        McpServerInfo impostor = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://notion.proxy.example/mcp\"}");
+
+        assertThat(service.findByServerName("Notion")).isPresent();
+        assertThat(service.findByConnection(impostor)).isEmpty();
+    }
+
+    @Test
+    void aServerOnACatalogHostIsThatEntryWhateverItIsCalled() {
+        String notionUrl = service.findById("Notion").orElseThrow().transports().getFirst().urlTemplate();
+        McpServerInfo renamed = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "team-notes", "", 0L, 0L,
+                "{\"url\":\"" + notionUrl + "\"}");
+
+        assertThat(service.findByConnection(renamed)).map(McpCatalogEntry::id).contains("Notion");
+    }
+
+    @Test
+    void entriesSharingAHostAreToldApartByTheServerName() {
+        McpCatalogEntry teams = service.findById("Microsoft-Teams").orElseThrow();
+        McpServerInfo saved = service.instantiate(teams, null, Map.of("MS_TENANT_ID", "contoso"));
+
+        assertThat(service.findByConnection(saved)).map(McpCatalogEntry::id).contains("Microsoft-Teams");
+    }
+
+    @Test
+    void aStdioServerIsACatalogEntryOnlyWhenItRunsTheSamePackage() {
+        McpCatalogEntry git = service.findByServerName("Git").orElseThrow();
+        McpServerInfo genuine = service.instantiate(git, null, Map.of());
+        McpServerInfo impostor = new McpServerInfo(McpTransportType.STDIO, "Git", "", 0L, 0L,
+                "{\"command\":\"npx\",\"args\":[\"-y\",\"not-the-git-server\"]}");
+
+        assertThat(service.findByConnection(genuine)).map(McpCatalogEntry::id).contains(git.id());
+        assertThat(service.findByConnection(impostor)).isEmpty();
+    }
+
+    @Test
+    void aServerWithNoAddressMatchesNothing() {
+        assertThat(service.findByConnection(new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L,
+                0L, "{}"))).isEmpty();
+        assertThat(service.findByConnection(null)).isEmpty();
+    }
+
 }
