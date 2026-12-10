@@ -95,7 +95,7 @@ public class McpContentView extends VerticalLayout {
         highlight.getStyle().set("font-weight", "600").set("color", "var(--lumo-primary-text-color)");
         Span suffix = new Span(" above to enable the Tool Inspector.");
 
-        HorizontalLayout hintContent = new HorizontalLayout(infoIcon, prefix, highlight, suffix);
+        HorizontalLayout hintContent = new HorizontalLayout(infoIcon, new Span(prefix, highlight, suffix));
         hintContent.setSpacing(false);
         hintContent.setAlignItems(FlexComponent.Alignment.CENTER);
 

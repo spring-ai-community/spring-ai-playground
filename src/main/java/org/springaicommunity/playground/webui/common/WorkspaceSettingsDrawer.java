@@ -16,6 +16,9 @@
 package org.springaicommunity.playground.webui.common;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.Key;
+import com.vaadin.flow.component.ShortcutRegistration;
+import com.vaadin.flow.component.Shortcuts;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Div;
@@ -42,6 +45,7 @@ public class WorkspaceSettingsDrawer extends Div {
     private Runnable currentApplyAction;
     private boolean applyAutoCloses = true;
     private boolean opened;
+    private ShortcutRegistration escapeRegistration;
 
     public WorkspaceSettingsDrawer(String title) {
         this.scrim = buildScrim();
@@ -188,6 +192,9 @@ public class WorkspaceSettingsDrawer extends Div {
         getElement().removeAttribute("inert");
         getStyle().set("visibility", "visible").set("transition", "transform 220ms ease-out")
                 .set("transform", "translateX(0)");
+        if (escapeRegistration == null) {
+            escapeRegistration = Shortcuts.addShortcutListener(this, this::close, Key.ESCAPE);
+        }
         opened = true;
     }
 
@@ -197,7 +204,15 @@ public class WorkspaceSettingsDrawer extends Div {
                 .set("visibility", "hidden");
         getElement().setAttribute("inert", true);
         scrim.getStyle().set("display", "none");
+        if (escapeRegistration != null) {
+            escapeRegistration.remove();
+            escapeRegistration = null;
+        }
         opened = false;
+    }
+
+    boolean closesOnEscape() {
+        return escapeRegistration != null;
     }
 
     public void toggle() {

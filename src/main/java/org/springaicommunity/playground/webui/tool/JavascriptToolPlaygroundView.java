@@ -105,7 +105,9 @@ public class JavascriptToolPlaygroundView extends VerticalLayout {
         this.currentToolParamNamesSupplier = currentToolParamNamesSupplier;
         this.currentToolNameSupplier = currentToolNameSupplier;
         this.staticVariableForms = new ArrayList<>();
-        this.sandboxView = new SandboxCapabilitiesView(options, postureCalculator);
+        this.sandboxView = new SandboxCapabilitiesView(options, postureCalculator,
+                toolSpecService == null || toolSpecService.workspaceBase() == null
+                        ? null : toolSpecService.workspaceBase().toString());
 
         setSizeFull();
         setPadding(false);
@@ -485,6 +487,7 @@ public class JavascriptToolPlaygroundView extends VerticalLayout {
                                 dropRows.add(row);
                                 dropRows.add(row + 1);
                             }
+                            if (/\\?\\?|\\?\\.(?!\\d)/.test(line)) dropRows.add(row);
                         }
                         originalSetAnnotations((annotations || []).filter(annotation => !dropRows.has(annotation.row)));
                     };
