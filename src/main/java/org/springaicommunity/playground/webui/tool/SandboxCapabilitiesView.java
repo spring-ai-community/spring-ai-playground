@@ -73,7 +73,8 @@ public class SandboxCapabilitiesView extends Details {
     private boolean hitlUserTouched;
     private HumanInTheLoop.Mode previousHitlMode = HumanInTheLoop.Mode.DISABLED;
 
-    public SandboxCapabilitiesView(SpringAiPlaygroundOptions options, SandboxPostureCalculator postureCalculator) {
+    public SandboxCapabilitiesView(SpringAiPlaygroundOptions options, SandboxPostureCalculator postureCalculator,
+            String workspaceBase) {
         this.postureCalculator = postureCalculator;
 
         JsSandbox baseline = options != null && options.toolStudio() != null
@@ -124,10 +125,8 @@ public class SandboxCapabilitiesView extends Details {
         this.fileModeField.setHelperText(
                 "off = hidden · read = read-only (L3) · read+write = read and write (L4)");
 
-        String defaultBasePath = options != null && options.toolStudio() != null
-                && options.toolStudio().fs() != null
-                && options.toolStudio().fs().basePath() != null
-                ? options.toolStudio().fs().basePath()
+        String defaultBasePath = workspaceBase != null && !workspaceBase.isBlank()
+                ? workspaceBase
                 : System.getProperty("user.home");
         this.fsBasePathField = new TextField("Base path");
         this.fsBasePathField.setPlaceholder(defaultBasePath);
