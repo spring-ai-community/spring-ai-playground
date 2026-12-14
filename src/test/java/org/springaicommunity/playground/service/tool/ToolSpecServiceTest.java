@@ -183,7 +183,7 @@ class ToolSpecServiceTest {
             "java.lang.ProcessHandle", "java.lang.management.ManagementFactory", "java.lang.ModuleLayer",
             "java.lang.Module", "java.lang.foreign.Arena", "java.lang.module.ModuleFinder",
             "java.lang.ref.Cleaner", "java.lang.Runtime", "java.lang.System", "java.lang.Thread",
-            "java.lang.Class", "java.lang.ClassLoader", "java.lang.reflect.Method",
+            "java.lang.Class", "java.lang.ClassLoader", "java.lang.reflect.Method", "java.lang.Throwable",
             "java.lang.Integer", "java.lang.Long", "java.lang.Boolean", "java.lang.Package",
             "java.lang.StackWalker", "java.lang.SecurityManager", "java.lang.ProcessBuilder$Redirect",
             "java.lang.Runtime$Version", "java.lang.constant.ClassDesc", "java.lang.annotation.Retention",
@@ -861,7 +861,7 @@ class ToolSpecServiceTest {
             assertThat(snapshot.totalVars()).isEqualTo(snapshot.toolsByVar().size());
             assertThat(snapshot.setVars()).isEqualTo(snapshot.totalVars() - snapshot.missingVars().size());
             assertThat(snapshot.toolsByVar().keySet()).allMatch(var -> var.matches("[A-Z][A-Z0-9_]*"));
-            assertThat(snapshot.exposedBuiltins()).isLessThanOrEqualTo(snapshot.totalTools());
+            assertThat(snapshot.exposedBuiltins()).isLessThanOrEqualTo(snapshot.localPassed());
 
             CustomToolSummary before = toolSpecService.customToolSummary();
             toolSpecService.saveDraft(new ToolDraftInput(null, "qa_needs_config", "desc",
@@ -992,6 +992,35 @@ class ToolSpecServiceTest {
                     .contains("qa_unexposed_custom");
         } finally {
             cleanup("qa_unexposed_custom");
+            toolSpecService.updateToolMcpServerSetting(before);
+        }
+    }
+
+    @Test
+    void aDeletedToolLeavesTheExposureAndCannotBeSavedAgainUnderItsOldId() {
+        cleanup("qa_deleted_custom");
+        ToolMcpServerSetting before = toolSpecService.getToolMcpServerSetting();
+        try {
+            toolSpecService.setToolMcpServerSetting(new ToolMcpServerSetting(true, before.exposedToolIds(),
+                    before.excludedToolIds()));
+            ToolSpec custom = toolSpecService.testAndPublish(draft(null, "qa_deleted_custom", "return 1;",
+                    List.of())).spec();
+            assertThat(toolSpecService.getToolMcpServerSetting().exposedToolIds()).contains(custom.toolId());
+
+            toolSpecService.deleteToolSpec(custom.toolId());
+
+            assertThat(toolSpecService.getToolMcpServerSetting().exposedToolIds()).doesNotContain(custom.toolId());
+            assertThat(toolSpecService.getToolMcpServerSetting().excludedToolIds())
+                    .doesNotContain(custom.toolId());
+            assertThatThrownBy(() -> toolSpecService.testAndPublish(draft(custom.toolId(), "qa_deleted_custom",
+                    "return 2;", List.of()))).isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("This tool was deleted");
+            assertThatThrownBy(() -> toolSpecService.saveDraft(draft(custom.toolId(), "qa_deleted_custom",
+                    "return 2;", List.of()))).isInstanceOf(IllegalStateException.class);
+            assertThat(toolSpecService.getToolSpecAsOpt("qa_deleted_custom")).isEmpty();
+            assertThat(currentMcpNames()).doesNotContain("qa_deleted_custom");
+        } finally {
+            cleanup("qa_deleted_custom");
             toolSpecService.updateToolMcpServerSetting(before);
         }
     }

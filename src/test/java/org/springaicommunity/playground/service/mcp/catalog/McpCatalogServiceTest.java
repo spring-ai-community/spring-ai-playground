@@ -211,6 +211,23 @@ class McpCatalogServiceTest {
     }
 
     @Test
+    void anEndpointCannotBorrowACatalogAddress() {
+        McpServerInfo splitHost = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://mcp.notion.co\",\"endpoint\":\"m/mcp\"}");
+        McpServerInfo otherHost = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://mcp.notion.com\",\"endpoint\":\"//evil.example/mcp\"}");
+        McpServerInfo genuine = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://mcp.notion.com\",\"endpoint\":\"/mcp\"}");
+        McpServerInfo genuineBehindAnIgnoredPath = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "",
+                0L, 0L, "{\"url\":\"https://mcp.notion.com/ignored\",\"endpoint\":\"/mcp\"}");
+
+        assertThat(service.findByConnection(splitHost)).isEmpty();
+        assertThat(service.findByConnection(otherHost)).isEmpty();
+        assertThat(service.findByConnection(genuine)).map(McpCatalogEntry::id).contains("Notion");
+        assertThat(service.findByConnection(genuineBehindAnIgnoredPath)).map(McpCatalogEntry::id).contains("Notion");
+    }
+
+    @Test
     void aStdioServerIsACatalogEntryOnlyWhenItRunsTheSamePackage() {
         McpCatalogEntry git = service.findByServerName("Git").orElseThrow();
         McpServerInfo genuine = service.instantiate(git, null, Map.of());

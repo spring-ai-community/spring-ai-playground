@@ -15,6 +15,7 @@
  */
 package org.springaicommunity.playground.service.tool.runtime;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.NetworkPolicy;
 import org.springaicommunity.playground.service.tool.runtime.SafeHttpFetch.FetchPolicyException;
@@ -22,6 +23,7 @@ import org.springaicommunity.playground.service.tool.runtime.SafeHttpFetch.Fetch
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import java.io.IOException;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -264,7 +266,9 @@ class SafeHttpFetchTest {
     }
 
     private HttpServer server;
+    private HttpServer otherServer;
     private String baseUrl;
+    private String otherUrl;
     private AtomicInteger redirectCount;
 
     @BeforeEach
@@ -289,13 +293,93 @@ class SafeHttpFetchTest {
             exchange.sendResponseHeaders(302, -1);
             exchange.close();
         });
+        server.createContext("/headers", SafeHttpFetchTest::echoHeaders);
+        server.createContext("/redirect-same-origin", exchange -> {
+            exchange.getResponseHeaders().add("Location", "/headers");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.createContext("/redirect-other-origin", exchange -> {
+            exchange.getResponseHeaders().add("Location", otherUrl + "/headers");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.createContext("/declared-large", exchange -> {
+            exchange.sendResponseHeaders(200, 10L * 1024 * 1024 + 1);
+            exchange.close();
+        });
+        server.createContext("/streamed-large", exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            byte[] block = new byte[64 * 1024];
+            try (var output = exchange.getResponseBody()) {
+                for (int written = 0; written <= 10 * 1024 * 1024; written += block.length) {
+                    output.write(block);
+                }
+            } catch (IOException e) {
+                exchange.close();
+            }
+        });
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+        otherServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        otherServer.createContext("/headers", SafeHttpFetchTest::echoHeaders);
+        otherServer.start();
+        otherUrl = "http://127.0.0.1:" + otherServer.getAddress().getPort();
+    }
+
+    private static void echoHeaders(HttpExchange exchange) throws IOException {
+        String seen = "auth=" + exchange.getRequestHeaders().getFirst("Authorization")
+                + ";cookie=" + exchange.getRequestHeaders().getFirst("Cookie")
+                + ";key=" + exchange.getRequestHeaders().getFirst("X-Api-Key")
+                + ";accept=" + exchange.getRequestHeaders().getFirst("Accept");
+        byte[] body = seen.getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(200, body.length);
+        exchange.getResponseBody().write(body);
+        exchange.close();
     }
 
     @AfterEach
     void tearDown() {
         if (server != null) server.stop(0);
+        if (otherServer != null) otherServer.stop(0);
+    }
+
+    private static final Map<String, String> CREDENTIALS = Map.of("Authorization", "Bearer secret",
+            "Cookie", "sid=1", "X-Api-Key", "k1", "Accept", "text/plain");
+
+    @Test
+    void sameOriginRedirectKeepsCredentialHeaders() {
+        FetchResponse response = SafeHttpFetch.fetch(URI.create(baseUrl + "/redirect-same-origin"),
+                "GET", CREDENTIALS, null, PERMISSIVE);
+        assertEquals("auth=Bearer secret;cookie=sid=1;key=k1;accept=text/plain",
+                new String(response.body(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void crossOriginRedirectDropsCredentialHeaders() {
+        FetchResponse response = SafeHttpFetch.fetch(URI.create(baseUrl + "/redirect-other-origin"),
+                "GET", CREDENTIALS, null, PERMISSIVE);
+        assertEquals("auth=null;cookie=null;key=null;accept=text/plain",
+                new String(response.body(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void originComparesSchemeHostAndEffectivePort() {
+        assertTrue(SafeHttpFetch.sameOrigin(URI.create("https://Example.com/a"),
+                URI.create("https://example.com:443/b")));
+        assertFalse(SafeHttpFetch.sameOrigin(URI.create("https://example.com/"), URI.create("http://example.com/")));
+        assertFalse(SafeHttpFetch.sameOrigin(URI.create("https://example.com/"), URI.create("https://evil.com/")));
+        assertFalse(SafeHttpFetch.sameOrigin(URI.create("http://example.com/"), URI.create("http://example.com:81/")));
+    }
+
+    @Test
+    void responsesAboveTheBodyLimitAreRejected() {
+        FetchPolicyException declared = assertThrows(FetchPolicyException.class, () -> SafeHttpFetch.fetch(
+                URI.create(baseUrl + "/declared-large"), "GET", Map.of(), null, PERMISSIVE));
+        assertEquals("response-body-too-large", declared.reason());
+        FetchPolicyException streamed = assertThrows(FetchPolicyException.class, () -> SafeHttpFetch.fetch(
+                URI.create(baseUrl + "/streamed-large"), "GET", Map.of(), null, PERMISSIVE));
+        assertEquals("response-body-too-large", streamed.reason());
     }
 
     @Test

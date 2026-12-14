@@ -24,6 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
+import org.springaicommunity.playground.service.mcp.client.McpEndpointPath;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
 import org.springaicommunity.playground.service.mcp.risk.McpHostClassifier;
@@ -155,18 +156,14 @@ public class McpCatalogService {
     }
 
     private List<McpCatalogEntry> entriesAt(McpConnectionSpec connection) {
-        Optional<String> address = addressOf(fullUrl(connection.url(), connection.endpoint()));
+        Optional<String> address = addressOf(McpEndpointPath.address(connection.url(), connection.endpoint()));
         if (address.isEmpty()) return List.of();
         return this.entriesOrdered.stream().filter(entry -> entry.transports().stream()
                 .filter(transport -> transport.type() == connection.transport())
-                .anyMatch(transport -> addressPatternOf(fullUrl(transport.urlTemplate(), transport.endpoint()))
+                .anyMatch(transport -> addressPatternOf(McpEndpointPath.address(transport.urlTemplate(),
+                        transport.endpoint()))
                         .filter(pattern -> pattern.matcher(address.get()).matches()).isPresent()))
                 .toList();
-    }
-
-    private static String fullUrl(String url, String endpoint) {
-        if (url == null) return null;
-        return endpoint == null ? url : url + endpoint;
     }
 
     private static Optional<String> addressOf(String url) {

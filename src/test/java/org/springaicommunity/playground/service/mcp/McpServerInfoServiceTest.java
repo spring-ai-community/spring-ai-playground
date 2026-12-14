@@ -331,6 +331,38 @@ class McpServerInfoServiceTest {
     }
 
     @Test
+    void saveAndConnectRefusesAnEndpointThatIsNotAPathOnTheSameHost() throws IOException {
+        McpClientService clientService = mock(McpClientService.class);
+        McpServerInfoPersistenceService persistence = mock(McpServerInfoPersistenceService.class);
+        McpServerInfoService service = newServiceForSave(clientService, persistence);
+
+        for (McpTransportType transport : List.of(McpTransportType.STREAMABLE_HTTP, McpTransportType.SSE)) {
+            String endpointKey = transport == McpTransportType.SSE ? "sse-endpoint" : "endpoint";
+            for (String endpoint : List.of("//evil.example/mcp", "m/mcp", "https://evil.example/mcp")) {
+                assertThatThrownBy(() -> service.saveAndConnect(new McpServerRegistration(null, null, transport,
+                        "notion", "d", null, null,
+                        "{\"url\":\"https://mcp.notion.co\",\"" + endpointKey + "\":\"" + endpoint + "\"}")))
+                        .as("%s %s", transport, endpoint).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("Endpoint must be a path that starts with a single '/'");
+            }
+        }
+        verify(clientService, never()).startMcpClient(any());
+    }
+
+    @Test
+    void saveAndConnectRefusesThisAppsOwnMcpEndpointBehindAnIgnoredUrlPath() throws IOException {
+        McpClientService clientService = mock(McpClientService.class);
+        McpServerInfoPersistenceService persistence = mock(McpServerInfoPersistenceService.class);
+        McpServerInfoService service = newServiceForSave(clientService, persistence);
+
+        assertThatThrownBy(() -> service.saveAndConnect(new McpServerRegistration(null, null,
+                McpTransportType.STREAMABLE_HTTP, "loop", "d", null, null,
+                "{\"url\":\"http://localhost:8282/elsewhere\",\"endpoint\":\"/mcp\"}")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("own MCP endpoint");
+        verify(clientService, never()).startMcpClient(any());
+    }
+
+    @Test
     void saveAndConnectAllowsOtherLocalPortsAndRemoteHosts() throws IOException {
         McpClientService clientService = mock(McpClientService.class);
         McpServerInfoPersistenceService persistence = mock(McpServerInfoPersistenceService.class);

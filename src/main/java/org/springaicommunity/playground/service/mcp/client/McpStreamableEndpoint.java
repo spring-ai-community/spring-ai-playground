@@ -27,7 +27,7 @@ public record McpStreamableEndpoint(String baseUrl, String endpoint) {
     private static final Pattern LEADING_SLASHES = Pattern.compile("^/{2,}");
 
     public static McpStreamableEndpoint of(String url, String endpoint) {
-        if (StringUtils.hasText(endpoint)) return new McpStreamableEndpoint(url, endpoint.trim());
+        if (StringUtils.hasText(endpoint)) return new McpStreamableEndpoint(url, McpEndpointPath.require(endpoint));
         URI uri = parse(url);
         if (uri == null || uri.getScheme() == null || uri.getRawAuthority() == null) {
             return new McpStreamableEndpoint(url, DEFAULT_ENDPOINT);

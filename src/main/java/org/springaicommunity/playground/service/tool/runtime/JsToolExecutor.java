@@ -102,8 +102,10 @@ public class JsToolExecutor {
     private static final List<Class<?>> HOST_CLASSES_THAT_ESCAPE_THE_SANDBOX = List.of(
             Class.class, ClassLoader.class, AccessibleObject.class, MethodHandle.class, MethodHandles.Lookup.class,
             Runtime.class, ProcessBuilder.class, Process.class, Thread.class, ThreadGroup.class, ServiceLoader.class,
-            Executor.class, File.class, Path.class, URL.class, URLConnection.class, Connection.class);
+            Executor.class, File.class, Path.class, URL.class, URLConnection.class, Connection.class,
+            Throwable.class);
     private static final char NESTED_CLASS_SEPARATOR = '$';
+    private static final double MAX_SAFE_INTEGER = 9_007_199_254_740_991d;
     private static final Map<Set<Class<?>>, HostBoundary> HOST_BOUNDARY_BY_DENIED_CLASSES = new ConcurrentHashMap<>();
 
     private record HostBoundary(Engine engine, HostAccess hostAccess) {}
@@ -308,19 +310,19 @@ public class JsToolExecutor {
         }
     }
 
-    static String userFacingErrorMessage(Throwable e) {
-        String message = rawErrorMessage(e);
+    static String userFacingErrorMessage(Throwable error) {
+        String message = rawErrorMessage(error);
         return JsDocumentHelpers.fileAccessHint(message).map(JsDocumentHelpers.FileAccessHint::message)
                 .orElse(message);
     }
 
-    private static String rawErrorMessage(Throwable e) {
-        if (e == null) return "unknown";
-        JsHelperException helper = unwrapHelper(e);
+    private static String rawErrorMessage(Throwable error) {
+        if (error == null) return "unknown";
+        JsHelperException helper = unwrapHelper(error);
         if (helper != null) {
             return helper.getMessage();
         }
-        Throwable cur = e;
+        Throwable cur = error;
         int hops = 0;
         while (cur != null && hops++ < 16) {
             if (cur instanceof org.graalvm.polyglot.PolyglotException pe) {
@@ -335,8 +337,8 @@ public class JsToolExecutor {
             }
             cur = cause;
         }
-        String msg = e.getMessage();
-        return msg != null ? msg : e.getClass().getSimpleName();
+        String msg = error.getMessage();
+        return msg != null ? msg : error.getClass().getSimpleName();
     }
 
     private Context.Builder buildContext(EffectivePolicy policy) {
@@ -446,6 +448,11 @@ public class JsToolExecutor {
                 }
                 return copy;
             }
+            case Double number when Math.rint(number) == number && Math.abs(number) <= MAX_SAFE_INTEGER -> {
+                long whole = number.longValue();
+                if (whole == (int) whole) return (int) whole;
+                return whole;
+            }
             default -> {
             }
         }
@@ -464,8 +471,8 @@ public class JsToolExecutor {
         return String.join("\n", logList);
     }
 
-    private static JsHelperException unwrapHelper(Throwable e) {
-        Throwable cur = e;
+    private static JsHelperException unwrapHelper(Throwable error) {
+        Throwable cur = error;
         int hops = 0;
         while (cur != null && hops++ < 16) {
             if (cur instanceof JsHelperException he) return he;
@@ -484,16 +491,17 @@ public class JsToolExecutor {
             "Error", "TypeError", "ReferenceError", "SyntaxError",
             "RangeError", "URIError", "EvalError");
 
-    private static String classifyError(Throwable e) {
-        Optional<JsDocumentHelpers.FileAccessHint> fileAccess = JsDocumentHelpers.fileAccessHint(rawErrorMessage(e));
+    private static String classifyError(Throwable error) {
+        Optional<JsDocumentHelpers.FileAccessHint> fileAccess =
+                JsDocumentHelpers.fileAccessHint(rawErrorMessage(error));
         if (fileAccess.isPresent()) {
             return "[SECURITY] sandbox: " + fileAccess.get().reason();
         }
-        JsHelperException he = unwrapHelper(e);
+        JsHelperException he = unwrapHelper(error);
         if (he != null) {
             return "[" + he.kind().name() + "] " + he.helper() + ": " + he.reason();
         }
-        Throwable cur = e;
+        Throwable cur = error;
         int hops = 0;
         while (cur != null && hops++ < 16) {
             if (cur instanceof org.graalvm.polyglot.PolyglotException pe) {
@@ -511,7 +519,7 @@ public class JsToolExecutor {
             }
             cur = cur.getCause();
         }
-        return "[RUNTIME_ERROR] execution: " + (e == null ? "null" : e.getClass().getSimpleName());
+        return "[RUNTIME_ERROR] execution: " + (error == null ? "null" : error.getClass().getSimpleName());
     }
 
     private static String matchJsErrorPrefix(String msg) {

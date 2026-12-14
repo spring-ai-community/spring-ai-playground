@@ -87,7 +87,6 @@ java.lang.StringTemplate$Processor$Linkage
 java.lang.SuppressWarnings
 java.lang.ThreadDeath
 java.lang.ThreadLocal
-java.lang.Throwable
 java.lang.TypeNotPresentException
 java.lang.UnknownError
 java.lang.UnsatisfiedLinkError

@@ -57,6 +57,7 @@ spring:
             - java.lang.Thread
             - java.lang.ThreadGroup
             - java.lang.ClassLoader
+            - java.lang.Throwable
             - java.util.ServiceLoader
             - java.util.spi.*
             - java.lang.ProcessHandle

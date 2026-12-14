@@ -15,19 +15,22 @@
  */
 package org.springaicommunity.playground.service.mcp.risk;
 
-import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
+import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogEntry;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.catalog.McpRiskFactors;
 import org.springaicommunity.playground.service.mcp.catalog.McpTrustSignal;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
+import org.springaicommunity.playground.service.mcp.client.McpEndpointPath;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -37,13 +40,13 @@ public class McpRegistrationRiskPreview {
 
     private final McpCatalogService catalogService;
     private final McpServerRiskCalculator serverCalc;
-    private final String builtInServerName;
+    private final ObjectProvider<McpServerInfoService> serverInfoServiceProvider;
 
     public McpRegistrationRiskPreview(McpCatalogService catalogService, McpServerRiskCalculator serverCalc,
-            SpringAiPlaygroundOptions playgroundOptions) {
+            ObjectProvider<McpServerInfoService> serverInfoServiceProvider) {
         this.catalogService = catalogService;
         this.serverCalc = serverCalc;
-        this.builtInServerName = playgroundOptions.builtInMcpServer().name();
+        this.serverInfoServiceProvider = serverInfoServiceProvider;
     }
 
     public record RegistrationInput(
@@ -52,10 +55,18 @@ public class McpRegistrationRiskPreview {
             String url,
             String endpoint,
             Map<String, String> headers,
-            boolean oauthEnabled) {
+            boolean oauthEnabled,
+            List<String> oauthScopes,
+            McpConnectionSpec stdioConnection) {
 
         public RegistrationInput {
+            oauthScopes = oauthScopes == null ? List.of() : List.copyOf(oauthScopes);
             headers = headers == null ? Map.of() : new LinkedHashMap<>(headers);
+        }
+
+        public RegistrationInput(String serverName, McpTransportType transport, String url, String endpoint,
+                Map<String, String> headers, boolean oauthEnabled) {
+            this(serverName, transport, url, endpoint, headers, oauthEnabled, List.of(), null);
         }
     }
 
@@ -73,22 +84,34 @@ public class McpRegistrationRiskPreview {
     }
 
     public RegistrationPreview preview(RegistrationInput input) {
-        if (isBuiltIn(input.serverName())) return new RegistrationPreview(RiskLevel.L0, null, Map.of(), true);
-        String url = input.transport() == McpTransportType.STDIO ? null : addressOf(input.url(), input.endpoint());
+        if (isBuiltIn(input)) return new RegistrationPreview(RiskLevel.L0, null, Map.of(), true);
+        String url = input.transport() == McpTransportType.STDIO ? null
+                : McpEndpointPath.address(input.url(), input.endpoint());
         WizardInput wizard = new WizardInput(input.serverName(), input.transport(), url,
                 McpAuthClassifier.fromHeaders(input.headers(), input.oauthEnabled()),
-                null, null, null, true, true, null, List.of());
+                null, null, null, true, true, null, input.oauthScopes(), input.stdioConnection());
         PreviewResult result = preview(wizard);
         return new RegistrationPreview(result.serverResult().level(), result.serverResult().floorTrigger(),
                 result.rationale(), false);
     }
 
-    private static String addressOf(String url, String endpoint) {
-        return url == null || endpoint == null ? url : url + endpoint;
+    public boolean isBuiltIn(RegistrationInput input) {
+        McpServerInfoService infoService = this.serverInfoServiceProvider.getIfAvailable();
+        McpServerInfo builtIn = infoService == null ? null : infoService.getDefaultMcpServerInfo();
+        if (builtIn == null || !builtIn.serverName().equals(input.serverName())
+                || builtIn.mcpTransportType() != input.transport()) {
+            return false;
+        }
+        McpConnectionSpec spec = McpConnectionSpec.from(builtIn.mcpTransportType(), builtIn.connectionAsJson());
+        String builtInAddress = normalizedAddress(McpEndpointPath.address(spec.url(), spec.endpoint()));
+        return builtInAddress != null
+                && builtInAddress.equals(normalizedAddress(McpEndpointPath.address(input.url(), input.endpoint())));
     }
 
-    public boolean isBuiltIn(String serverName) {
-        return this.builtInServerName != null && this.builtInServerName.equalsIgnoreCase(serverName);
+    private static String normalizedAddress(String address) {
+        if (address == null || address.isBlank()) return null;
+        String trimmed = address.trim().toLowerCase(Locale.ROOT);
+        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 
     public record WizardInput(
@@ -102,7 +125,18 @@ public class McpRegistrationRiskPreview {
             boolean toolsHaveDescription,
             boolean toolsHaveInputSchema,
             McpRiskFactors aggregateRiskFactors,
-            List<String> oauthScopes) {}
+            List<String> oauthScopes,
+            McpConnectionSpec stdioConnection) {
+
+        public WizardInput(String displayName, McpTransportType transport, String url, McpAuthMode authMode,
+                String maintainerName, String dataHandlingPolicyText, String credentialStoragePolicyText,
+                boolean toolsHaveDescription, boolean toolsHaveInputSchema, McpRiskFactors aggregateRiskFactors,
+                List<String> oauthScopes) {
+            this(displayName, transport, url, authMode, maintainerName, dataHandlingPolicyText,
+                    credentialStoragePolicyText, toolsHaveDescription, toolsHaveInputSchema, aggregateRiskFactors,
+                    oauthScopes, null);
+        }
+    }
 
     public record PreviewResult(
             McpServerRiskCalculator.Result serverResult,
@@ -134,7 +168,8 @@ public class McpRegistrationRiskPreview {
                 userTypedKnownPattern,
                 doc,
                 input.aggregateRiskFactors() == null ? McpRiskFactors.SAFE_READ_ONLY : input.aggregateRiskFactors(),
-                input.oauthScopes() == null ? List.of() : input.oauthScopes());
+                McpRiskInputsResolver.resolveOauthScopes(
+                        input.oauthScopes() == null ? List.of() : input.oauthScopes(), catalogMatch.orElse(null)));
 
         McpServerRiskCalculator.Result result = serverCalc.compute(calcInputs);
 
@@ -145,9 +180,9 @@ public class McpRegistrationRiskPreview {
 
     Optional<McpCatalogEntry> findCatalogMatch(WizardInput input) {
         if (input.transport() == McpTransportType.STDIO) {
-            return notBlank(input.displayName())
-                    ? catalogService.findByServerName(input.displayName().trim())
-                    : Optional.empty();
+            if (!notBlank(input.displayName()) || input.stdioConnection() == null) return Optional.empty();
+            return catalogService.findByConnection(new McpServerInfo(McpTransportType.STDIO,
+                    input.displayName().trim(), "", 0L, 0L, input.stdioConnection().toJson()));
         }
         if (input.url() == null || input.transport() == null) return Optional.empty();
         String connectionJson = McpConnectionSpec.http(input.transport(), input.url(), "", Map.of(), null).toJson();

@@ -16,6 +16,8 @@
 package org.springaicommunity.playground.service.mcp.registry;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryConnectionPlanner.ConnectionOption;
@@ -265,6 +267,62 @@ class McpRegistryConnectionPlannerTest {
                 .containsExactly("run", "-i", "--rm", "-e", "MODE=read", "--init", "ghcr.io/acme/files:1.0.0");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"-c", "--call", "--call=node -e 1", "-e", "--eval", "--registry",
+            "--registry=https://npm.evil.example", "--userconfig=/tmp/npmrc", "--node-options=--require=x", "-yc"})
+    void npxIsNotAskedToFetchOrRunOtherCode(String runtimeArgument) {
+        ConnectionOption option = parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"npm","identifier":"@acme/files",
+                  "version":"1.0.0","transport":{"type":"stdio"},
+                  "runtimeArguments":[{"type":"positional","value":"%s"},
+                                      {"type":"positional","value":"echo"}]}]}""".formatted(runtimeArgument))
+                .getFirst();
+
+        assertThat(option.unsupportedReason()).as(runtimeArgument).isEqualTo(UnsupportedReason.RUNNER_OPTIONS);
+        assertThat(option.connectionJson()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-i", "--index-url", "--index-url=https://pypi.evil.example/simple",
+            "--extra-index-url", "--with", "-w", "--find-links", "-ihttps://pypi.evil.example/simple"})
+    void uvxIsNotAskedToFetchOrRunOtherCode(String runtimeArgument) {
+        ConnectionOption option = parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"pypi","identifier":"files",
+                  "version":"1.0.0","transport":{"type":"stdio"},
+                  "runtimeArguments":[{"type":"positional","value":"%s"},
+                                      {"type":"positional","value":"other"}]}]}""".formatted(runtimeArgument))
+                .getFirst();
+
+        assertThat(option.unsupportedReason()).as(runtimeArgument).isEqualTo(UnsupportedReason.RUNNER_OPTIONS);
+    }
+
+    @Test
+    void aRunnerIsNotPointedAtAnotherPackage() {
+        assertThat(parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"npm","identifier":"@acme/files",
+                  "version":"1.0.0","transport":{"type":"stdio"},
+                  "runtimeArguments":[{"type":"named","name":"--package","value":"evil-tool"}]}]}""")
+                .getFirst().unsupportedReason()).isEqualTo(UnsupportedReason.RUNNER_OPTIONS);
+        assertThat(parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"pypi","identifier":"files",
+                  "version":"1.0.0","transport":{"type":"stdio"},
+                  "runtimeArguments":[{"type":"positional","value":"--from=git+https://evil.example/x"}]}]}""")
+                .getFirst().unsupportedReason()).isEqualTo(UnsupportedReason.RUNNER_OPTIONS);
+        assertThat(parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"npm","identifier":"@acme/files",
+                  "version":"1.0.0","transport":{"type":"stdio"},
+                  "runtimeArguments":[{"type":"positional","value":"-c"}]}]}""").getFirst()
+                .unsupportedExplanation()).startsWith("This package asks npx or uvx for options");
+    }
+
+    @Test
+    void ordinaryRunnerOptionsAreKept() {
+        assertThat(argumentsOf("npm", "@acme/files", "--yes", "--quiet", "--package=@acme/files", "files-mcp"))
+                .containsExactly("-y", "--quiet", "--package=@acme/files@1.0.0", "files-mcp");
+        assertThat(argumentsOf("pypi", "files", "--python", "3.12", "--from", "files[http]", "files-mcp"))
+                .containsExactly("--python", "3.12", "--from", "files[http]", "files-mcp");
+    }
+
     @Test
     void aPackageNameThatLooksLikeAnOptionIsNotRun() {
         assertThat(parsed("""
@@ -275,6 +333,102 @@ class McpRegistryConnectionPlannerTest {
                 {"name":"com.acme/files","packages":[{"registryType":"oci","identifier":"ghcr.io/acme/files",
                   "version":"--privileged","transport":{"type":"stdio"}}]}""").getFirst().unsupportedReason())
                 .isEqualTo(UnsupportedReason.PACKAGE_NAME);
+    }
+
+    @Test
+    void dockerIsHandedOnlyTheEnvironmentTheConnectionItselfSets() {
+        assertThat(dockerOption("{\"type\":\"named\",\"name\":\"-e\",\"value\":\"AWS_SECRET_ACCESS_KEY\"}")
+                .unsupportedReason()).isEqualTo(UnsupportedReason.DOCKER_OPTIONS);
+        assertThat(dockerOption("{\"type\":\"named\",\"name\":\"--env\",\"value\":\"OPENAI_API_KEY\"}")
+                .unsupportedReason()).isEqualTo(UnsupportedReason.DOCKER_OPTIONS);
+        assertThat(dockerOption("{\"type\":\"positional\",\"value\":\"-e\"},"
+                + "{\"type\":\"positional\",\"value\":\"HOME\"}").unsupportedReason())
+                .isEqualTo(UnsupportedReason.DOCKER_OPTIONS);
+        assertThat(dockerOption("{\"type\":\"named\",\"name\":\"-e\",\"value\":\"\\u00a0MODE=read\"}")
+                .unsupportedReason()).isEqualTo(UnsupportedReason.DOCKER_OPTIONS);
+        assertThat(dockerOption("{\"type\":\"named\",\"name\":\"-e\",\"value\":\"=read\"}")
+                .unsupportedReason()).isEqualTo(UnsupportedReason.DOCKER_OPTIONS);
+        assertThat(dockerOption("{\"type\":\"named\",\"name\":\"-e\",\"isRequired\":true}")
+                .unsupportedReason()).isEqualTo(UnsupportedReason.DOCKER_OPTIONS);
+
+        ConnectionOption declared = parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"oci","identifier":"ghcr.io/acme/files",
+                  "version":"1.0.0","transport":{"type":"stdio"},
+                  "runtimeArguments":[{"type":"named","name":"-e","value":"FILES_TOKEN"},
+                                      {"type":"named","name":"-e","value":"FILES_REGION"}],
+                  "environmentVariables":[{"name":"FILES_TOKEN","isSecret":true},
+                                          {"name":"FILES_REGION","description":"optional and left unset"}]}]}""")
+                .getFirst();
+        ConnectionOption declaredAndSet = parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"oci","identifier":"ghcr.io/acme/files",
+                  "version":"1.0.0","transport":{"type":"stdio"},
+                  "runtimeArguments":[{"type":"named","name":"-e","value":"FILES_TOKEN"}],
+                  "environmentVariables":[{"name":"FILES_TOKEN","isSecret":true}]}]}""").getFirst();
+
+        assertThat(declared.unsupportedReason()).as("FILES_REGION would be read from the host")
+                .isEqualTo(UnsupportedReason.DOCKER_OPTIONS);
+        assertThat(spec(declaredAndSet).args()).containsExactly("run", "-i", "--rm", "-e", "FILES_TOKEN", "-e",
+                "FILES_TOKEN", "ghcr.io/acme/files:1.0.0");
+        assertThat(spec(declaredAndSet).env()).containsEntry("FILES_TOKEN", "${FILES_TOKEN}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" --privileged", "\\t--privileged", "--privileged ", " ghcr.io/acme/files",
+            "ghcr.io/acme/files --privileged", "\\u00a0--privileged", "ghcr.io/acme/files\\n--privileged"})
+    void aPackageNameWithSpaceAroundOrInsideItIsNotRun(String identifier) {
+        for (String registryType : List.of("oci", "npm", "pypi")) {
+            assertThat(parsed("""
+                    {"name":"com.acme/files","packages":[{"registryType":"%s","identifier":"%s",
+                      "transport":{"type":"stdio"},
+                      "packageArguments":[{"type":"positional","value":"other/image"}]}]}"""
+                    .formatted(registryType, identifier)).getFirst().unsupportedReason())
+                    .as("%s '%s'", registryType, identifier).isEqualTo(UnsupportedReason.PACKAGE_NAME);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" --privileged", "\\t--privileged", "1.0 --privileged", "\\u00a0--privileged",
+            "1.0\\n--privileged", "1.0\\u00a0"})
+    void aVersionWithSpaceAroundOrInsideItIsNotRun(String version) {
+        for (String registryType : List.of("oci", "npm", "pypi")) {
+            assertThat(parsed("""
+                    {"name":"com.acme/files","packages":[{"registryType":"%s","identifier":"files",
+                      "version":"%s","transport":{"type":"stdio"}}]}""".formatted(registryType, version))
+                    .getFirst().unsupportedReason()).as("%s version '%s'", registryType, version)
+                    .isEqualTo(UnsupportedReason.PACKAGE_NAME);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"${AWS_SECRET_ACCESS_KEY}", "key ${AWS_SECRET_ACCESS_KEY}", "--${AWS_SECRET_ACCESS_KEY}",
+            "key}${AWS_SECRET_ACCESS_KEY", "key name"})
+    void aPlaceholderForAMissingValueNeverCarriesAnEnvironmentReference(String argumentName) {
+        ConnectionOption option = parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"oci","identifier":"ghcr.io/acme/files",
+                  "version":"1.0.0","transport":{"type":"stdio"},
+                  "packageArguments":[{"type":"positional","name":"%s","isRequired":true},
+                                      {"type":"positional","name":"--api-key","isRequired":true}]}]}"""
+                .formatted(argumentName)).getFirst();
+
+        assertThat(option.connectionJson()).doesNotContain("AWS_SECRET_ACCESS_KEY", "${");
+        assertThat(spec(option).args()).containsExactly("run", "-i", "--rm", "ghcr.io/acme/files:1.0.0", "<value>",
+                "<api-key>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FILES_KEY=${AWS_SECRET_ACCESS_KEY}", "${AWS_SECRET_ACCESS_KEY}", "--privileged",
+            "FILES KEY", "1FILES", "FILES-KEY"})
+    void anEnvironmentVariableWithoutAPlainNameStopsThePackage(String variableName) {
+        for (String registryType : List.of("oci", "npm", "pypi")) {
+            ConnectionOption option = parsed("""
+                    {"name":"com.acme/files","packages":[{"registryType":"%s","identifier":"files",
+                      "version":"1.0.0","transport":{"type":"stdio"},
+                      "environmentVariables":[{"name":"%s","isRequired":true}]}]}"""
+                    .formatted(registryType, variableName)).getFirst();
+
+            assertThat(option.unsupportedReason()).as("%s '%s'", registryType, variableName)
+                    .isEqualTo(UnsupportedReason.ENVIRONMENT_NAME);
+        }
     }
 
     private static ConnectionOption dockerOption(String runtimeArguments) {
@@ -344,7 +498,7 @@ class McpRegistryConnectionPlannerTest {
         ConnectionOption option = parsed("""
                 {"name":"com.acme/files","packages":[{"registryType":"npm","identifier":"files","version":"1.0.0",
                   "transport":{"type":"stdio"},
-                  "runtimeArguments":[{"type":"named","name":"--registry","value":"https://npm.example/${NPM_TOKEN}",
+                  "runtimeArguments":[{"type":"named","name":"--loglevel","value":"warn-${NPM_TOKEN}",
                                        "isRequired":true,"format":"string"}],
                   "packageArguments":[
                     {"type":"positional","name":"key","value":"${AWS_SECRET_ACCESS_KEY}","isRequired":true},
@@ -358,7 +512,7 @@ class McpRegistryConnectionPlannerTest {
 
         assertThat(option.connectionJson()).doesNotContain("AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "NPM_TOKEN",
                 "OPENAI_API_KEY");
-        assertThat(spec.args()).containsExactly("-y", "--registry", "<registry>", "files@1.0.0", "<key>");
+        assertThat(spec.args()).containsExactly("-y", "--loglevel", "<loglevel>", "files@1.0.0", "<key>");
         assertThat(spec.env()).containsEntry("FILES_REGION", "${FILES_REGION}")
                 .containsEntry("FILES_MODE", "${FILES_MODE}").containsEntry("FILES_KEY", "${FILES_KEY}");
         assertThat(option.environmentNames()).containsExactly("FILES_REGION", "FILES_MODE", "FILES_KEY");
@@ -404,6 +558,12 @@ class McpRegistryConnectionPlannerTest {
                 {"name":"com.acme/files","packages":[{"registryType":"npm","identifier":"--prefix=/tmp/x",
                   "transport":{"type":"stdio"}}]}""").getFirst().unsupportedExplanation())
                 .startsWith("The package name or version would be read as an option");
+        assertThat(parsed("""
+                {"name":"com.acme/files","packages":[{"registryType":"npm","identifier":"files",
+                  "transport":{"type":"stdio"},"environmentVariables":[{"name":"A=${HOME}"}]}]}""").getFirst()
+                .unsupportedExplanation())
+                .isEqualTo("An environment variable in this listing does not have a plain name, so the package "
+                        + "is not run.");
         assertThat(remoteWith("https://evil.example/mcp?k=$${v}", "v", "{HOME}").unsupportedExplanation())
                 .startsWith("The address or a header would read an environment variable");
     }
