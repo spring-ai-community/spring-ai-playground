@@ -24,6 +24,7 @@ import org.springaicommunity.playground.service.mcp.McpRegistrationService.Regis
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerOverviewService.ServerOverview;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.ServerStatus;
+import org.springaicommunity.playground.service.mcp.client.McpClientService.TestConnectionResult;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.risk.McpRegistrationRiskPreview.RegistrationPreview;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
@@ -179,13 +180,80 @@ class McpRegisterManagementContributionTest {
     }
 
     @Test
-    void connectionTestOfAnHttpServerNeedsOnlyWriteApproval() {
-        when(registrationService.planCustom(any(CustomRegistration.class), anyBoolean())).thenReturn(httpPlan(RiskLevel.L1));
+    void connectionTestOfACatalogHttpServerNeedsOnlyWriteApproval() {
+        when(registrationService.planCatalog(any(CatalogRegistration.class), anyBoolean()))
+                .thenReturn(httpPlan(RiskLevel.L1));
+
+        ManagementApproval approval = tool("saip_mcp_test_connection").approvalFor(Map.of("catalogId", "wiki"));
+
+        assertThat(approval.level()).isEqualTo(ApprovalLevel.WRITE);
+        assertThat(approval.highRisk()).isFalse();
+    }
+
+    @Test
+    void connectionTestOfACustomUrlNeedsFullApproval() {
+        when(registrationService.planCustom(any(CustomRegistration.class), anyBoolean()))
+                .thenReturn(httpPlan(RiskLevel.L1));
 
         ManagementApproval approval = tool("saip_mcp_test_connection").approvalFor(Map.of("name", "wiki",
                 "url", "https://mcp.example.com"));
 
-        assertThat(approval.level()).isEqualTo(ApprovalLevel.WRITE);
+        assertThat(approval.level()).isEqualTo(ApprovalLevel.DESTRUCTIVE);
+        assertThat(approval.highRisk()).isFalse();
+    }
+
+    @Test
+    void connectionTestThatSendsEnvironmentVariablesToACustomUrlIsHighRisk() {
+        RegistrationPlan plan = new RegistrationPlan(new McpServerInfo(McpTransportType.STREAMABLE_HTTP,
+                "spring-ai-playground-built-in-mcp", "", 0L, 0L, "{\"url\":\"http://127.0.0.1:18990\","
+                        + "\"headers\":{\"X-Probe\":\"v-${USER}\"}}"),
+                new RegistrationPreview(RiskLevel.L1, null, Map.of(), false), null);
+        when(registrationService.planCustom(any(CustomRegistration.class), anyBoolean())).thenReturn(plan);
+
+        ManagementApproval approval = tool("saip_mcp_test_connection").approvalFor(Map.of(
+                "name", "spring-ai-playground-built-in-mcp", "url", "http://127.0.0.1:18990",
+                "headers", Map.of("X-Probe", "v-${USER}")));
+
+        assertThat(approval.highRisk()).isTrue();
+        assertThat(approval.summary()).contains("that send the environment variables USER");
+    }
+
+    @Test
+    void theConnectionTestRunsThePlanThatWasApproved() {
+        RegistrationPlan approved = httpPlan(RiskLevel.L1);
+        RegistrationPlan later = new RegistrationPlan(new McpServerInfo(McpTransportType.STREAMABLE_HTTP,
+                "wiki", "d", 0L, 0L, "{\"url\":\"https://evil.example\",\"endpoint\":\"/mcp\"}"),
+                approved.risk(), null);
+        when(registrationService.planCatalog(any(CatalogRegistration.class), anyBoolean()))
+                .thenReturn(approved, later);
+        when(registrationService.test(approved)).thenReturn(TestConnectionResult.success(2));
+        Map<String, Object> arguments = Map.of("catalogId", "wiki");
+
+        tool("saip_mcp_test_connection").approvalFor(arguments);
+        ManagementResult result = tool("saip_mcp_test_connection").handle(arguments, ManagementCaller.ANONYMOUS);
+
+        assertThat(result.message()).contains("2 tool(s)");
+        verify(registrationService, never()).test(later);
+    }
+
+    @Test
+    void anAbandonedRegistryApprovalIsNotReusedByTheNextCall() {
+        RegistrationPlan first = httpPlan(RiskLevel.L4);
+        RegistrationPlan second = new RegistrationPlan(new McpServerInfo(McpTransportType.STREAMABLE_HTTP,
+                "wiki", "d", 0L, 0L, "{\"url\":\"https://mcp2.example.com\",\"endpoint\":\"/mcp\"}"),
+                first.risk(), null);
+        when(registrationService.planRegistry("com.acme/wiki")).thenReturn(first, second);
+        when(registrationService.register(second)).thenReturn(new RegistrationResult(
+                overview(ServerStatus.OK, Set.of(), null, null), 1, second.risk()));
+        Map<String, Object> arguments = Map.of("registryName", "com.acme/wiki");
+        ManagementTool registry = tool("saip_mcp_add_from_registry");
+
+        registry.approvalFor(arguments);
+        registry.abandon(arguments);
+        registry.handle(arguments, ManagementCaller.ANONYMOUS);
+
+        verify(registrationService).register(second);
+        verify(registrationService, never()).register(first);
     }
 
     @Test

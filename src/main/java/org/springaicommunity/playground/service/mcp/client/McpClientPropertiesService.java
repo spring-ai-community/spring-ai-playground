@@ -27,6 +27,7 @@ import io.modelcontextprotocol.client.transport.StdioClientTransport;
 import io.modelcontextprotocol.client.transport.customizer.McpSyncHttpClientRequestCustomizer;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpClientTransport;
+import org.springaicommunity.playground.config.ChildProcessEnvironment;
 import org.springaicommunity.playground.service.oauth.McpOAuth2AuthorizationCodeRequestCustomizer;
 import org.springaicommunity.playground.service.util.EnvVarResolver;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpStdioClientProperties.Parameters;
@@ -72,7 +73,9 @@ public interface McpClientPropertiesService<P> {
                     Map<String, String> resolvedHeaders = EnvVarResolver.substituteAll(params.headers());
                     HttpClientSseClientTransport.Builder builder =
                             HttpClientSseClientTransport.builder(resolvedUrl);
-                    if (StringUtils.hasText(resolvedEndpoint)) builder.sseEndpoint(resolvedEndpoint);
+                    if (StringUtils.hasText(resolvedEndpoint)) {
+                        builder.sseEndpoint(McpEndpointPath.require(resolvedEndpoint));
+                    }
                     McpSyncHttpClientRequestCustomizer sseCustomizer = combineCustomizers(resolvedHeaders,
                             oauthCustomizer(params.oauth(), oauthRegistrationId, oauth2ClientManager),
                             extraCustomizer);
@@ -100,7 +103,12 @@ public interface McpClientPropertiesService<P> {
                     String resolvedJson = substituteStdio(objectMapper, parametersAsJson);
                     Parameters parameters = objectMapper.readValue(resolvedJson, Parameters.class);
                     yield new StdioClientTransport(parameters.toServerParameters(),
-                            new JacksonMcpJsonMapper(JsonMapper.builder().build()));
+                            new JacksonMcpJsonMapper(JsonMapper.builder().build())) {
+                        @Override
+                        protected ProcessBuilder getProcessBuilder() {
+                            return ChildProcessEnvironment.scrub(super.getProcessBuilder());
+                        }
+                    };
                 }
             };
         } catch (JacksonException e) {

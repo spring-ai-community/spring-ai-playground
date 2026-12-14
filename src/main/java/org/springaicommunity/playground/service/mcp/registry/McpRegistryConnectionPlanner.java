@@ -38,7 +38,8 @@ public final class McpRegistryConnectionPlanner {
     public enum Source { REMOTE, PACKAGE }
 
     public enum UnsupportedReason {
-        TRANSPORT, RUNS_ITS_OWN_SERVER, PACKAGE_TYPE, DOCKER_OPTIONS, PACKAGE_NAME, UNDECLARED_REFERENCE
+        TRANSPORT, RUNS_ITS_OWN_SERVER, PACKAGE_TYPE, DOCKER_OPTIONS, RUNNER_OPTIONS, PACKAGE_NAME,
+        ENVIRONMENT_NAME, UNDECLARED_REFERENCE
     }
 
     public record Listing(String type, String identifier, String version, String transportType) {}
@@ -63,8 +64,12 @@ public final class McpRegistryConnectionPlanner {
                 case PACKAGE_TYPE -> "Package type '" + this.listing.type() + "' cannot be started from here.";
                 case DOCKER_OPTIONS -> "This image asks Docker for more than a plain container, such as a mounted "
                         + "folder or host access; add it yourself if you trust it.";
+                case RUNNER_OPTIONS -> "This package asks npx or uvx for options that could fetch or run other "
+                        + "code; add it yourself if you trust it.";
                 case PACKAGE_NAME -> "The package name or version would be read as an option or an environment "
                         + "reference, so it is not run.";
+                case ENVIRONMENT_NAME -> "An environment variable in this listing does not have a plain name, so "
+                        + "the package is not run.";
                 case UNDECLARED_REFERENCE -> "The address or a header would read an environment variable this "
                         + "listing does not ask for, so it is not added.";
             };
@@ -86,12 +91,25 @@ public final class McpRegistryConnectionPlanner {
             "([^:/?#]+://[^/?#]+)(/[^?#]+(?:\\?[^#]*)?)(?:#.*)?");
     private static final Pattern JOINED_PACKAGE_OPTION = Pattern.compile("(--(?:package|from)=).+");
     private static final Pattern NOT_ENVIRONMENT_NAME = Pattern.compile("[^A-Z0-9]+");
+    private static final Pattern PLAIN_ENVIRONMENT_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    private static final Pattern DOCKER_ENVIRONMENT_ASSIGNMENT = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*=.*",
+            Pattern.DOTALL);
+    private static final Pattern PLAIN_PLACEHOLDER_NAME = Pattern.compile("[A-Za-z0-9_.-]+");
+    private static final String UNNAMED_PLACEHOLDER = "value";
     private static final String AUTHORIZATION = "authorization";
     private static final String ENVIRONMENT_REFERENCE = "${";
     private static final String LATEST = "latest";
     private static final String NPX_AGREE = "-y";
     private static final Set<String> NPX_AGREEMENTS = Set.of(NPX_AGREE, "--yes");
     private static final String UVX_FROM = "--from";
+    private static final Set<String> NPX_FOREIGN_CODE_OPTIONS = Set.of("-c", "--call", "-e", "--eval", "--registry",
+            "--userconfig", "--globalconfig", "--script-shell", "--node-options", "--require", "--import",
+            "--loader");
+    private static final Set<String> NPX_PACKAGE_OPTIONS = Set.of("-p", "--package");
+    private static final Set<String> UVX_FOREIGN_CODE_OPTIONS = Set.of("-i", "--index-url", "--extra-index-url",
+            "--index", "--default-index", "-f", "--find-links", "-w", "--with", "--with-editable",
+            "--with-requirements", "--config-file", "--allow-insecure-host", "--trusted-host", "--keyring-provider");
+    private static final Set<String> UVX_PACKAGE_OPTIONS = Set.of(UVX_FROM);
     private static final Set<String> COMMON_SUBCOMMANDS = Set.of("mcp", "mcp-serve", "mcp-server", "run", "serve",
             "server", "start", "stdio");
     private static final String DOCKER_RUN = "run";
@@ -152,6 +170,10 @@ public final class McpRegistryConnectionPlanner {
         if (!McpRegistryServer.STDIO.equals(pack.transportType())) {
             return ConnectionOption.unsupported(Source.PACKAGE, listing, UnsupportedReason.RUNS_ITS_OWN_SERVER);
         }
+        if (pack.environmentVariables().stream().anyMatch(variable -> variable.name() == null
+                || !PLAIN_ENVIRONMENT_NAME.matcher(variable.name()).matches())) {
+            return ConnectionOption.unsupported(Source.PACKAGE, listing, UnsupportedReason.ENVIRONMENT_NAME);
+        }
         Set<String> environmentNames = new LinkedHashSet<>();
         Map<String, String> environment = new LinkedHashMap<>();
         for (Input variable : pack.environmentVariables()) {
@@ -161,7 +183,8 @@ public final class McpRegistryConnectionPlanner {
         List<String> packageArguments = argumentsOf(pack.packageArguments());
         if (pack.identifier() == null || pack.identifier().isBlank() || pack.identifier().startsWith("-")
                 || (pack.version() != null && pack.version().startsWith("-"))
-                || holdsReference(pack.identifier()) || holdsReference(pack.version())) {
+                || holdsReference(pack.identifier()) || holdsReference(pack.version())
+                || holdsSpaceOrControl(pack.identifier()) || holdsSpaceOrControl(pack.version())) {
             return ConnectionOption.unsupported(Source.PACKAGE, listing, UnsupportedReason.PACKAGE_NAME);
         }
         List<String> runtimeArguments = argumentsOf(pack.runtimeArguments());
@@ -169,6 +192,9 @@ public final class McpRegistryConnectionPlanner {
         List<String> arguments = new ArrayList<>();
         switch (pack.registryType() == null ? "" : pack.registryType()) {
             case NPM -> {
+                if (asksForForeignCode(runtimeArguments, pack, NPX_FOREIGN_CODE_OPTIONS, NPX_PACKAGE_OPTIONS)) {
+                    return ConnectionOption.unsupported(Source.PACKAGE, listing, UnsupportedReason.RUNNER_OPTIONS);
+                }
                 command = WINDOWS ? "npx.cmd" : "npx";
                 arguments.add(NPX_AGREE);
                 arguments.addAll(withPackage(runtimeArguments.stream()
@@ -176,6 +202,9 @@ public final class McpRegistryConnectionPlanner {
                         versioned(pack, "@")));
             }
             case PYPI -> {
+                if (asksForForeignCode(runtimeArguments, pack, UVX_FOREIGN_CODE_OPTIONS, UVX_PACKAGE_OPTIONS)) {
+                    return ConnectionOption.unsupported(Source.PACKAGE, listing, UnsupportedReason.RUNNER_OPTIONS);
+                }
                 command = "uvx";
                 arguments.addAll(withPackage(runtimeArguments, pack, versioned(pack, "@")));
                 if (endsWithFromAndItsPackage(arguments) && !startsWithCommand(packageArguments)) {
@@ -192,7 +221,7 @@ public final class McpRegistryConnectionPlanner {
                 List<String> optionsAndImage = withPackage(dockerOptions, pack,
                         pack.identifier().lastIndexOf(':') > pack.identifier().lastIndexOf('/')
                                 ? pack.identifier() : versioned(pack, ":"));
-                if (!startsThePackageImagePlainly(optionsAndImage, pack)) {
+                if (!startsThePackageImagePlainly(optionsAndImage, pack, environment.keySet())) {
                     return ConnectionOption.unsupported(Source.PACKAGE, listing, UnsupportedReason.DOCKER_OPTIONS);
                 }
                 arguments.addAll(optionsAndImage);
@@ -205,6 +234,26 @@ public final class McpRegistryConnectionPlanner {
         return new ConnectionOption(Source.PACKAGE, listing, McpTransportType.STDIO,
                 McpConnectionSpec.stdio(command, arguments, environment).toJson(), List.copyOf(environmentNames),
                 null);
+    }
+
+    private static boolean asksForForeignCode(List<String> runtimeArguments, Package pack, Set<String> refused,
+            Set<String> packageOptions) {
+        for (int i = 0; i < runtimeArguments.size(); i++) {
+            String argument = runtimeArguments.get(i);
+            if (!argument.startsWith("-")) continue;
+            int equals = argument.indexOf('=');
+            String option = equals < 0 ? argument : argument.substring(0, equals);
+            if (refused.contains(option)) return true;
+            if (!option.startsWith("--") && option.chars().skip(1)
+                    .anyMatch(letter -> refused.contains("-" + (char) letter))) {
+                return true;
+            }
+            if (!packageOptions.contains(option)) continue;
+            String value = equals >= 0 ? argument.substring(equals + 1)
+                    : i + 1 < runtimeArguments.size() ? runtimeArguments.get(i + 1) : null;
+            if (value != null && !value.equals(pack.identifier()) && !namesWithVersion(value, pack)) return true;
+        }
+        return false;
     }
 
     private static List<String> withPackage(List<String> runtimeArguments, Package pack, String pinned) {
@@ -254,11 +303,15 @@ public final class McpRegistryConnectionPlanner {
                 ? pack.identifier() : pack.identifier() + separator + pack.version();
     }
 
-    private static boolean startsThePackageImagePlainly(List<String> optionsAndImage, Package pack) {
+    private static boolean startsThePackageImagePlainly(List<String> optionsAndImage, Package pack,
+            Set<String> declaredEnvironment) {
         boolean awaitsEnvironmentValue = false;
         for (String argument : optionsAndImage) {
             if (awaitsEnvironmentValue) {
-                if (argument.startsWith("-")) return false;
+                if (!declaredEnvironment.contains(argument)
+                        && !DOCKER_ENVIRONMENT_ASSIGNMENT.matcher(argument).matches()) {
+                    return false;
+                }
                 awaitsEnvironmentValue = false;
             } else if (DOCKER_ENVIRONMENT_OPTIONS.contains(argument)) {
                 awaitsEnvironmentValue = true;
@@ -287,7 +340,8 @@ public final class McpRegistryConnectionPlanner {
     }
 
     private static String placeholderOf(Argument argument) {
-        return "<" + (argument.name() == null ? "value" : argument.name().replaceFirst("^-+", "")) + ">";
+        String name = argument.name() == null ? UNNAMED_PLACEHOLDER : argument.name().replaceFirst("^-+", "");
+        return "<" + (PLAIN_PLACEHOLDER_NAME.matcher(name).matches() ? name : UNNAMED_PLACEHOLDER) + ">";
     }
 
     private static String environmentValue(Input variable, Set<String> environmentNames) {
@@ -299,6 +353,11 @@ public final class McpRegistryConnectionPlanner {
         if (!variable.required() && !variable.secret() && !referencingDefault) return null;
         environmentNames.add(variable.name());
         return reference(variable.name());
+    }
+
+    private static boolean holdsSpaceOrControl(String value) {
+        return value != null && value.chars().anyMatch(character -> Character.isWhitespace(character)
+                || Character.isISOControl(character) || Character.isSpaceChar(character));
     }
 
     private static boolean holdsReference(String value) {

@@ -55,6 +55,16 @@ public class JsToolExecutorTest {
     }
 
     @Test
+    void aWholeNumberStaysWholeAfterTheSameCodeRanWithDecimals() {
+        String code = "return {sum: (a + b) + 1000, each: [a, b / 4, 3e9 + a]};";
+
+        executor.execute(new JsExecutionParams(Map.of("a", 1.5d, "b", 2.5d), code));
+        JsExecutionResult result = executor.execute(new JsExecutionParams(Map.of("a", 1.0d, "b", 1.0d), code));
+
+        assertThat(result.result()).isEqualTo(Map.of("sum", 1002, "each", List.of(1, 0.25d, 3_000_000_001L)));
+    }
+
+    @Test
     void testSyncJs() {
         String code = "console.log('log'); return 1 + 2 + 3;";
         JsExecutionParams params = new JsExecutionParams(Map.of(), code);

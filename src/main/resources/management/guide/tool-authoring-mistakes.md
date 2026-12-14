@@ -11,8 +11,9 @@
 | `x is not defined` | The name is not declared. Parameters and static variables are globals only with exactly the declared name. |
 | A parameter is `undefined` in the test | It has no `testValue`, see `skippedParams`. |
 | The test passes but returns nothing | The code has no `return` at the end. |
-| Test fails with `env var not set: ${NAME}` | The environment variable is missing on the machine that runs this app. Do not turn the secret into a parameter or write it into the code, that leaks it. Stop and ask the user to set `NAME` for the app and restart it, then test again. |
+| Test fails with `env var not set: ${NAME}` | The environment variable is missing on the machine that runs this app. Do not turn the secret into a parameter or write it into the code; that leaks it. Stop and ask the user to set `NAME` for the app and restart it, then test again. |
 | Secret written into `code` or `staticVariables` | Refused. Put it in an environment variable on the machine that runs the app and reference `${NAME}`. |
+| `Unknown identifier: getMessage` | A caught error is read with `error.message`. Java methods of the error, such as `getMessage()` and `getCause()`, are denied. |
 | `safety.fs` is undefined | The sandbox grants no file access. Use `fileRead` (L3), and `fileWrite` (L4) only if the tool must write. |
 | Name refused | Letters, digits and `_`, starting with a letter, not `saip_...`, not used by another tool. |
 | Timeout or limit exceeded | Less work per call, smaller responses, use `maxLength` on `fetch`. |

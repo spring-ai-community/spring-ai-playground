@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.mcp.client;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class McpStreamableEndpointTest {
 
@@ -52,6 +53,14 @@ class McpStreamableEndpointTest {
         assertThat(target.resolved()).hasToString("https://kosismcp2026.vercel.app/api/mcp");
         assertThat(McpStreamableEndpoint.of("https://mcp.stripe.com", "/").resolved())
                 .hasToString("https://mcp.stripe.com/");
+    }
+
+    @Test
+    void anEndpointThatWouldLeaveTheConfiguredHostIsRefused() {
+        assertThatThrownBy(() -> McpStreamableEndpoint.of("https://mcp.notion.com", "//evil.example/mcp"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("starts with a single '/'");
+        assertThatThrownBy(() -> McpStreamableEndpoint.of("https://mcp.notion.co", "m/mcp"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("starts with a single '/'");
     }
 
     @Test

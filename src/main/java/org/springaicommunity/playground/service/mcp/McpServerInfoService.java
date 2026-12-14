@@ -29,6 +29,7 @@ import org.springaicommunity.playground.service.mcp.client.HttpConnectionParamet
 import org.springaicommunity.playground.service.mcp.client.McpClientPropertiesService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
+import org.springaicommunity.playground.service.mcp.client.McpEndpointPath;
 import org.springaicommunity.playground.service.mcp.client.McpStreamableEndpoint;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.oauth.McpClientRegistrationRepository;
@@ -299,6 +300,11 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         });
         McpConnectionSpec spec = McpConnectionSpec.from(registration.transport(), registration.connectionJson());
         if (spec.isHttp() && !spec.hasUrl()) throw new IllegalArgumentException("URL is required for HTTP/SSE transport");
+        if (spec.isHttp()) {
+            McpEndpointPath.error(spec.endpoint()).ifPresent(error -> {
+                throw new IllegalArgumentException(error);
+            });
+        }
         if (spec.isHttp() && pointsAtThisApp(spec)) {
             throw new IllegalArgumentException("This URL is this app's own MCP endpoint; registering it as an "
                     + "upstream server would loop the app back onto itself.");
@@ -320,12 +326,12 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
 
     private boolean pointsAtThisApp(McpConnectionSpec spec) {
         try {
-            URI uri = URI.create(spec.url().trim());
+            URI uri = URI.create(McpEndpointPath.address(spec.url(), spec.endpoint()).trim());
             String host = uri.getHost();
             int port = uri.getPort() >= 0 ? uri.getPort() : ("https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80);
             boolean loopback = host != null && (host.equalsIgnoreCase("localhost") || host.equals("127.0.0.1")
                     || host.equals("::1") || host.equals("[::1]") || host.equals("0.0.0.0"));
-            String path = (uri.getPath() == null ? "" : uri.getPath()) + (spec.endpoint() == null ? "" : spec.endpoint());
+            String path = uri.getPath() == null ? "" : uri.getPath();
             return loopback && port == this.serverPort && (path.isEmpty() || path.startsWith("/mcp")
                     || path.startsWith("/sse"));
         } catch (IllegalArgumentException e) {

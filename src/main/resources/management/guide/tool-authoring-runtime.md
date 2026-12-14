@@ -8,7 +8,7 @@ The code is the body of an async function, written in modern JavaScript (ECMAScr
 - Every parameter and static variable is a global with exactly that name. An optional parameter that was not
   passed is `null` or `undefined`, so check it.
 - `return` the result. Return an object with named fields, or a string. Throw `new Error('message')` for bad
-  input, the message reaches the caller.
+  input; the message reaches the caller.
 - `await` works at the top level. `console.log` output appears as `console` in the test result.
 
 Runnable example, no network. Its `params` line is what `saip_tools_test` would take from the `testValue` fields:
@@ -60,4 +60,5 @@ return { base: base, rates: data.rates };
 
 - Each run has a time limit and a statement budget; long loops and huge downloads fail. Keep results small.
 - `fetch` refuses hosts outside `hostsAllow` and private addresses.
-- Java classes are denied by default. Do not use `Java.type`, the helpers above cover almost everything.
+- Java classes are denied by default. Do not use `Java.type`; the helpers above cover almost everything.
+- Read a caught error with `error.message`. Its Java methods, such as `getMessage()` and `getCause()`, are denied.

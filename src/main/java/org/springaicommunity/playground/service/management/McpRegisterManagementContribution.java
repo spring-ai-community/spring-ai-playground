@@ -26,6 +26,7 @@ import org.springaicommunity.playground.service.mcp.McpServerOverviewService.Ser
 import org.springaicommunity.playground.service.mcp.client.McpClientService.ServerStatus;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.TestConnectionResult;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
+import org.springaicommunity.playground.service.mcp.client.McpEndpointPath;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.util.EnvVarResolver;
 import org.springframework.lang.Nullable;
@@ -35,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class McpRegisterManagementContribution implements ManagementToolContribution {
@@ -43,7 +43,8 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
     public static final String CATEGORY = "mcp-register";
 
     private final McpRegistrationService registrationService;
-    private final Map<String, RegistrationPlan> approvedRegistryPlans = new ConcurrentHashMap<>();
+    private final ApprovedPlans<RegistrationPlan> approvedRegistryPlans = new ApprovedPlans<>();
+    private final ApprovedPlans<RegistrationPlan> approvedTestPlans = new ApprovedPlans<>();
 
     public McpRegisterManagementContribution(McpRegistrationService registrationService) {
         this.registrationService = registrationService;
@@ -51,8 +52,11 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
 
     public record CatalogInput(
             @JsonPropertyDescription("Catalog entry id from saip_mcp_catalog_search.") String catalogId,
-            @Nullable @JsonPropertyDescription("Transport to use when the entry offers several.") McpTransportType transport,
-            @Nullable @JsonPropertyDescription("Values for URL placeholders such as a tenant name. Never secrets: secrets come from environment variables on the machine that runs this app.") Map<String, String> values) {
+            @Nullable @JsonPropertyDescription("Transport to use when the entry offers several.")
+            McpTransportType transport,
+            @Nullable @JsonPropertyDescription("Values for URL placeholders such as a tenant name. Never secrets: "
+                    + "secrets come from environment variables on the machine that runs this "
+                    + "app.") Map<String, String> values) {
     }
 
     public record RegistryInput(
@@ -61,23 +65,31 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
 
     public record CustomInput(
             @JsonPropertyDescription("Unique server name: letters, digits, '.', '_' and '-'.") String name,
-            @JsonPropertyDescription("STREAMABLE_HTTP or SSE. STDIO is refused: a person adds a local command in the app.") McpTransportType transport,
+            @JsonPropertyDescription("STREAMABLE_HTTP or SSE. STDIO is refused: a person adds a local command in the "
+                    + "app.") McpTransportType transport,
             @JsonPropertyDescription("Base URL of the server.") String url,
             @Nullable @JsonPropertyDescription("Endpoint path, for example /mcp.") String endpoint,
-            @Nullable @JsonPropertyDescription("Request headers. Secret values must be ${ENV_NAME} references, for example Authorization: Bearer ${MY_TOKEN}.") Map<String, String> headers,
-            @Nullable @JsonPropertyDescription("What the server is for, shown in the app's server list.") String description,
-            @Nullable @JsonPropertyDescription("Category shown in the app, for example DEVELOPER_TOOLS.") String category,
+            @Nullable @JsonPropertyDescription("Request headers. Secret values must be ${ENV_NAME} references, for "
+                    + "example Authorization: Bearer ${MY_TOKEN}.") Map<String, String> headers,
+            @Nullable @JsonPropertyDescription("What the server is for, shown in the app's server list.")
+            String description,
+            @Nullable @JsonPropertyDescription("Category shown in the app, for example DEVELOPER_TOOLS.")
+            String category,
             @Nullable @JsonPropertyDescription("Free tags shown in the app.") Set<String> tags) {
     }
 
     public record TestInput(
-            @Nullable @JsonPropertyDescription("Catalog entry id from saip_mcp_catalog_search. Use this or name and url.") String catalogId,
-            @Nullable @JsonPropertyDescription("Transport: for a catalog entry, the one to use when it offers several; for a URL, STREAMABLE_HTTP (default) or SSE.") McpTransportType transport,
-            @Nullable @JsonPropertyDescription("Values for the catalog entry's URL placeholders such as a tenant name. Never secrets.") Map<String, String> values,
+            @Nullable @JsonPropertyDescription("Catalog entry id from saip_mcp_catalog_search. Use this or name and "
+                    + "url.") String catalogId,
+            @Nullable @JsonPropertyDescription("Transport: for a catalog entry, the one to use when it offers several; "
+                    + "for a URL, STREAMABLE_HTTP (default) or SSE.") McpTransportType transport,
+            @Nullable @JsonPropertyDescription("Values for the catalog entry's URL placeholders such as a tenant name. "
+                    + "Never secrets.") Map<String, String> values,
             @Nullable @JsonPropertyDescription("Name for a custom server; only labels the test.") String name,
             @Nullable @JsonPropertyDescription("Base URL of a custom server.") String url,
             @Nullable @JsonPropertyDescription("Endpoint path of a custom server, for example /mcp.") String endpoint,
-            @Nullable @JsonPropertyDescription("Request headers of a custom server. Secret values must be ${ENV_NAME} references, for example Authorization: Bearer ${MY_TOKEN}.") Map<String, String> headers) {
+            @Nullable @JsonPropertyDescription("Request headers of a custom server. Secret values must be ${ENV_NAME} "
+                    + "references, for example Authorization: Bearer ${MY_TOKEN}.") Map<String, String> headers) {
     }
 
     public record RemoveInput(@JsonPropertyDescription("Registered MCP server name.") String server) {
@@ -117,11 +129,13 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
                         + "entry it starts the command.")
                 .openWorld()
                 .approval(ApprovalLevel.WRITE, input -> {
-                    RegistrationPlan plan = testPlanOf(input);
-                    return approvalFor("Test connection to " + describe(plan), plan, ApprovalLevel.WRITE);
+                    RegistrationPlan plan = this.approvedTestPlans.pin(input, testPlanOf(input));
+                    return testApprovalFor(input, plan);
                 })
+                .whenNotRun(input -> this.approvedTestPlans.clear())
                 .handle((input, caller) -> {
-                    TestConnectionResult result = this.registrationService.test(testPlanOf(input));
+                    RegistrationPlan plan = this.approvedTestPlans.take(input).orElseGet(() -> testPlanOf(input));
+                    TestConnectionResult result = this.registrationService.test(plan);
                     String message = result.ok() ? "Connected, " + result.toolCount() + " tool(s)."
                             : "Connection failed: " + ManagementSecrets.maskText(result.error());
                     return new ManagementResult(true, message, false, false, List.of(),
@@ -152,18 +166,16 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
                         + "vetted here, so risk is usually high. Local packages cannot be added this way.")
                 .openWorld()
                 .approval(ApprovalLevel.DESTRUCTIVE, input -> {
-                    RegistrationPlan plan = this.registrationService.planRegistry(input.registryName());
-                    this.approvedRegistryPlans.put(input.registryName(), plan);
+                    RegistrationPlan plan = this.approvedRegistryPlans.pin(input,
+                            this.registrationService.planRegistry(input.registryName()));
                     return approvalFor("Register MCP server '" + plan.info().serverName()
                             + "' from the MCP Registry entry " + input.registryName() + ": " + describe(plan), plan,
                             ApprovalLevel.DESTRUCTIVE);
                 })
-                .whenNotRun(input -> this.approvedRegistryPlans.remove(input.registryName()))
-                .handle((input, caller) -> {
-                    RegistrationPlan approved = this.approvedRegistryPlans.remove(input.registryName());
-                    return registered(this.registrationService.register(approved != null ? approved
-                            : this.registrationService.planRegistry(input.registryName())));
-                });
+                .whenNotRun(input -> this.approvedRegistryPlans.clear())
+                .handle((input, caller) -> registered(this.registrationService.register(
+                        this.approvedRegistryPlans.take(input)
+                                .orElseGet(() -> this.registrationService.planRegistry(input.registryName())))));
     }
 
     private ManagementTool addCustom() {
@@ -238,6 +250,23 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
                 input.endpoint(), input.headers(), null, null, null), false);
     }
 
+    private static ManagementApproval testApprovalFor(TestInput input, RegistrationPlan plan) {
+        boolean catalogAddress = input.catalogId() != null && !input.catalogId().isBlank()
+                && (input.values() == null || input.values().isEmpty());
+        ManagementApproval approval = approvalFor("Test connection to " + describe(plan), plan,
+                catalogAddress ? ApprovalLevel.WRITE : ApprovalLevel.DESTRUCTIVE);
+        return !catalogAddress && sendsEnvironmentVariables(plan) ? approval.markHighRisk() : approval;
+    }
+
+    private static boolean sendsEnvironmentVariables(RegistrationPlan plan) {
+        if (plan.commandLine() != null) {
+            return false;
+        }
+        McpConnectionSpec spec = McpConnectionSpec.from(plan.info().mcpTransportType(),
+                plan.info().connectionAsJson());
+        return spec.headers().values().stream().anyMatch(value -> !EnvVarResolver.findRefs(value).isEmpty());
+    }
+
     private static ManagementApproval approvalFor(String summary, RegistrationPlan plan, ApprovalLevel level) {
         String withRisk = summary + " (risk " + plan.risk().level() + ")";
         ManagementApproval approval = plan.commandLine() != null
@@ -253,8 +282,8 @@ public class McpRegisterManagementContribution implements ManagementToolContribu
         }
         McpConnectionSpec spec = McpConnectionSpec.from(plan.info().mcpTransportType(),
                 plan.info().connectionAsJson());
-        String address = plan.info().mcpTransportType() + " " + spec.url()
-                + (spec.endpoint() == null ? "" : spec.endpoint());
+        String address = plan.info().mcpTransportType() + " "
+                + McpEndpointPath.address(spec.url(), spec.endpoint());
         if (spec.headers().isEmpty()) return address;
         Set<String> references = new TreeSet<>();
         spec.headers().values().forEach(value -> references.addAll(EnvVarResolver.findRefs(value)));

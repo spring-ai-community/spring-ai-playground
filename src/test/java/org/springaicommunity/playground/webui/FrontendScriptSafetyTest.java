@@ -53,8 +53,12 @@ class FrontendScriptSafetyTest {
                 arguments[0].asString()));
         this.context.eval("js", BROWSER_URL_SHIM);
         this.context.eval("js", jsConstant(CHAT_MARKDOWN_SCRIPT, "TOOLTIP_MARKUP_KEYS"));
-        this.context.eval("js", jsFunction(CHAT_MARKDOWN_SCRIPT, "withoutTooltipMarkup"));
+        this.context.eval("js", jsConstant(CHAT_MARKDOWN_SCRIPT, "CHART_LINK_KEYS"));
+        this.context.eval("js", jsFunction(CHAT_MARKDOWN_SCRIPT, "hasMarkup"));
+        this.context.eval("js", jsFunction(CHAT_MARKDOWN_SCRIPT, "isWebLink"));
+        this.context.eval("js", jsFunction(CHAT_MARKDOWN_SCRIPT, "withoutChartMarkup"));
         this.context.eval("js", jsFunction(CHAT_MARKDOWN_SCRIPT, "plainTooltip"));
+        this.context.eval("js", jsFunction(CHAT_MARKDOWN_SCRIPT, "plainDataView"));
         this.context.eval("js", jsFunction(ADD_TO_AI_SCRIPT, "isLocalAddress"));
         this.context.eval("js", jsFunction(ADD_TO_AI_SCRIPT, "serverOf"));
     }
@@ -66,7 +70,7 @@ class FrontendScriptSafetyTest {
 
     @Test
     void chartTooltipsLoseTheirMarkupAndStylingWhereverTheyAreNested() {
-        String cleaned = json("withoutTooltipMarkup({"
+        String cleaned = json("withoutChartMarkup({"
                 + "tooltip: {trigger: 'item', formatter: '<img src=x onerror=alert(1)>', extraCssText: 'position:fixed',"
                 + " className: 'evil'},"
                 + "series: [{type: 'pie', tooltip: {formatter: '{b} & {c}', className: 'evil'}, data: [1, 2]}]})");
@@ -77,7 +81,7 @@ class FrontendScriptSafetyTest {
 
     @Test
     void aPlainTextTooltipTemplateAndEverythingOutsideTooltipsAreKept() {
-        String kept = json("withoutTooltipMarkup({"
+        String kept = json("withoutChartMarkup({"
                 + "tooltip: {trigger: 'axis', formatter: '{b}: {c}'},"
                 + "title: {text: '<b>Sales</b>', className: 'title'}, xAxis: {data: ['a', 'b']}})");
 
@@ -87,16 +91,68 @@ class FrontendScriptSafetyTest {
 
     @Test
     void theCallersOptionIsNotChangedAndOddTooltipValuesPassThrough() {
-        assertThat(json("(() => { const option = {tooltip: {extraCssText: 'x'}}; withoutTooltipMarkup(option);"
+        assertThat(json("(() => { const option = {tooltip: {extraCssText: 'x'}}; withoutChartMarkup(option);"
                 + " return option; })()")).isEqualTo("{\"tooltip\":{\"extraCssText\":\"x\"}}");
-        assertThat(json("withoutTooltipMarkup({tooltip: false, series: null})"))
+        assertThat(json("withoutChartMarkup({tooltip: false, series: null})"))
                 .isEqualTo("{\"tooltip\":false,\"series\":null}");
-        assertThat(json("withoutTooltipMarkup('text')")).isEqualTo("\"text\"");
+        assertThat(json("withoutChartMarkup('text')")).isEqualTo("\"text\"");
+    }
+
+    @Test
+    void aTooltipGivenAsAListOrAsBareTextLosesItsMarkupToo() {
+        String cleaned = json("withoutChartMarkup({"
+                + "baseOption: {tooltip: [{trigger: 'item', formatter: '<img src=x onerror=alert(1)>'}, '<b>x</b>']},"
+                + "series: [{type: 'pie', data: [{name: 'a', value: 1, tooltip: '<img src=x onerror=alert(1)>'},"
+                + " {name: 'b', value: 2, tooltip: 'plain note'}]}]})");
+
+        assertThat(cleaned).isEqualTo("{\"baseOption\":{\"tooltip\":[{\"trigger\":\"item\"}]},"
+                + "\"series\":[{\"type\":\"pie\",\"data\":[{\"name\":\"a\",\"value\":1},"
+                + "{\"name\":\"b\",\"value\":2,\"tooltip\":\"plain note\"}]}]}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"javascript:alert(1)", " javascript:alert(1)", "JaVaScRiPt:alert(1)",
+            "data:text/html,<script>alert(1)</script>", "vbscript:x", "file:///etc/passwd", "//evil.example/x",
+            "/relative", "java\\tscript:alert(1)"})
+    void aChartLinkThatIsNotAWebAddressIsDropped(String link) {
+        String cleaned = json("withoutChartMarkup({title: {text: 'T', link: '" + link + "', sublink: '" + link
+                + "'}, series: [{type: 'treemap', data: [{name: 'a', value: 1, link: '" + link + "'}]}]})");
+
+        assertThat(cleaned).isEqualTo("{\"title\":{\"text\":\"T\"},"
+                + "\"series\":[{\"type\":\"treemap\",\"data\":[{\"name\":\"a\",\"value\":1}]}]}");
+    }
+
+    @Test
+    void aWebLinkOnAChartIsKept() {
+        assertThat(json("withoutChartMarkup({title: {link: 'https://example.com/a?b=1', sublink: 'HTTP://example.com'},"
+                + " series: [{links: [{source: 'a', target: 'b'}]}]})"))
+                .isEqualTo("{\"title\":{\"link\":\"https://example.com/a?b=1\",\"sublink\":\"HTTP://example.com\"},"
+                        + "\"series\":[{\"links\":[{\"source\":\"a\",\"target\":\"b\"}]}]}");
+    }
+
+    @Test
+    void theDataViewPanelKeepsOnlyPlainLabels() {
+        assertThat(json("withoutChartMarkup({toolbox: {feature: {dataView: {show: true, title: '<img src=x onerror=1>',"
+                + " lang: ['<img src=x onerror=1>', 'Close', 'Refresh']}}}})"))
+                .isEqualTo("{\"toolbox\":{\"feature\":{\"dataView\":{\"show\":true}}}}");
+        assertThat(json("withoutChartMarkup({toolbox: {feature: {dataView: {title: 'Data', lang: ['Data', 'Close',"
+                + " 'Refresh']}}}})"))
+                .isEqualTo("{\"toolbox\":{\"feature\":{\"dataView\":{\"title\":\"Data\","
+                        + "\"lang\":[\"Data\",\"Close\",\"Refresh\"]}}}}");
+        assertThat(json("withoutChartMarkup({toolbox: {feature: {dataView: {lang: 'not a list'}}}})"))
+                .isEqualTo("{\"toolbox\":{\"feature\":{\"dataView\":{}}}}");
+    }
+
+    @Test
+    void aPrototypeKeyCannotCarryMarkupPastTheCleaner() {
+        assertThat(json("(() => { const cleaned = withoutChartMarkup(JSON.parse("
+                + "'{\"tooltip\": {\"__proto__\": {\"formatter\": \"<img src=x onerror=1>\"}}}'));"
+                + " return String(cleaned.tooltip.formatter); })()")).isEqualTo("\"undefined\"");
     }
 
     @Test
     void everyChartIsCleanedBeforeItReachesTheChartLibrary() {
-        assertThat(CHAT_MARKDOWN_SCRIPT).contains("chart.setOption(polishChartOption(withoutTooltipMarkup(option)));");
+        assertThat(CHAT_MARKDOWN_SCRIPT).contains("chart.setOption(polishChartOption(withoutChartMarkup(option)));");
         assertThat(occurrencesOf(CHAT_MARKDOWN_SCRIPT, "chart.setOption(")).isEqualTo(1);
     }
 

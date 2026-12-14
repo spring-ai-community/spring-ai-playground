@@ -131,6 +131,7 @@ spring:
             - java.lang.Thread              # thread spawn (allow-create-thread:false also guards runtime)
             - java.lang.ThreadGroup         # thread group manipulation
             - java.lang.ClassLoader         # defineClass — sandbox escape vector
+            - java.lang.Throwable           # a caught Java exception leads to the objects that raised it
             - java.util.ServiceLoader       # SPI load — instantiates arbitrary classes from classpath
             - java.util.spi.*               # Service Provider Interface — same risk
             - java.lang.ProcessHandle                           # lists and kills operating system processes

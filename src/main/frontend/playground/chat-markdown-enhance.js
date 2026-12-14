@@ -591,22 +591,52 @@ function polishChartOption(option) {
 }
 
 const TOOLTIP_MARKUP_KEYS = ['extraCssText', 'className'];
+const CHART_LINK_KEYS = ['link', 'sublink'];
 
-function withoutTooltipMarkup(value) {
-    if (Array.isArray(value)) return value.map(withoutTooltipMarkup);
+function hasMarkup(text) {
+    return typeof text === 'string' && /[<>&]/.test(text);
+}
+
+function isWebLink(link) {
+    return typeof link === 'string' && /^https?:\/\//i.test(link.trim());
+}
+
+function withoutChartMarkup(value) {
+    if (Array.isArray(value)) return value.map(withoutChartMarkup);
     if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
     const copy = {};
     Object.keys(value).forEach((key) => {
-        copy[key] = key === 'tooltip' ? plainTooltip(value[key]) : withoutTooltipMarkup(value[key]);
+        if (key === '__proto__') return;
+        if (CHART_LINK_KEYS.indexOf(key) !== -1) {
+            if (isWebLink(value[key])) copy[key] = value[key];
+        } else if (key === 'tooltip') {
+            if (!hasMarkup(value[key])) copy[key] = plainTooltip(value[key]);
+        } else if (key === 'dataView') {
+            copy[key] = plainDataView(value[key]);
+        } else {
+            copy[key] = withoutChartMarkup(value[key]);
+        }
     });
     return copy;
 }
 
 function plainTooltip(tooltip) {
-    if (!tooltip || typeof tooltip !== 'object' || Array.isArray(tooltip)) return tooltip;
-    const copy = withoutTooltipMarkup(tooltip);
+    if (Array.isArray(tooltip)) return tooltip.filter((entry) => !hasMarkup(entry)).map(plainTooltip);
+    const copy = withoutChartMarkup(tooltip);
+    if (copy === tooltip) return tooltip;
     TOOLTIP_MARKUP_KEYS.forEach((key) => delete copy[key]);
-    if (typeof copy.formatter === 'string' && /[<>&]/.test(copy.formatter)) delete copy.formatter;
+    if (hasMarkup(copy.formatter)) delete copy.formatter;
+    return copy;
+}
+
+function plainDataView(dataView) {
+    if (Array.isArray(dataView)) return dataView.map(plainDataView);
+    const copy = withoutChartMarkup(dataView);
+    if (copy === dataView) return dataView;
+    if (!Array.isArray(copy.lang) || copy.lang.some((text) => typeof text !== 'string' || hasMarkup(text))) {
+        delete copy.lang;
+    }
+    if (hasMarkup(copy.title)) delete copy.title;
     return copy;
 }
 
@@ -616,6 +646,32 @@ function textElement(text) {
     return element;
 }
 
+const VISUALIZATION_SWEEP_MS = 5000;
+const liveVisualizations = new Set();
+let visualizationSweep = null;
+
+function trackVisualization(element, dispose) {
+    liveVisualizations.add({ element, dispose, missed: 0 });
+    if (!visualizationSweep) visualizationSweep = setInterval(sweepVisualizations, VISUALIZATION_SWEEP_MS);
+}
+
+function sweepVisualizations() {
+    liveVisualizations.forEach((entry) => {
+        if (entry.element.isConnected) {
+            entry.missed = 0;
+            return;
+        }
+        entry.missed += 1;
+        if (entry.missed < 2) return;
+        liveVisualizations.delete(entry);
+        try { entry.dispose(); } catch (e) { }
+    });
+    if (!liveVisualizations.size) {
+        clearInterval(visualizationSweep);
+        visualizationSweep = null;
+    }
+}
+
 function echartsCard(icon, title, option) {
     const card = actionCardShell(icon, title || 'Chart');
     const box = document.createElement('div');
@@ -623,8 +679,13 @@ function echartsCard(icon, title, option) {
     card.appendChild(box);
     try {
         const chart = echarts.init(box, null, { renderer: 'canvas' });
-        chart.setOption(polishChartOption(withoutTooltipMarkup(option)));
-        if (window.ResizeObserver) new ResizeObserver(() => chart.resize()).observe(box);
+        chart.setOption(polishChartOption(withoutChartMarkup(option)));
+        const resizeObserver = window.ResizeObserver ? new ResizeObserver(() => chart.resize()) : null;
+        if (resizeObserver) resizeObserver.observe(box);
+        trackVisualization(box, () => {
+            if (resizeObserver) resizeObserver.disconnect();
+            chart.dispose();
+        });
         setTimeout(() => chart.resize(), 80);
         addImageExport(card, () => chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' }),
             fileSlug(title, 'chart') + '.png');
@@ -926,7 +987,8 @@ function buildChoroplethOption(data, mapName) {
         tooltip: {
             trigger: 'item',
             formatter: (params) => echarts.format.encodeHTML(String(params.name)) + ': '
-                + (params.value == null || isNaN(params.value) ? 'n/a' : echarts.format.encodeHTML(String(params.value))),
+                + (params.value == null || isNaN(params.value)
+                    ? 'n/a' : echarts.format.encodeHTML(String(params.value))),
         },
         textStyle: { fontFamily: 'inherit' },
         visualMap: {
@@ -1012,6 +1074,7 @@ registerActionCard('pointmap', (data) => {
         const map = L.map(box, {
             worldCopyJump: true, scrollWheelZoom: false, preferCanvas: true,
         });
+        trackVisualization(box, () => map.remove());
         map.attributionControl.setPrefix('');
         basemapLayer().addTo(map);
         applyBasemapStyle(map, box);
@@ -1141,6 +1204,7 @@ registerActionCard('geoheat', (data) => {
         const map = L.map(box, {
             worldCopyJump: true, scrollWheelZoom: false, preferCanvas: true,
         });
+        trackVisualization(box, () => map.remove());
         map.attributionControl.setPrefix('');
         basemapLayer().addTo(map);
         applyBasemapStyle(map, box);
@@ -1196,6 +1260,17 @@ function imageDataUrlSubtype(src) {
     return payload.length / 4 * 3 - padding <= IMAGE_DATA_MAX_BYTES ? match[1] : null;
 }
 
+function rasterizeImage(img) {
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (!width || !height) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+    return canvas.toDataURL('image/png');
+}
+
 function imageLoadFailure(src, isData) {
     const fail = document.createElement('div');
     fail.className = 'saip-visualization-failed';
@@ -1229,11 +1304,20 @@ registerActionCard('image', (data) => {
     });
     img.src = src;
     card.appendChild(img);
-    if (dataSubtype) {
+    const slug = fileSlug(data.caption || data.title, 'image');
+    const slot = card.querySelector('.saip-action-head-actions');
+    if (dataSubtype === 'svg+xml') {
+        const pngBtn = exportButton('PNG', 'Download image as PNG', () => {
+            let url = null;
+            try { url = rasterizeImage(img); } catch (e) { url = null; }
+            if (url) downloadDataUrl(url, slug + '.png');
+            else flashButton(pngBtn, 'N/A');
+        });
+        slot.appendChild(pngBtn);
+    } else if (dataSubtype) {
         const extension = IMAGE_DATA_EXTENSIONS[dataSubtype];
-        const slot = card.querySelector('.saip-action-head-actions');
         slot.appendChild(exportButton(extension.toUpperCase(), 'Download image',
-            () => downloadDataUrl(src, fileSlug(data.caption || data.title, 'image') + '.' + extension)));
+            () => downloadDataUrl(src, slug + '.' + extension)));
     }
     return card;
 });
