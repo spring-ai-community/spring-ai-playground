@@ -15,6 +15,7 @@
  */
 package org.springaicommunity.playground.observability.source;
 
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.identity.DeviceIdProvider;
 import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
@@ -57,9 +58,9 @@ public class SourceAttributesEnvironmentPostProcessor implements EnvironmentPost
             properties.put(METRICS_TAGS_PREFIX + key, value);
         });
         if (!SourceIdentity.otelResourceAttributes(this.systemEnvironment)
-                .containsKey(SourceIdentity.SERVICE_VERSION)) {
+                .containsKey(SemanticConventions.SERVICE_VERSION)) {
             buildVersion().ifPresent(version -> properties.put(
-                    RESOURCE_ATTRIBUTES_PREFIX + SourceIdentity.SERVICE_VERSION, version));
+                    RESOURCE_ATTRIBUTES_PREFIX + SemanticConventions.SERVICE_VERSION, version));
         }
         properties.put(SourceIdentity.INSTANCE_ID_PROPERTY, identity.instanceId());
         properties.put(SourceIdentity.NAME_PROPERTY, identity.name());

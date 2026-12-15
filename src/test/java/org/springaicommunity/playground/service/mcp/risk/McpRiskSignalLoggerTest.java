@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.mcp.risk;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 
 import java.time.Instant;
@@ -29,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McpRiskSignalLoggerTest {
 
     private double count(SimpleMeterRegistry registry, String type) {
-        return registry.counter(McpRiskSignalLogger.COUNTER, "type", type).count();
+        return registry.counter(PlaygroundConventions.RISK_SIGNAL, PlaygroundConventions.RISK_SIGNAL_TYPE,
+                type).count();
     }
 
     @Test

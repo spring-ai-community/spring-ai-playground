@@ -15,9 +15,10 @@
  */
 package org.springaicommunity.playground.observability.conversation;
 
-import org.springaicommunity.playground.observability.ObservabilityCollector;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,44 +43,44 @@ public final class ConversationMessageExtractor {
         List<ToolCallView> tools = new ArrayList<>();
         SpanRecord lastModelSpan = null;
         for (SpanRecord s : trace.spans()) {
-            if (ObservabilityCollector.CHAT_MODEL_SPAN_NAME.equals(s.name())) {
+            if (SpringObservationNames.MODEL_OPERATION.equals(s.name())) {
                 Map<String, String> a = s.attributes();
                 if (a == null) continue;
                 if (userText == null) {
-                    int count = parseInt(a.get("gen_ai.prompt.count"));
+                    int count = parseInt(a.get(SemanticConventions.GEN_AI_PROMPT_COUNT));
                     for (int i = count - 1; i >= 0; i--) {
-                        String role = a.get("gen_ai.prompt." + i + ".role");
+                        String role = a.get(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".role");
                         if ("user".equals(role)) {
-                            userText = a.get("gen_ai.prompt." + i + ".content");
+                            userText = a.get(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".content");
                             break;
                         }
                     }
                 }
                 if (systemText == null) {
-                    int count = parseInt(a.get("gen_ai.prompt.count"));
+                    int count = parseInt(a.get(SemanticConventions.GEN_AI_PROMPT_COUNT));
                     for (int i = 0; i < count; i++) {
-                        if ("system".equals(a.get("gen_ai.prompt." + i + ".role"))) {
-                            systemText = a.get("gen_ai.prompt." + i + ".content");
+                        if ("system".equals(a.get(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".role"))) {
+                            systemText = a.get(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".content");
                             break;
                         }
                     }
                 }
                 lastModelSpan = s;
-            } else if (ObservabilityCollector.TOOL_SPAN_NAME.equals(s.name())) {
+            } else if (SpringObservationNames.TOOL.equals(s.name())) {
                 Map<String, String> a = s.attributes();
                 String name = a == null ? "(unnamed)"
-                        : a.getOrDefault("spring.ai.tool.definition.name", "(unnamed)");
-                String args = a == null ? "" : a.getOrDefault("gen_ai.tool.arguments",
-                        a.getOrDefault("spring.ai.tool.call.arguments", ""));
+                        : a.getOrDefault(SpringObservationNames.TOOL_DEFINITION_NAME, "(unnamed)");
+                String args = a == null ? "" : a.getOrDefault(SemanticConventions.GEN_AI_TOOL_ARGUMENTS,
+                        a.getOrDefault(SpringObservationNames.TOOL_CALL_ARGUMENTS, ""));
                 tools.add(new ToolCallView(name, args, s.durationMs(),
                         s.status() == null ? "OK" : s.status()));
             }
         }
         if (lastModelSpan != null && lastModelSpan.attributes() != null) {
-            assistantText = lastModelSpan.attributes().get("gen_ai.completion.0.content");
+            assistantText = lastModelSpan.attributes().get(SemanticConventions.GEN_AI_COMPLETION_CONTENT);
             if (assistantText == null) {
                 // Fall back to tool_calls summary if there's no text completion
-                assistantText = lastModelSpan.attributes().get("gen_ai.completion.0.tool_calls");
+                assistantText = lastModelSpan.attributes().get(SemanticConventions.GEN_AI_COMPLETION_TOOL_CALLS);
             }
         }
         return new TraceMessageView(userText, assistantText, tools, systemText);

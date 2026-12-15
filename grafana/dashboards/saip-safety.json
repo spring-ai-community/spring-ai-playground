@@ -40,9 +40,11 @@
   "id": null,
   "uid": "saip-safety",
   "title": "Spring AI Playground - Safety",
-  "description": "Risk signals, Risk Levels of called tools, human-in-the-loop decisions, management tool calls and sandbox guard blocks, with the risk event log from Loki.",
+  "description": "Risk signals, Risk Levels of called tools, human-in-the-loop decisions, management tool calls and sandbox blocks, with the risk event log.",
   "tags": [
-    "spring-ai-playground"
+    "spring-ai-playground",
+    "opentelemetry",
+    "spring-ai"
   ],
   "editable": true,
   "schemaVersion": 39,
@@ -91,18 +93,20 @@
         "includeAll": true,
         "allValue": ".+",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds, saip_source_kind)",
+          "query": "label_values(target_info, saip_source_kind)",
           "refId": "var-source_kind"
         },
-        "definition": "label_values(process_uptime_seconds, saip_source_kind)",
+        "definition": "label_values(target_info, saip_source_kind)",
         "current": {
           "text": "All",
           "value": "$__all"
         }
       },
       {
-        "name": "service",
+        "name": "job",
         "label": "Service",
         "type": "query",
         "datasource": {
@@ -114,11 +118,13 @@
         "includeAll": true,
         "allValue": ".+",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
-          "refId": "var-service"
+          "query": "label_values(target_info{saip_source_kind=~\"$source_kind\"}, job)",
+          "refId": "var-job"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
+        "definition": "label_values(target_info{saip_source_kind=~\"$source_kind\"}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -135,13 +141,40 @@
         "refresh": 2,
         "multi": true,
         "includeAll": true,
-        "allValue": ".+",
+        "allValue": ".*",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+          "query": "label_values(target_info{saip_source_kind=~\"$source_kind\", job=~\"$job\"}, instance)",
           "refId": "var-instance"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+        "definition": "label_values(target_info{saip_source_kind=~\"$source_kind\", job=~\"$job\"}, instance)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "service",
+        "label": "service.name",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "sort": 1,
+        "regex": "/^(?:.*\\/)?([^\\/]+)$/",
+        "hide": 2,
+        "query": {
+          "query": "label_values(target_info{job=~\"$job\"}, job)",
+          "refId": "var-service"
+        },
+        "definition": "label_values(target_info{job=~\"$job\"}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -155,6 +188,16 @@
       "title": "Spring AI Playground",
       "tags": [
         "spring-ai-playground"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    },
+    {
+      "type": "dashboards",
+      "title": "GenAI Monitoring",
+      "tags": [
+        "genai-monitoring"
       ],
       "asDropdown": true,
       "includeVars": true,
@@ -182,7 +225,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum ((((last_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "expr": "round(sum ((((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -249,7 +292,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum ((((last_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", level=~\"L4|L5\"}[$__range]) - ((last_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", level=~\"L4|L5\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", level=~\"L4|L5\"}[1d] offset $__range) > min_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", level=~\"L4|L5\"}[$__range])))) or last_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", level=~\"L4|L5\"}[$__range])) unless resets(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", level=~\"L4|L5\"}[$__range]) > 0) or increase(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", level=~\"L4|L5\"}[$__range])))",
+          "expr": "round(sum ((((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level=~\"L4|L5\"}[$__range]) - ((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level=~\"L4|L5\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level=~\"L4|L5\"}[1d] offset $__range) > min_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level=~\"L4|L5\"}[$__range])))) or last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level=~\"L4|L5\"}[$__range])) unless resets(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level=~\"L4|L5\"}[$__range]) > 0) or increase(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level=~\"L4|L5\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -316,7 +359,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum ((((last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome=\"approved\"}[$__range]) - ((last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome=\"approved\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome=\"approved\"}[1d] offset $__range) > min_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome=\"approved\"}[$__range])))) or last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome=\"approved\"}[$__range])) unless resets(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome=\"approved\"}[$__range]) > 0) or increase(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome=\"approved\"}[$__range])))",
+          "expr": "round(sum ((((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome=\"approved\"}[$__range]) - ((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome=\"approved\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome=\"approved\"}[1d] offset $__range) > min_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome=\"approved\"}[$__range])))) or last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome=\"approved\"}[$__range])) unless resets(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome=\"approved\"}[$__range]) > 0) or increase(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome=\"approved\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -383,7 +426,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum ((((last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"approved\"}[$__range]) - ((last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"approved\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"approved\"}[1d] offset $__range) > min_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"approved\"}[$__range])))) or last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"approved\"}[$__range])) unless resets(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"approved\"}[$__range]) > 0) or increase(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"approved\"}[$__range])))",
+          "expr": "round(sum ((((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range]) - ((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[1d] offset $__range) > min_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range])))) or last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range])) unless resets(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range]) > 0) or increase(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -450,7 +493,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum ((((last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "expr": "round(sum ((((last_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -499,7 +542,7 @@
     },
     {
       "type": "stat",
-      "title": "Management refusals",
+      "title": "Sandbox blocks",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -517,7 +560,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum ((((last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"OK\"}[$__range]) - ((last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"OK\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"OK\"}[1d] offset $__range) > min_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"OK\"}[$__range])))) or last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"OK\"}[$__range])) unless resets(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"OK\"}[$__range]) > 0) or increase(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", outcome!=\"OK\"}[$__range])))",
+          "expr": "round(sum ((((last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -584,8 +627,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum by (type) ((((last_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_risk_signal_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
-          "legendFormat": "{{type}}",
+          "expr": "round(sum by (saip_risk_signal_type) ((((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{saip_risk_signal_type}}",
           "range": true,
           "instant": false
         }
@@ -627,7 +670,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Tool calls / 5m by risk level",
+      "title": "Tool calls / 5m by Risk Level",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -645,8 +688,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum by (level) ((((last_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_tool_risk_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
-          "legendFormat": "{{level}}",
+          "expr": "round(sum by (saip_tool_risk_level) ((((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level!=\"\"}[5m]) - ((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level!=\"\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level!=\"\"}[1d] offset 5m) > min_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level!=\"\"}[5m])))) or last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level!=\"\"}[5m])) unless resets(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level!=\"\"}[5m]) > 0) or increase(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_risk_level!=\"\"}[5m])))",
+          "legendFormat": "{{saip_tool_risk_level}}",
           "range": true,
           "instant": false
         }
@@ -674,6 +717,7 @@
         },
         "overrides": []
       },
+      "description": "saip.tool.risk.level on gen_ai.execute_tool.duration: the Risk Level of every tool, in-process and MCP.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -706,8 +750,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum by (side, outcome) ((((last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_mcp_hitl_decision_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
-          "legendFormat": "{{side}} {{outcome}}",
+          "expr": "round(sum by (saip_hitl_side, saip_hitl_outcome) ((((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{saip_hitl_side}} {{saip_hitl_outcome}}",
           "range": true,
           "instant": false
         }
@@ -767,8 +811,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum by (tool, outcome) ((((last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_mgmt_call_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
-          "legendFormat": "{{tool}} {{outcome}}",
+          "expr": "round(sum by (saip_management_tool, saip_management_outcome) ((((last_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_management_call_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{saip_management_tool}} {{saip_management_outcome}}",
           "range": true,
           "instant": false
         }
@@ -810,7 +854,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Sandbox guard blocks / 5m",
+      "title": "Sandbox blocks / 5m",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -828,8 +872,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum by (category, reason) ((((last_over_time(saip_sandbox_guard_blocked_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_sandbox_guard_blocked_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_sandbox_guard_blocked_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_sandbox_guard_blocked_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_sandbox_guard_blocked_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_sandbox_guard_blocked_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_sandbox_guard_blocked_total{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
-          "legendFormat": "{{category}} {{reason}}",
+          "expr": "round(sum by (saip_sandbox_category, saip_sandbox_reason) ((((last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{saip_sandbox_category}} {{saip_sandbox_reason}}",
           "range": true,
           "instant": false
         }
@@ -857,7 +901,7 @@
         },
         "overrides": []
       },
-      "description": "saip.sandbox.guard.blocked: file and network requests of a tool that the sandbox refused, by guard (fs, fetch) and reason.",
+      "description": "saip.tool_studio.sandbox.blocked: file and network requests of a tool that the sandbox refused.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -890,7 +934,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "{service_name=~`${service:regex}`} | service_instance_id=~`${instance:regex}` | saip_source_kind=~`${source_kind:regex}` |= \"saip.risk.signal\"",
+          "expr": "{service_name=~`${service:regex}`, service_instance_id=~`${instance:regex}`} |= \"saip.risk.signal\"",
           "queryType": "range"
         }
       ],

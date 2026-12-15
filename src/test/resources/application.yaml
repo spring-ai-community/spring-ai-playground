@@ -7,6 +7,12 @@ vaadin:
   launch-browser: false
   devmode:
     enabled: false
+management:
+  metrics:
+    observations:
+      include-active-long-task-timer: true
+  observations:
+    conventions: opentelemetry
 spring:
   devtools:
     restart:

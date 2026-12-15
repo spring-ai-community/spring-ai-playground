@@ -31,6 +31,9 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.webui.observability.components.FormatUtils;
 import org.springaicommunity.playground.webui.observability.components.ObservabilityNavLinks;
 import org.springaicommunity.playground.webui.observability.components.SpanTimelineCanvas;
@@ -164,13 +167,15 @@ public class TraceDetailDialog extends Dialog {
 
         Set<String> highlightKeys = new LinkedHashSet<>();
         for (String k : new String[] {
-                "gen_ai.system", "gen_ai.request.model", "gen_ai.response.model",
-                "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
-                "gen_ai.response.finish_reasons",
-                "spring.ai.tool.definition.name", "saip.mcp.server",
-                "mcp.method.name", "network.transport", "network.protocol.name",
-                "db.system", "db.vector.query.top_k",
-                "error.type", "error.message"
+                SpringObservationNames.GEN_AI_SYSTEM,
+                SemanticConventions.GEN_AI_REQUEST_MODEL, SemanticConventions.GEN_AI_RESPONSE_MODEL,
+                SemanticConventions.GEN_AI_USAGE_INPUT_TOKENS, SemanticConventions.GEN_AI_USAGE_OUTPUT_TOKENS,
+                SemanticConventions.GEN_AI_RESPONSE_FINISH_REASONS,
+                SpringObservationNames.TOOL_DEFINITION_NAME, PlaygroundConventions.MCP_SERVER,
+                SemanticConventions.MCP_METHOD_NAME,
+                SemanticConventions.NETWORK_TRANSPORT, SemanticConventions.NETWORK_PROTOCOL_NAME,
+                SpringObservationNames.DB_SYSTEM, SpringObservationNames.DB_VECTOR_QUERY_TOP_K,
+                SemanticConventions.ERROR_TYPE, SemanticConventions.ERROR_MESSAGE
         }) {
             if (attrs.containsKey(k)) highlightKeys.add(k);
         }
@@ -191,7 +196,8 @@ public class TraceDetailDialog extends Dialog {
 
         Set<String> remaining = new LinkedHashSet<>(attrs.keySet());
         remaining.removeAll(highlightKeys);
-        remaining.removeIf(k -> k.startsWith("gen_ai.prompt.") || k.startsWith("gen_ai.completion."));
+        remaining.removeIf(attribute -> attribute.startsWith(SemanticConventions.GEN_AI_PROMPT_PREFIX)
+                || attribute.startsWith(SemanticConventions.GEN_AI_COMPLETION_PREFIX));
         if (!remaining.isEmpty()) {
             Div pre = new Div();
             pre.getStyle().set("font-size", "var(--lumo-font-size-xs)")
@@ -213,15 +219,15 @@ public class TraceDetailDialog extends Dialog {
     }
 
     private void addContentBlocks(Div row, Map<String, String> attrs) {
-        String countStr = attrs.get("gen_ai.prompt.count");
+        String countStr = attrs.get(SemanticConventions.GEN_AI_PROMPT_COUNT);
         int count = parseIntSafe(countStr);
         for (int i = 0; i < count; i++) {
-            String role = attrs.get("gen_ai.prompt." + i + ".role");
-            String content = attrs.get("gen_ai.prompt." + i + ".content");
+            String role = attrs.get(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".role");
+            String content = attrs.get(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".content");
             if (role == null && content == null) continue;
             row.add(buildContentBlock("prompt[" + i + "] " + (role == null ? "?" : role), content));
         }
-        String truncated = attrs.get("gen_ai.prompt.truncated_messages");
+        String truncated = attrs.get(SemanticConventions.GEN_AI_PROMPT_TRUNCATED_MESSAGES);
         if (truncated != null && !"0".equals(truncated)) {
             Span hint = new Span("(+ " + truncated + " older messages not captured)");
             hint.getStyle().set("font-size", "var(--lumo-font-size-xs)")
@@ -230,9 +236,9 @@ public class TraceDetailDialog extends Dialog {
                     .set("padding-left", "var(--lumo-space-s)");
             row.add(hint);
         }
-        String complRole = attrs.get("gen_ai.completion.0.role");
-        String complContent = attrs.get("gen_ai.completion.0.content");
-        String toolCalls = attrs.get("gen_ai.completion.0.tool_calls");
+        String complRole = attrs.get(SemanticConventions.GEN_AI_COMPLETION_ROLE);
+        String complContent = attrs.get(SemanticConventions.GEN_AI_COMPLETION_CONTENT);
+        String toolCalls = attrs.get(SemanticConventions.GEN_AI_COMPLETION_TOOL_CALLS);
         if (complRole != null || complContent != null || toolCalls != null) {
             row.add(buildContentBlock("completion " + (complRole == null ? "assistant" : complRole),
                     complContent != null ? complContent : ("tool_calls: " + toolCalls)));

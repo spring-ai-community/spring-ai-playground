@@ -18,6 +18,7 @@ package org.springaicommunity.playground.observability;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.runtime.SandboxGuardMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,8 +38,10 @@ class SandboxGuardMetricsRegistrationTest {
     void aSandboxBlockIsCountedInTheApplicationMeterRegistry() {
         SandboxGuardMetrics.recordBlock("network", "registration-probe");
 
-        Counter blocked = this.meterRegistry.find(SandboxGuardMetrics.COUNTER_NAME)
-                .tags("category", "network", "reason", "registration-probe").counter();
+        Counter blocked = this.meterRegistry.find(PlaygroundConventions.SANDBOX_BLOCKED)
+                .tags(PlaygroundConventions.SANDBOX_CATEGORY, "network", PlaygroundConventions.SANDBOX_REASON,
+                "registration-probe")
+                .counter();
         assertThat(blocked).isNotNull();
         assertThat(blocked.count()).isEqualTo(1.0);
     }

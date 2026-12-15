@@ -23,6 +23,7 @@ import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.Ac
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessResult;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessSettings;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AuthTokenChangedEvent;
+import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AuthTokenChangingEvent;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.ExposurePosture;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.PostureKind;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.Source;
@@ -77,7 +78,8 @@ class McpServerAuthTokenServiceTest {
         assertThat(service.matches("stored-secret-token")).isTrue();
         assertThat(service.matches("Stored-secret-token")).isFalse();
         assertThat(Files.readString(tokenPath())).doesNotContain("stored-secret-token");
-        assertThat(this.publishedEvents).containsExactly(new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
+        assertThat(this.publishedEvents).containsExactly(new AuthTokenChangingEvent(AccessMode.BEARER_TOKEN),
+                new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
 
         McpServerAuthTokenService restarted = newService(null);
         assertThat(restarted.source()).isEqualTo(Source.STORED);
@@ -158,7 +160,8 @@ class McpServerAuthTokenServiceTest {
         assertThat(result.change()).isEqualTo(AccessChange.TOKEN_REQUIRED);
         assertThat(result.token()).hasSizeGreaterThanOrEqualTo(43);
         assertThat(service.matches(result.token())).isTrue();
-        assertThat(this.publishedEvents).containsExactly(new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
+        assertThat(this.publishedEvents).containsExactly(new AuthTokenChangingEvent(AccessMode.BEARER_TOKEN),
+                new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
     }
 
     @Test

@@ -15,12 +15,15 @@
  */
 package org.springaicommunity.playground.observability.ollama;
 
+import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService.InstalledModel;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService.OllamaStatus;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService.RunningModel;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.time.Instant;
 import java.util.List;
@@ -42,18 +45,31 @@ class OllamaMetricsCollectorTest {
                 List.of(new RunningModel("qwen3.5:2b", 2 * GB, 2 * GB, Instant.now()))));
 
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-        new OllamaMetricsCollector(monitor, buffer, meterRegistry).sample();
+        new OllamaMetricsCollector(monitor, buffer, meterRegistry, new MockEnvironment()).sample();
 
         assertThat(buffer.size()).isEqualTo(1);
-        assertThat(meterRegistry.get(OllamaMetricsCollector.UP).gauge().value()).isEqualTo(1.0);
-        assertThat(meterRegistry.get(OllamaMetricsCollector.RUNNING_MODELS).gauge().value()).isEqualTo(1.0);
-        assertThat(meterRegistry.get(OllamaMetricsCollector.INSTALLED_MODELS).gauge().value()).isEqualTo(2.0);
-        assertThat(meterRegistry.get(OllamaMetricsCollector.VRAM_BYTES).gauge().value()).isEqualTo(2.0 * GB);
+        assertThat(meterRegistry.get(PlaygroundConventions.OLLAMA_UP).gauge().value()).isEqualTo(1.0);
+        assertThat(meterRegistry.get(PlaygroundConventions.OLLAMA_MODELS_LOADED).gauge().value()).isEqualTo(1.0);
+        assertThat(meterRegistry.get(PlaygroundConventions.OLLAMA_MODELS_INSTALLED).gauge().value()).isEqualTo(2.0);
+        assertThat(meterRegistry.get(PlaygroundConventions.OLLAMA_VRAM_USAGE).gauge().value()).isEqualTo(2.0 * GB);
+        assertThat(meterRegistry.get(PlaygroundConventions.OLLAMA_UP).gauge().getId().getTags())
+                .containsExactlyInAnyOrder(Tag.of("server.address", "localhost"), Tag.of("server.port", "11434"));
         OllamaMetricsRingBuffer.Sample sample = buffer.snapshotSince(0L).get(0);
         assertThat(sample.reachable()).isTrue();
         assertThat(sample.runningModels()).isEqualTo(1);
         assertThat(sample.totalVramBytes()).isEqualTo(2 * GB);
         assertThat(sample.installedModels()).isEqualTo(2);
+    }
+
+    @Test
+    void serverTagsFollowTheConfiguredBaseUrl() {
+        assertThat(OllamaMetricsCollector.serverTags("https://ollama.example.com"))
+                .containsExactlyInAnyOrder(Tag.of("server.address", "ollama.example.com"),
+                        Tag.of("server.port", "443"));
+        assertThat(OllamaMetricsCollector.serverTags("http://10.0.0.5:8080/"))
+                .containsExactlyInAnyOrder(Tag.of("server.address", "10.0.0.5"), Tag.of("server.port", "8080"));
+        assertThat(OllamaMetricsCollector.serverTags("not a url"))
+                .containsExactlyInAnyOrder(Tag.of("server.address", ""), Tag.of("server.port", ""));
     }
 
     private static InstalledModel installed(String name) {
@@ -68,13 +84,14 @@ class OllamaMetricsCollectorTest {
                 new OllamaStatus(true, true, "0.5.0", List.of(installed("qwen3.5:2b")), List.of()),
                 new OllamaStatus(true, false, null, List.of(), List.of()));
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-        OllamaMetricsCollector collector = new OllamaMetricsCollector(monitor, buffer, meterRegistry);
+        OllamaMetricsCollector collector = new OllamaMetricsCollector(monitor, buffer, meterRegistry,
+                new MockEnvironment());
 
         collector.sample();
         collector.sample();
 
-        assertThat(meterRegistry.get(OllamaMetricsCollector.UP).gauge().value()).isZero();
-        assertThat(meterRegistry.get(OllamaMetricsCollector.INSTALLED_MODELS).gauge().value()).isZero();
+        assertThat(meterRegistry.get(PlaygroundConventions.OLLAMA_UP).gauge().value()).isZero();
+        assertThat(meterRegistry.get(PlaygroundConventions.OLLAMA_MODELS_INSTALLED).gauge().value()).isZero();
         assertThat(buffer.size()).isEqualTo(2);
         assertThat(buffer.snapshotSince(0L).getLast().reachable()).isFalse();
     }
@@ -86,10 +103,10 @@ class OllamaMetricsCollectorTest {
         when(monitor.snapshot()).thenReturn(new OllamaStatus(false, false, null, List.of(), List.of()));
 
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-        new OllamaMetricsCollector(monitor, buffer, meterRegistry).sample();
+        new OllamaMetricsCollector(monitor, buffer, meterRegistry, new MockEnvironment()).sample();
 
         assertThat(buffer.size()).isZero();
-        assertThat(meterRegistry.find(OllamaMetricsCollector.UP).gauge()).isNull();
-        assertThat(meterRegistry.find(OllamaMetricsCollector.INSTALLED_MODELS).gauge()).isNull();
+        assertThat(meterRegistry.find(PlaygroundConventions.OLLAMA_UP).gauge()).isNull();
+        assertThat(meterRegistry.find(PlaygroundConventions.OLLAMA_MODELS_INSTALLED).gauge()).isNull();
     }
 }

@@ -26,11 +26,17 @@
     }
   ],
   "id": null,
-  "uid": "saip-web",
-  "title": "Spring AI Playground - Web Application",
-  "description": "HTTP server metrics of the app and of every shipped server, including the /mcp endpoint.",
+  "uid": "genai-mcp-server",
+  "title": "GenAI Monitoring - MCP Server",
+  "description": "Requests this source handled as an MCP server (mcp.server.operation.duration) by mcp.method.name and tool.",
   "tags": [
-    "spring-ai-playground"
+    "genai-monitoring",
+    "opentelemetry",
+    "genai",
+    "llm",
+    "ai-agents",
+    "mcp",
+    "observability"
   ],
   "editable": true,
   "schemaVersion": 39,
@@ -56,30 +62,7 @@
         "current": {}
       },
       {
-        "name": "source_kind",
-        "label": "Source kind",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${prometheus}"
-        },
-        "refresh": 2,
-        "multi": true,
-        "includeAll": true,
-        "allValue": ".+",
-        "sort": 1,
-        "query": {
-          "query": "label_values(process_uptime_seconds, saip_source_kind)",
-          "refId": "var-source_kind"
-        },
-        "definition": "label_values(process_uptime_seconds, saip_source_kind)",
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      },
-      {
-        "name": "service",
+        "name": "job",
         "label": "Service",
         "type": "query",
         "datasource": {
@@ -91,11 +74,13 @@
         "includeAll": true,
         "allValue": ".+",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
-          "refId": "var-service"
+          "query": "label_values(target_info{}, job)",
+          "refId": "var-job"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
+        "definition": "label_values(target_info{}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -112,13 +97,15 @@
         "refresh": 2,
         "multi": true,
         "includeAll": true,
-        "allValue": ".+",
+        "allValue": ".*",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+          "query": "label_values(target_info{job=~\"$job\"}, instance)",
           "refId": "var-instance"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+        "definition": "label_values(target_info{job=~\"$job\"}, instance)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -129,9 +116,9 @@
   "links": [
     {
       "type": "dashboards",
-      "title": "Spring AI Playground",
+      "title": "GenAI Monitoring",
       "tags": [
-        "spring-ai-playground"
+        "genai-monitoring"
       ],
       "asDropdown": true,
       "includeVars": true,
@@ -141,7 +128,7 @@
   "panels": [
     {
       "type": "stat",
-      "title": "HTTP requests",
+      "title": "Requests handled",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -149,7 +136,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -159,7 +146,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum ((((last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "expr": "round(sum ((((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -208,15 +195,15 @@
     },
     {
       "type": "stat",
-      "title": "5xx",
+      "title": "tools/call",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
       },
       "gridPos": {
-        "x": 4,
+        "x": 6,
         "y": 0,
-        "w": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -226,7 +213,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "round(sum ((((last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", status=~\"5..\"}[$__range]) - ((last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", status=~\"5..\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", status=~\"5..\"}[1d] offset $__range) > min_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", status=~\"5..\"}[$__range])))) or last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", status=~\"5..\"}[$__range])) unless resets(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", status=~\"5..\"}[$__range]) > 0) or increase(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", status=~\"5..\"}[$__range])))",
+          "expr": "round(sum ((((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[$__range]) - ((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[1d] offset $__range) > min_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[$__range])))) or last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[$__range])) unless resets(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[$__range]) > 0) or increase(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -275,15 +262,15 @@
     },
     {
       "type": "stat",
-      "title": "HTTP avg latency",
+      "title": "Request p95",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
       },
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 0,
-        "w": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -293,7 +280,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum(increase(http_server_requests_seconds_sum{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) / sum(increase(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]))",
+          "expr": "histogram_quantile(0.95, round(sum by (le) ((((last_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[$__range]))))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -326,7 +313,6 @@
         },
         "overrides": []
       },
-      "description": "Mean request time. The HTTP timer exports no histogram buckets, so there is no percentile.",
       "options": {
         "reduceOptions": {
           "calcs": [
@@ -343,15 +329,15 @@
     },
     {
       "type": "stat",
-      "title": "Active sessions",
+      "title": "Errors",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
       },
       "gridPos": {
-        "x": 12,
+        "x": 18,
         "y": 0,
-        "w": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -361,7 +347,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum({__name__=~\"tomcat_sessions_active_current(_sessions)?\", service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
+          "expr": "round(sum ((((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) - ((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) > min_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) or last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])) unless resets(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) > 0) or increase(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -409,142 +395,8 @@
       "id": 4
     },
     {
-      "type": "stat",
-      "title": "MCP endpoint requests",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "round(sum ((((last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/mcp.*\"}[$__range]) - ((last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/mcp.*\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/mcp.*\"}[1d] offset $__range) > min_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/mcp.*\"}[$__range])))) or last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/mcp.*\"}[$__range])) unless resets(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/mcp.*\"}[$__range]) > 0) or increase(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/mcp.*\"}[$__range])))",
-          "legendFormat": "",
-          "range": false,
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "-",
-          "mappings": [
-            {
-              "type": "special",
-              "options": {
-                "match": "nan",
-                "result": {
-                  "text": "-"
-                }
-              }
-            }
-          ],
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
-      },
-      "id": 5
-    },
-    {
-      "type": "stat",
-      "title": "Actuator requests",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "gridPos": {
-        "x": 20,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "round(sum ((((last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/actuator.*\"}[$__range]) - ((last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/actuator.*\"}[1d] offset $__range) unless on (service_name, service_instance_id) (last_over_time(process_start_time_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/actuator.*\"}[1d] offset $__range) > min_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/actuator.*\"}[$__range])))) or last_over_time(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/actuator.*\"}[$__range])) unless resets(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/actuator.*\"}[$__range]) > 0) or increase(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", uri=~\"/actuator.*\"}[$__range])))",
-          "legendFormat": "",
-          "range": false,
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "-",
-          "mappings": [
-            {
-              "type": "special",
-              "options": {
-                "match": "nan",
-                "result": {
-                  "text": "-"
-                }
-              }
-            }
-          ],
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
-      },
-      "id": 6
-    },
-    {
       "type": "timeseries",
-      "title": "Requests / s by status",
+      "title": "Requests / 5m by method",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -562,194 +414,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__rate_interval]))",
-          "legendFormat": "{{status}}",
-          "range": true,
-          "instant": false,
-          "interval": "1m"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "-",
-          "mappings": [
-            {
-              "type": "special",
-              "options": {
-                "match": "nan",
-                "result": {
-                  "text": "-"
-                }
-              }
-            }
-          ],
-          "unit": "reqps",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 7
-    },
-    {
-      "type": "timeseries",
-      "title": "Requests / s by URI (top 10)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 4,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "topk(10, sum by (uri) (rate(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__rate_interval])))",
-          "legendFormat": "{{uri}}",
-          "range": true,
-          "instant": false,
-          "interval": "1m"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "-",
-          "mappings": [
-            {
-              "type": "special",
-              "options": {
-                "match": "nan",
-                "result": {
-                  "text": "-"
-                }
-              }
-            }
-          ],
-          "unit": "reqps",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 8
-    },
-    {
-      "type": "timeseries",
-      "title": "Avg latency by URI (top 10)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 12,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "topk(10, sum by (uri) (rate(http_server_requests_seconds_sum{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__rate_interval])) / sum by (uri) (rate(http_server_requests_seconds_count{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__rate_interval])))",
-          "legendFormat": "{{uri}}",
-          "range": true,
-          "instant": false,
-          "interval": "1m"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "-",
-          "mappings": [
-            {
-              "type": "special",
-              "options": {
-                "match": "nan",
-                "result": {
-                  "text": "-"
-                }
-              }
-            }
-          ],
-          "unit": "s",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 9
-    },
-    {
-      "type": "timeseries",
-      "title": "Sessions",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 12,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "sum by (service_name, service_instance_id) ({__name__=~\"tomcat_sessions_active_current(_sessions)?\", service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
-          "legendFormat": "{{service_name}}",
+          "expr": "round(sum by (mcp_method_name) ((((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m]) - ((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) > min_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m])))) or last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m])) unless resets(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m]) > 0) or increase(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m])))",
+          "legendFormat": "{{mcp_method_name}}",
           "range": true,
           "instant": false
         }
@@ -787,7 +453,253 @@
           "sort": "desc"
         }
       },
-      "id": 10
+      "id": 5
+    },
+    {
+      "type": "timeseries",
+      "title": "p95 by method",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, round(sum by (mcp_method_name, le) ((((last_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[5m]) - ((last_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) > min_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[5m])))) or last_over_time(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[5m])) unless resets(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[5m]) > 0) or increase(mcp_server_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\"}[5m]))))",
+          "legendFormat": "{{mcp_method_name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 6
+    },
+    {
+      "type": "timeseries",
+      "title": "tools/call / 5m by tool",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (gen_ai_tool_name) ((((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[5m]) - ((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[1d] offset 5m) > min_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[5m])))) or last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[5m])) unless resets(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[5m]) > 0) or increase(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", mcp_method_name=\"tools/call\"}[5m])))",
+          "legendFormat": "{{gen_ai_tool_name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 7
+    },
+    {
+      "type": "timeseries",
+      "title": "Errors / 5m by method and error type",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (mcp_method_name, error_type) ((((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[5m]) - ((last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset 5m) > min_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[5m])))) or last_over_time(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[5m])) unless resets(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[5m]) > 0) or increase(mcp_server_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[5m])))",
+          "legendFormat": "{{mcp_method_name}} {{error_type}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 8
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP requests / s to /mcp",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (http_response_status_code) (rate(http_server_request_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", http_route=~\"/mcp.*\"}[$__rate_interval]))",
+          "legendFormat": "{{http_response_status_code}}",
+          "range": true,
+          "instant": false,
+          "interval": "1m"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "description": "http.server.request.duration of the Streamable HTTP endpoint.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 9
     }
   ]
 }

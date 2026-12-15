@@ -19,6 +19,7 @@ import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -37,8 +38,6 @@ import java.util.Optional;
 
 @Component
 public class DeniedToolCallRecorder {
-
-    public static final String HITL_OUTCOME = "saip.hitl.outcome";
 
     private static final String EMPTY_ARGUMENTS = "{}";
     private static final ToolCallingObservationConvention CONVENTION = new DefaultToolCallingObservationConvention();
@@ -59,9 +58,19 @@ public class DeniedToolCallRecorder {
     }
 
     public void recordChatAnswer(String toolName, String toolCallId, String argumentsJson) {
+        startChatAnswer(toolName, toolCallId, argumentsJson).stop();
+    }
+
+    public Observation startChatAnswer(String toolName, String toolCallId, String argumentsJson) {
         ToolCallingObservationContext context = chatContext(toolName, toolCallId, argumentsJson);
-        ToolCallingObservationDocumentation.TOOL_CALL
-                .observation(null, CONVENTION, () -> context, this.observationRegistry).start().stop();
+        return ToolCallingObservationDocumentation.TOOL_CALL
+                .observation(null, CONVENTION, () -> context, this.observationRegistry).start();
+    }
+
+    public void finishChatAnswer(Observation observation, String refusal) {
+        if (observation == null) return;
+        if (refusal != null) observation.highCardinalityKeyValue(PlaygroundConventions.HITL_OUTCOME, refusal);
+        observation.stop();
     }
 
     private ToolCallingObservationContext chatContext(String toolName, String toolCallId, String argumentsJson) {
@@ -79,7 +88,7 @@ public class DeniedToolCallRecorder {
     private Observation observation(ToolCallingObservationContext context, String outcome) {
         return ToolCallingObservationDocumentation.TOOL_CALL
                 .observation(null, CONVENTION, () -> context, this.observationRegistry)
-                .highCardinalityKeyValue(HITL_OUTCOME, outcome);
+                .highCardinalityKeyValue(PlaygroundConventions.HITL_OUTCOME, outcome);
     }
 
     private ToolCallingObservationContext.Builder contextOf(String toolName, String argumentsJson) {

@@ -22,7 +22,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springaicommunity.playground.service.mcp.risk.McpRiskMdcKeys;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.observation.ToolCallingObservationContext;
@@ -83,7 +83,7 @@ class DeniedToolCallRecorderTest {
             assertThat(context.getToolDefinition().description()).isEqualTo("Writes a file");
             assertThat(context.getToolCallId()).isEqualTo("call-1");
             assertThat(context.getToolCallArguments()).isEqualTo("{\"path\":\"/tmp/x\"}");
-            assertThat(value(context, DeniedToolCallRecorder.HITL_OUTCOME)).isEqualTo("declined");
+            assertThat(value(context, PlaygroundConventions.HITL_OUTCOME)).isEqualTo("declined");
             assertThat(value(context, ExternalClientToolCallObserver.CALLER_VIA)).isNull();
             assertThat(context.getError()).isNull();
         });
@@ -97,7 +97,20 @@ class DeniedToolCallRecorderTest {
             assertThat(context.getName()).isEqualTo("spring.ai.tool");
             assertThat(context.getToolDefinition().name()).isEqualTo("askUserChoice");
             assertThat(context.getToolCallId()).isEqualTo("call-2");
-            assertThat(value(context, DeniedToolCallRecorder.HITL_OUTCOME)).isNull();
+            assertThat(value(context, PlaygroundConventions.HITL_OUTCOME)).isNull();
+        });
+    }
+
+    @Test
+    void chatAnswerSpanCoversTheWaitAndCarriesARefusal() {
+        Observation span = recorder.startChatAnswer("askUserChoice", "call-3", "{\"question\":\"Which city?\"}");
+
+        assertThat(stopped).isEmpty();
+        recorder.finishChatAnswer(span, "dismissed");
+
+        assertThat(stopped).singleElement().isInstanceOfSatisfying(ToolCallingObservationContext.class, context -> {
+            assertThat(context.getToolCallId()).isEqualTo("call-3");
+            assertThat(value(context, PlaygroundConventions.HITL_OUTCOME)).isEqualTo("dismissed");
         });
     }
 
@@ -110,7 +123,7 @@ class DeniedToolCallRecorderTest {
         assertThat(stopped).singleElement().isInstanceOfSatisfying(ToolCallingObservationContext.class, context -> {
             assertThat(context.getToolDefinition().name()).isEqualTo("ghostTool");
             assertThat(context.getToolCallArguments()).isEqualTo("{}");
-            assertThat(value(context, DeniedToolCallRecorder.HITL_OUTCOME)).isEqualTo("timeout");
+            assertThat(value(context, PlaygroundConventions.HITL_OUTCOME)).isEqualTo("timeout");
         });
     }
 
@@ -122,10 +135,10 @@ class DeniedToolCallRecorderTest {
         assertThat(stopped).singleElement().isInstanceOfSatisfying(ToolCallingObservationContext.class, context -> {
             assertThat(context.getToolDefinition().name()).isEqualTo("team_sum");
             assertThat(context.getToolCallArguments()).isEqualTo("{\"a\":1}");
-            assertThat(value(context, DeniedToolCallRecorder.HITL_OUTCOME)).isEqualTo("denied");
+            assertThat(value(context, PlaygroundConventions.HITL_OUTCOME)).isEqualTo("denied");
             assertThat(value(context, ExternalClientToolCallObserver.CALLER_VIA))
-                    .isEqualTo(McpRiskMdcKeys.VIA_MCP_SERVER);
-            assertThat(value(context, ExternalClientToolCallObserver.CALLER_CLIENT)).isEqualTo("cursor");
+                    .isEqualTo(PlaygroundConventions.VIA_MCP_SERVER);
+            assertThat(value(context, PlaygroundConventions.MCP_CLIENT)).isEqualTo("cursor");
         });
     }
 }

@@ -49,6 +49,8 @@ public class McpServerAuthTokenService {
 
     public enum Source { NONE, CONFIGURATION, STORED, UNREADABLE }
 
+    public record AuthTokenChangingEvent(AccessMode accessMode) {}
+
     public record AuthTokenChangedEvent(AccessMode accessMode) {}
 
     public record AccessSettings(AccessMode mode, String token) {
@@ -161,6 +163,7 @@ public class McpServerAuthTokenService {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        this.eventPublisher.publishEvent(new AuthTokenChangingEvent(AccessMode.BEARER_TOKEN));
         this.state = new State(Source.STORED, trimmedToken);
         this.eventPublisher.publishEvent(new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
     }
@@ -172,6 +175,7 @@ public class McpServerAuthTokenService {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        this.eventPublisher.publishEvent(new AuthTokenChangingEvent(AccessMode.NONE));
         this.state = new State(Source.NONE, null);
         this.eventPublisher.publishEvent(new AuthTokenChangedEvent(AccessMode.NONE));
     }

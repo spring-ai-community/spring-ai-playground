@@ -15,6 +15,8 @@
  */
 package org.springaicommunity.playground.observability.source;
 
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.identity.DeviceIdProvider;
 import org.springaicommunity.playground.service.mcp.bundle.BundleHome;
@@ -47,15 +49,6 @@ public record SourceIdentity(String namespace, String name, String instanceId, K
     public static final String ENVIRONMENT_PROPERTY = PROPERTY_PREFIX + ".environment";
     public static final String SHIPYARD_SERVER_PROPERTY = PROPERTY_PREFIX + ".shipyard-server";
     public static final String SHIPYARD_TARGET_PROPERTY = PROPERTY_PREFIX + ".shipyard-target";
-
-    public static final String SERVICE_NAMESPACE = "service.namespace";
-    public static final String SERVICE_NAME = "service.name";
-    public static final String SERVICE_INSTANCE_ID = "service.instance.id";
-    public static final String SERVICE_VERSION = "service.version";
-    public static final String SOURCE_KIND = "saip.source.kind";
-    public static final String DEPLOYMENT_ENVIRONMENT = "deployment.environment.name";
-    public static final String SHIPYARD_SERVER = "saip.shipyard.server";
-    public static final String SHIPYARD_TARGET = "saip.shipyard.target";
 
     public static final String SHIPYARD_TARGET_ENV = "SAIP_SHIPYARD_TARGET";
     public static final String INSTANCE_ID_ENV = "SAIP_SOURCE_INSTANCE_ID";
@@ -105,16 +98,17 @@ public record SourceIdentity(String namespace, String name, String instanceId, K
             DeviceIdProvider deviceIdProvider) {
         Map<String, String> otelAttributes = otelResourceAttributes(systemEnvironment);
         Kind kind = Kind.parse(environment.getProperty(KIND_PROPERTY));
-        String name = firstNonBlank(environment.getProperty(NAME_PROPERTY), otelAttributes.get(SERVICE_NAME),
+        String name = firstNonBlank(environment.getProperty(NAME_PROPERTY),
+                otelAttributes.get(SemanticConventions.SERVICE_NAME),
                 environment.getProperty("spring.application.name"), NAMESPACE);
         String instanceId = firstNonBlank(environment.getProperty(INSTANCE_ID_PROPERTY),
-                otelAttributes.get(SERVICE_INSTANCE_ID));
+                otelAttributes.get(SemanticConventions.SERVICE_INSTANCE_ID));
         if (instanceId == null) instanceId = defaultInstanceId(environment, kind, deviceIdProvider);
         String deployment = firstNonBlank(environment.getProperty(ENVIRONMENT_PROPERTY),
-                otelAttributes.get(DEPLOYMENT_ENVIRONMENT));
-        return new SourceIdentity(firstNonBlank(otelAttributes.get(SERVICE_NAMESPACE), NAMESPACE), name,
-                instanceId, kind, deployment, environment.getProperty(SHIPYARD_SERVER_PROPERTY),
-                environment.getProperty(SHIPYARD_TARGET_PROPERTY));
+                otelAttributes.get(SemanticConventions.DEPLOYMENT_ENVIRONMENT_NAME));
+        String namespace = firstNonBlank(otelAttributes.get(SemanticConventions.SERVICE_NAMESPACE), NAMESPACE);
+        return new SourceIdentity(namespace, name, instanceId, kind, deployment,
+                environment.getProperty(SHIPYARD_SERVER_PROPERTY), environment.getProperty(SHIPYARD_TARGET_PROPERTY));
     }
 
     public static SourceIdentity forShippedServer(String server, String target, String environment) {
@@ -140,13 +134,13 @@ public record SourceIdentity(String namespace, String name, String instanceId, K
 
     public Map<String, String> attributes() {
         Map<String, String> attributes = new LinkedHashMap<>();
-        attributes.put(SERVICE_NAMESPACE, this.namespace);
-        attributes.put(SERVICE_NAME, this.name);
-        attributes.put(SERVICE_INSTANCE_ID, this.instanceId);
-        attributes.put(SOURCE_KIND, this.kind.label());
-        attributes.put(DEPLOYMENT_ENVIRONMENT, this.environment);
-        if (this.shipyardServer != null) attributes.put(SHIPYARD_SERVER, this.shipyardServer);
-        if (this.shipyardTarget != null) attributes.put(SHIPYARD_TARGET, this.shipyardTarget);
+        attributes.put(SemanticConventions.SERVICE_NAMESPACE, this.namespace);
+        attributes.put(SemanticConventions.SERVICE_NAME, this.name);
+        attributes.put(SemanticConventions.SERVICE_INSTANCE_ID, this.instanceId);
+        attributes.put(PlaygroundConventions.SOURCE_KIND, this.kind.label());
+        attributes.put(SemanticConventions.DEPLOYMENT_ENVIRONMENT_NAME, this.environment);
+        if (this.shipyardServer != null) attributes.put(PlaygroundConventions.SHIPYARD_SERVER, this.shipyardServer);
+        if (this.shipyardTarget != null) attributes.put(PlaygroundConventions.SHIPYARD_TARGET, this.shipyardTarget);
         attributes.values().removeIf(value -> value == null);
         return attributes;
     }
@@ -177,7 +171,9 @@ public record SourceIdentity(String namespace, String name, String instanceId, K
             }
         }
         String serviceName = systemEnvironment.apply(OTEL_SERVICE_NAME);
-        if (serviceName != null && !serviceName.isBlank()) attributes.put(SERVICE_NAME, serviceName.trim());
+        if (serviceName != null && !serviceName.isBlank()) {
+            attributes.put(SemanticConventions.SERVICE_NAME, serviceName.trim());
+        }
         return attributes;
     }
 

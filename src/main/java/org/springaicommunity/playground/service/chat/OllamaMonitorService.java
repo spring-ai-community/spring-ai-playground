@@ -39,7 +39,7 @@ import java.util.Locale;
 public class OllamaMonitorService {
 
     private static final Logger logger = LoggerFactory.getLogger(OllamaMonitorService.class);
-    private static final String DEFAULT_BASE_URL = "http://localhost:11434";
+    public static final String DEFAULT_BASE_URL = "http://localhost:11434";
     private static final Duration TIMEOUT = Duration.ofSeconds(3);
 
     private final ObjectProvider<ChatModel> chatModelProvider;

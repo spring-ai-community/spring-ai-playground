@@ -23,6 +23,7 @@ import io.modelcontextprotocol.client.transport.customizer.McpSyncHttpClientRequ
 import io.modelcontextprotocol.common.McpTransportContext;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import reactor.core.publisher.Mono;
 
 import java.net.http.HttpRequest;
@@ -37,10 +38,10 @@ public class McpTracePropagation {
 
     public static final String TRACEPARENT = "traceparent";
     static final String BAGGAGE = "baggage";
-    static final String MCP_METHOD_NAME = "mcp.method.name";
-    static final String GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
-    static final String GEN_AI_TOOL_NAME = "gen_ai.tool.name";
-    static final String ERROR_TYPE = "error.type";
+    static final String MCP_METHOD_NAME = SemanticConventions.MCP_METHOD_NAME;
+    static final String GEN_AI_OPERATION_NAME = SemanticConventions.GEN_AI_OPERATION_NAME;
+    static final String GEN_AI_TOOL_NAME = SemanticConventions.GEN_AI_TOOL_NAME;
+    static final String ERROR_TYPE = SemanticConventions.ERROR_TYPE;
     static final String EXECUTE_TOOL_OPERATION = "execute_tool";
     private static final int TRACE_ID_PART = 1;
     private static final int TRACEPARENT_PARTS = 4;

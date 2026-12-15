@@ -17,6 +17,7 @@ package org.springaicommunity.playground.observability.source;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.identity.DeviceIdProvider;
 import org.springaicommunity.playground.service.mcp.bundle.BundleHome;
 import org.springframework.mock.env.MockEnvironment;
@@ -148,9 +149,8 @@ class SourceIdentityTest {
                 Map.entry(SourceIdentity.ENVIRONMENT_ENV, "staging"));
         SourceIdentity unnamed = SourceIdentity.forShippedServer("cafe-desk", "local", null);
         assertThat(unnamed.environment()).isNull();
-        assertThat(unnamed.attributes()).doesNotContainKey(SourceIdentity.DEPLOYMENT_ENVIRONMENT);
+        assertThat(unnamed.attributes()).doesNotContainKey(SemanticConventions.DEPLOYMENT_ENVIRONMENT_NAME);
     }
-
 
     @Test
     void aServerRunByAnAppCarriesThatAppsMarkSoTwoAppsShippingTheSameNameStayApart() {

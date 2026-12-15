@@ -27,10 +27,12 @@
   ],
   "id": null,
   "uid": "saip-ollama",
-  "title": "Spring AI Playground - Ollama Runtime",
-  "description": "The saip.ollama.* gauges: reachability, loaded and installed model counts and VRAM. Only a process whose chat model runs on Ollama reports them, so model-free Shipyard servers are not listed. The per-model list of the app's Ollama tab is not exported.",
+  "title": "Spring AI Playground - Ollama",
+  "description": "Reachability, loaded and installed models and VRAM of the Ollama server each Spring AI Playground source uses for its chat model (saip.ollama.*), split by server.address and server.port. Ollama's model calls and tokens are standard metrics, on GenAI Monitoring - Models.",
   "tags": [
-    "spring-ai-playground"
+    "spring-ai-playground",
+    "opentelemetry",
+    "spring-ai"
   ],
   "editable": true,
   "schemaVersion": 39,
@@ -68,18 +70,20 @@
         "includeAll": true,
         "allValue": ".+",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds, saip_source_kind)",
+          "query": "label_values(target_info, saip_source_kind)",
           "refId": "var-source_kind"
         },
-        "definition": "label_values(process_uptime_seconds, saip_source_kind)",
+        "definition": "label_values(target_info, saip_source_kind)",
         "current": {
           "text": "All",
           "value": "$__all"
         }
       },
       {
-        "name": "service",
+        "name": "job",
         "label": "Service",
         "type": "query",
         "datasource": {
@@ -91,11 +95,13 @@
         "includeAll": true,
         "allValue": ".+",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
-          "refId": "var-service"
+          "query": "label_values(target_info{saip_source_kind=~\"$source_kind\"}, job)",
+          "refId": "var-job"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
+        "definition": "label_values(target_info{saip_source_kind=~\"$source_kind\"}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -112,13 +118,15 @@
         "refresh": 2,
         "multi": true,
         "includeAll": true,
-        "allValue": ".+",
+        "allValue": ".*",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+          "query": "label_values(target_info{saip_source_kind=~\"$source_kind\", job=~\"$job\"}, instance)",
           "refId": "var-instance"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+        "definition": "label_values(target_info{saip_source_kind=~\"$source_kind\", job=~\"$job\"}, instance)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -132,6 +140,16 @@
       "title": "Spring AI Playground",
       "tags": [
         "spring-ai-playground"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    },
+    {
+      "type": "dashboards",
+      "title": "GenAI Monitoring",
+      "tags": [
+        "genai-monitoring"
       ],
       "asDropdown": true,
       "includeVars": true,
@@ -159,8 +177,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max by (service_name, service_instance_id) (saip_ollama_up{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
-          "legendFormat": "{{service_name}}",
+          "expr": "max by (job, instance, server_address, server_port) (saip_ollama_up{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
+          "legendFormat": "{{server_address}}:{{server_port}} ({{job}})",
           "range": false,
           "instant": true
         }
@@ -234,7 +252,7 @@
     },
     {
       "type": "stat",
-      "title": "Models running",
+      "title": "Models loaded",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -252,8 +270,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max by (service_name, service_instance_id) (saip_ollama_models_running{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
-          "legendFormat": "{{service_name}}",
+          "expr": "max by (job, instance, server_address, server_port) (saip_ollama_models_loaded{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
+          "legendFormat": "{{server_address}}:{{server_port}} ({{job}})",
           "range": false,
           "instant": true
         }
@@ -319,8 +337,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max by (service_name, service_instance_id) (saip_ollama_models_installed{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
-          "legendFormat": "{{service_name}}",
+          "expr": "max by (job, instance, server_address, server_port) (saip_ollama_models_installed{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
+          "legendFormat": "{{server_address}}:{{server_port}} ({{job}})",
           "range": false,
           "instant": true
         }
@@ -386,8 +404,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max by (service_name, service_instance_id) (saip_ollama_vram_bytes{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
-          "legendFormat": "{{service_name}}",
+          "expr": "max by (job, instance, server_address, server_port) (saip_ollama_vram_usage_bytes{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
+          "legendFormat": "{{server_address}}:{{server_port}} ({{job}})",
           "range": false,
           "instant": true
         }
@@ -453,8 +471,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "saip_ollama_vram_bytes{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}",
-          "legendFormat": "{{service_name}}",
+          "expr": "max by (job, instance, server_address, server_port) (saip_ollama_vram_usage_bytes{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
+          "legendFormat": "{{server_address}}:{{server_port}} ({{job}})",
           "range": true,
           "instant": false
         }
@@ -496,7 +514,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Models running",
+      "title": "Models loaded",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -514,8 +532,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "saip_ollama_models_running{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}",
-          "legendFormat": "{{service_name}}",
+          "expr": "max by (job, instance, server_address, server_port) (saip_ollama_models_loaded{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
+          "legendFormat": "{{server_address}}:{{server_port}} ({{job}})",
           "range": true,
           "instant": false
         }
@@ -554,6 +572,67 @@
         }
       },
       "id": 6
+    },
+    {
+      "type": "timeseries",
+      "title": "Up",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "max by (job, instance, server_address, server_port) (saip_ollama_up{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"})",
+          "legendFormat": "{{server_address}}:{{server_port}} ({{job}})",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 7
     }
   ]
 }

@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.observability;
 
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import reactor.core.Disposable;
 
 import java.util.LinkedHashSet;
@@ -176,7 +177,7 @@ class ObservabilityRingBufferTest {
         ObservabilityRingBuffer buffer = new ObservabilityRingBuffer(props);
 
         buffer.add(traceWithSpans("t-root", 0,
-                List.of(new SpanRecord("root-span", null, ObservabilityCollector.ROOT_SPAN_NAME,
+                List.of(new SpanRecord("root-span", null, SpringObservationNames.CHAT_CLIENT,
                         System.currentTimeMillis(), 10L, TraceRecord.STATUS_OK, Map.of()))));
         for (int i = 0; i < 20; i++) {
             buffer.add(makeTrace("filler-" + i));
@@ -223,15 +224,15 @@ class ObservabilityRingBufferTest {
     }
 
     private static SpanRecord toolSpan(String spanId, String toolName) {
-        return new SpanRecord(spanId, null, ObservabilityCollector.TOOL_SPAN_NAME,
+        return new SpanRecord(spanId, null, SpringObservationNames.TOOL,
                 System.currentTimeMillis(), 5L, TraceRecord.STATUS_OK,
                 Map.of("gen_ai.tool.name", toolName));
     }
 
     private static SpanRecord toolSpanWithCallId(String spanId, String toolName, String callId) {
-        return new SpanRecord(spanId, null, ObservabilityCollector.TOOL_SPAN_NAME,
+        return new SpanRecord(spanId, null, SpringObservationNames.TOOL,
                 System.currentTimeMillis(), 5L, TraceRecord.STATUS_OK,
-                Map.of("gen_ai.tool.name", toolName, ObservabilityCollector.TOOL_CALL_ID_ATTR, callId));
+                Map.of("gen_ai.tool.name", toolName, SpringObservationNames.TOOL_CALL_ID, callId));
     }
 
     private static TraceRecord traceWithSpans(String traceId, int toolCallCount, List<SpanRecord> spans) {

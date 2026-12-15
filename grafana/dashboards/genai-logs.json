@@ -32,11 +32,17 @@
     }
   ],
   "id": null,
-  "uid": "saip-logs",
-  "title": "Spring AI Playground - Logs",
-  "description": "Log records exported over OTLP, with their MDC keys as attributes.",
+  "uid": "genai-logs",
+  "title": "GenAI Monitoring - Logs",
+  "description": "Log records exported over OTLP, selected by service.name and service.instance.id.",
   "tags": [
-    "spring-ai-playground"
+    "genai-monitoring",
+    "opentelemetry",
+    "genai",
+    "llm",
+    "ai-agents",
+    "mcp",
+    "observability"
   ],
   "editable": true,
   "schemaVersion": 39,
@@ -73,30 +79,7 @@
         "current": {}
       },
       {
-        "name": "source_kind",
-        "label": "Source kind",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${prometheus}"
-        },
-        "refresh": 2,
-        "multi": true,
-        "includeAll": true,
-        "allValue": ".+",
-        "sort": 1,
-        "query": {
-          "query": "label_values(process_uptime_seconds, saip_source_kind)",
-          "refId": "var-source_kind"
-        },
-        "definition": "label_values(process_uptime_seconds, saip_source_kind)",
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      },
-      {
-        "name": "service",
+        "name": "job",
         "label": "Service",
         "type": "query",
         "datasource": {
@@ -108,11 +91,13 @@
         "includeAll": true,
         "allValue": ".+",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
-          "refId": "var-service"
+          "query": "label_values(target_info{}, job)",
+          "refId": "var-job"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
+        "definition": "label_values(target_info{}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -129,13 +114,40 @@
         "refresh": 2,
         "multi": true,
         "includeAll": true,
-        "allValue": ".+",
+        "allValue": ".*",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+          "query": "label_values(target_info{job=~\"$job\"}, instance)",
           "refId": "var-instance"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+        "definition": "label_values(target_info{job=~\"$job\"}, instance)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "service",
+        "label": "service.name",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "sort": 1,
+        "regex": "/^(?:.*\\/)?([^\\/]+)$/",
+        "hide": 2,
+        "query": {
+          "query": "label_values(target_info{job=~\"$job\"}, job)",
+          "refId": "var-service"
+        },
+        "definition": "label_values(target_info{job=~\"$job\"}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -156,9 +168,9 @@
   "links": [
     {
       "type": "dashboards",
-      "title": "Spring AI Playground",
+      "title": "GenAI Monitoring",
       "tags": [
-        "spring-ai-playground"
+        "genai-monitoring"
       ],
       "asDropdown": true,
       "includeVars": true,
@@ -186,7 +198,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "sum by (detected_level) (rate({service_name=~`${service:regex}`} | service_instance_id=~`${instance:regex}` | saip_source_kind=~`${source_kind:regex}` [$__auto]))",
+          "expr": "sum by (detected_level) (rate({service_name=~`${service:regex}`, service_instance_id=~`${instance:regex}`} [$__auto]))",
           "legendFormat": "{{detected_level}}",
           "queryType": "range"
         }
@@ -307,7 +319,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "{service_name=~`${service:regex}`} | service_instance_id=~`${instance:regex}` | saip_source_kind=~`${source_kind:regex}` |~ \"$search\"",
+          "expr": "{service_name=~`${service:regex}`, service_instance_id=~`${instance:regex}`} |~ \"$search\"",
           "queryType": "range"
         }
       ],

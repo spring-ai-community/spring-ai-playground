@@ -17,29 +17,32 @@ package org.springaicommunity.playground.observability.ollama;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService.OllamaStatus;
+import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Component
 public class OllamaMetricsCollector {
 
-    public static final String UP = "saip.ollama.up";
-    public static final String RUNNING_MODELS = "saip.ollama.models.running";
-    public static final String INSTALLED_MODELS = "saip.ollama.models.installed";
-    public static final String VRAM_BYTES = "saip.ollama.vram.bytes";
+    static final String BASE_URL_PROPERTY = "spring.ai.ollama.base-url";
 
     private static final Logger logger = LoggerFactory.getLogger(OllamaMetricsCollector.class);
 
     private final OllamaMonitorService monitor;
     private final OllamaMetricsRingBuffer buffer;
     private final MeterRegistry meterRegistry;
+    private final Environment environment;
     private final AtomicBoolean gaugesRegistered = new AtomicBoolean();
     private final AtomicLong up = new AtomicLong();
     private final AtomicLong runningModels = new AtomicLong();
@@ -47,10 +50,11 @@ public class OllamaMetricsCollector {
     private final AtomicLong vramBytes = new AtomicLong();
 
     public OllamaMetricsCollector(OllamaMonitorService monitor, OllamaMetricsRingBuffer buffer,
-            MeterRegistry meterRegistry) {
+            MeterRegistry meterRegistry, Environment environment) {
         this.monitor = monitor;
         this.buffer = buffer;
         this.meterRegistry = meterRegistry;
+        this.environment = environment;
     }
 
     @Scheduled(fixedDelayString = "${spring.ai.playground.observability.ollama-metrics-sample-ms:5000}",
@@ -71,19 +75,38 @@ public class OllamaMetricsCollector {
 
     private void registerGauges() {
         if (!this.gaugesRegistered.compareAndSet(false, true)) return;
-        Gauge.builder(UP, this.up, AtomicLong::get)
+        Tags server = serverTags(
+                this.environment.getProperty(BASE_URL_PROPERTY, OllamaMonitorService.DEFAULT_BASE_URL));
+        Gauge.builder(PlaygroundConventions.OLLAMA_UP, this.up, AtomicLong::get)
+                .tags(server)
                 .description("1 when the configured Ollama runtime answers, 0 otherwise")
                 .register(this.meterRegistry);
-        Gauge.builder(RUNNING_MODELS, this.runningModels, AtomicLong::get)
+        Gauge.builder(PlaygroundConventions.OLLAMA_MODELS_LOADED, this.runningModels, AtomicLong::get)
+                .tags(server)
                 .description("Models currently loaded in the Ollama runtime")
                 .register(this.meterRegistry);
-        Gauge.builder(INSTALLED_MODELS, this.installedModels, AtomicLong::get)
+        Gauge.builder(PlaygroundConventions.OLLAMA_MODELS_INSTALLED, this.installedModels, AtomicLong::get)
+                .tags(server)
                 .description("Models installed in the Ollama runtime")
                 .register(this.meterRegistry);
-        Gauge.builder(VRAM_BYTES, this.vramBytes, AtomicLong::get)
+        Gauge.builder(PlaygroundConventions.OLLAMA_VRAM_USAGE, this.vramBytes, AtomicLong::get)
+                .tags(server)
                 .baseUnit("bytes")
                 .description("VRAM held by the models loaded in the Ollama runtime")
                 .register(this.meterRegistry);
+    }
+
+    static Tags serverTags(String baseUrl) {
+        URI uri;
+        try {
+            uri = URI.create(baseUrl.trim());
+        } catch (IllegalArgumentException e) {
+            return Tags.of(SemanticConventions.SERVER_ADDRESS, "", SemanticConventions.SERVER_PORT, "");
+        }
+        String host = uri.getHost() == null ? "" : uri.getHost();
+        int port = uri.getPort() >= 0 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+        return Tags.of(SemanticConventions.SERVER_ADDRESS, host, SemanticConventions.SERVER_PORT,
+                host.isEmpty() ? "" : String.valueOf(port));
     }
 
     private void publish(OllamaStatus status) {

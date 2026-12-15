@@ -143,7 +143,7 @@ public class McpTab extends BaseDashboardTab {
                         serverStatusBar),
                 DashboardLayout.chartCard("Lifecycle events by transport class",
                         "stdio (process) vs remote (network) - connect / disconnect / error / auth",
-                        "Counter saip.mcp.server.lifecycle aggregated per outcome x {STDIO, remote}. " +
+                        "Counter saip.mcp.connection aggregated per outcome x {STDIO, remote}. " +
                                 "STDIO failures are process crashes; remote are network drops + reconnects.",
                         lifecycleStacked),
                 DashboardLayout.chartCard("Callers",

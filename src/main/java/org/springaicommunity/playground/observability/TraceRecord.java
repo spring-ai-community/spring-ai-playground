@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.observability;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 
 import java.util.List;
 import java.util.Map;
@@ -52,7 +53,7 @@ public record TraceRecord(
 
     public boolean toolOnly() {
         return this.provider == null && this.model == null && this.spans != null && !this.spans.isEmpty()
-                && this.spans.stream().allMatch(span -> ObservabilityCollector.TOOL_SPAN_NAME.equals(span.name()));
+                && this.spans.stream().allMatch(span -> SpringObservationNames.TOOL.equals(span.name()));
     }
 
     static String firstNonBlank(String a, String b) {

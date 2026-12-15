@@ -23,6 +23,7 @@ import org.springaicommunity.playground.observability.AuditJournal;
 import org.springaicommunity.playground.observability.BoundedRingBuffer;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer.RiskEvent;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -67,9 +68,11 @@ public class ManagementAuditLog extends BoundedRingBuffer<ManagementAuditLog.Ent
     public void record(Entry entry) {
         addWithEviction(entry);
         this.journal.append(AuditJournal.MANAGEMENT, entry);
-        logger.info("mgmt.call client={} tool={} level={} outcome={} durationMs={} summary={}", entry.client(),
-                entry.tool(), entry.level(), entry.outcome(), entry.durationMs(), entry.summary());
-        this.meterRegistry.counter("saip.mgmt.call", "tool", entry.tool(), "outcome", entry.outcome().name())
+        logger.info("mgmt.call client={} tool={} level={} outcome={} durationMs={}", entry.client(), entry.tool(),
+                entry.level(), entry.outcome(), entry.durationMs());
+        this.meterRegistry.counter(PlaygroundConventions.MANAGEMENT_CALL, PlaygroundConventions.MANAGEMENT_TOOL,
+                entry.tool(),
+                PlaygroundConventions.MANAGEMENT_OUTCOME, entry.outcome().name())
                 .increment();
         if (entry.level() != ApprovalLevel.READ || entry.outcome() != ManagementOutcome.OK) {
             this.riskEvents.record(new RiskEvent(entry.epochMs(), RISK_EVENT_TYPE, severityOf(entry),

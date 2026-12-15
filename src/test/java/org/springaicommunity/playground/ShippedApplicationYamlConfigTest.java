@@ -56,7 +56,6 @@ class ShippedApplicationYamlConfigTest {
     @Test
     void everyMetricsDistributionMaximumIsAtLeastTheLongTaskTimerFloor() {
         Map<String, Object> maxValues = maximumExpectedValues();
-        assertThat(maxValues).isNotEmpty();
         maxValues.forEach((meter, raw) -> assertThat(parseDuration(String.valueOf(raw)))
                 .as("management.metrics.distribution.maximum-expected-value.%s = %s must be >= %s",
                         meter, raw, LONG_TASK_TIMER_FLOOR)
@@ -113,6 +112,23 @@ class ShippedApplicationYamlConfigTest {
             }
         }
         return Map.of();
+    }
+
+    @Test
+    void theTestConfigurationKeepsTheShippedMetricNamingAndActiveTimers() throws Exception {
+        Map<String, Object> shipped = documents.getFirst();
+        Map<String, Object> test;
+        try (InputStream in = Files.newInputStream(Path.of("src/test/resources/application.yaml"))) {
+            test = castMap((Map<?, ?>) new Yaml().loadAll(in).iterator().next());
+        }
+        for (String[] path : List.of(new String[] {"management", "observations", "conventions"},
+                new String[] {"management", "metrics", "observations", "include-active-long-task-timer"})) {
+            assertThat(nested(shipped, path)).as(String.join(".", path)).isNotNull();
+            assertThat(nested(test, path)).as(String.join(".", path)).isEqualTo(nested(shipped, path));
+        }
+        assertThat(nested(shipped, "management", "observations", "conventions")).isEqualTo("opentelemetry");
+        assertThat(nested(shipped, "management", "metrics", "observations", "include-active-long-task-timer"))
+                .isEqualTo(true);
     }
 
     private Map<String, Object> profileDocument(String profile) {

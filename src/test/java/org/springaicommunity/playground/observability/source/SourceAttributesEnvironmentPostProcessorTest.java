@@ -17,6 +17,7 @@ package org.springaicommunity.playground.observability.source;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 
 import java.util.Map;
 
@@ -58,8 +59,10 @@ class SourceAttributesEnvironmentPostProcessorTest {
         this.postProcessor.postProcessEnvironment(environment, null);
 
         assertThat(environment.containsProperty(
-                "management.opentelemetry.resource-attributes." + SourceIdentity.DEPLOYMENT_ENVIRONMENT)).isFalse();
-        assertThat(environment.containsProperty("management.metrics.tags." + SourceIdentity.DEPLOYMENT_ENVIRONMENT))
+                "management.opentelemetry.resource-attributes."
+                        + SemanticConventions.DEPLOYMENT_ENVIRONMENT_NAME)).isFalse();
+        assertThat(environment.containsProperty("management.metrics.tags."
+                + SemanticConventions.DEPLOYMENT_ENVIRONMENT_NAME))
                 .isFalse();
         assertThat(environment.containsProperty(SourceIdentity.ENVIRONMENT_PROPERTY)).isFalse();
     }
@@ -79,7 +82,6 @@ class SourceAttributesEnvironmentPostProcessorTest {
         assertThat(environment.getPropertySources().stream().toList().getLast().getName())
                 .isEqualTo(SourceAttributesEnvironmentPostProcessor.PROPERTY_SOURCE_NAME);
     }
-
 
     @Test
     void theBuildVersionBecomesTheServiceVersionResourceAttributeWhenTheBuildRecordedOne() {

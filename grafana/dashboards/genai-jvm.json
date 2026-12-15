@@ -20,11 +20,17 @@
     }
   ],
   "id": null,
-  "uid": "saip-host",
-  "title": "Spring AI Playground - Host Runtime",
-  "description": "JVM and host metrics of the selected sources.",
+  "uid": "genai-jvm",
+  "title": "GenAI Monitoring - JVM Runtime",
+  "description": "JVM memory, GC, threads, classes and CPU of the selected sources (OpenTelemetry JVM metrics).",
   "tags": [
-    "spring-ai-playground"
+    "genai-monitoring",
+    "opentelemetry",
+    "genai",
+    "llm",
+    "ai-agents",
+    "mcp",
+    "observability"
   ],
   "editable": true,
   "schemaVersion": 39,
@@ -50,30 +56,7 @@
         "current": {}
       },
       {
-        "name": "source_kind",
-        "label": "Source kind",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${prometheus}"
-        },
-        "refresh": 2,
-        "multi": true,
-        "includeAll": true,
-        "allValue": ".+",
-        "sort": 1,
-        "query": {
-          "query": "label_values(process_uptime_seconds, saip_source_kind)",
-          "refId": "var-source_kind"
-        },
-        "definition": "label_values(process_uptime_seconds, saip_source_kind)",
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      },
-      {
-        "name": "service",
+        "name": "job",
         "label": "Service",
         "type": "query",
         "datasource": {
@@ -85,11 +68,13 @@
         "includeAll": true,
         "allValue": ".+",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
-          "refId": "var-service"
+          "query": "label_values(target_info{}, job)",
+          "refId": "var-job"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
+        "definition": "label_values(target_info{}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -106,13 +91,15 @@
         "refresh": 2,
         "multi": true,
         "includeAll": true,
-        "allValue": ".+",
+        "allValue": ".*",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+          "query": "label_values(target_info{job=~\"$job\"}, instance)",
           "refId": "var-instance"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+        "definition": "label_values(target_info{job=~\"$job\"}, instance)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -123,9 +110,9 @@
   "links": [
     {
       "type": "dashboards",
-      "title": "Spring AI Playground",
+      "title": "GenAI Monitoring",
       "tags": [
-        "spring-ai-playground"
+        "genai-monitoring"
       ],
       "asDropdown": true,
       "includeVars": true,
@@ -153,8 +140,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "process_cpu_usage{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}",
-          "legendFormat": "process {{service_name}}",
+          "expr": "jvm_cpu_recent_utilization{job=~\"$job\", instance=~\"$instance\"}",
+          "legendFormat": "process {{job}}",
           "range": true,
           "instant": false
         },
@@ -164,8 +151,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "system_cpu_usage{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}",
-          "legendFormat": "system {{service_name}}",
+          "expr": "jvm_system_cpu_utilization{job=~\"$job\", instance=~\"$instance\"}",
+          "legendFormat": "system {{job}}",
           "range": true,
           "instant": false
         }
@@ -207,7 +194,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Heap used / max",
+      "title": "Heap used / committed / limit",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -225,8 +212,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (service_name, service_instance_id) (jvm_memory_used_bytes{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", area=\"heap\"})",
-          "legendFormat": "used {{service_name}}",
+          "expr": "sum by (job, instance) (jvm_memory_used_bytes{job=~\"$job\", instance=~\"$instance\", jvm_memory_type=\"heap\"})",
+          "legendFormat": "used {{job}}",
           "range": true,
           "instant": false
         },
@@ -236,8 +223,19 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (service_name, service_instance_id) (jvm_memory_max_bytes{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\", area=\"heap\"})",
-          "legendFormat": "max {{service_name}}",
+          "expr": "sum by (job, instance) (jvm_memory_committed_bytes{job=~\"$job\", instance=~\"$instance\", jvm_memory_type=\"heap\"})",
+          "legendFormat": "committed {{job}}",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (job, instance) (jvm_memory_limit_bytes{job=~\"$job\", instance=~\"$instance\", jvm_memory_type=\"heap\"})",
+          "legendFormat": "limit {{job}}",
           "range": true,
           "instant": false
         }
@@ -279,7 +277,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Threads",
+      "title": "Heap used by pool",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -297,8 +295,131 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "{__name__=~\"jvm_threads_live(_threads)?\", service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}",
-          "legendFormat": "{{service_name}}",
+          "expr": "sum by (jvm_memory_pool_name) (jvm_memory_used_bytes{job=~\"$job\", instance=~\"$instance\", jvm_memory_type=\"heap\"})",
+          "legendFormat": "{{jvm_memory_pool_name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 3
+    },
+    {
+      "type": "timeseries",
+      "title": "Heap left after GC (% of pool limit)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (jvm_memory_pool_name) (jvm_memory_used_after_last_gc_bytes{job=~\"$job\", instance=~\"$instance\", jvm_memory_type=\"heap\"}) / sum by (jvm_memory_pool_name) (jvm_memory_limit_bytes{job=~\"$job\", instance=~\"$instance\", jvm_memory_type=\"heap\"} > 0)",
+          "legendFormat": "{{jvm_memory_pool_name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "description": "jvm.memory.used_after_last_gc / jvm.memory.limit. A steady climb is a leak signal.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 4
+    },
+    {
+      "type": "timeseries",
+      "title": "Threads by state",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (jvm_thread_state) ({__name__=~\"jvm_thread_count(_threads)?\", job=~\"$job\", instance=~\"$instance\"})",
+          "legendFormat": "{{jvm_thread_state}}",
           "range": true,
           "instant": false
         }
@@ -326,7 +447,7 @@
         },
         "overrides": []
       },
-      "description": "Named jvm_threads_live_threads by the scrape endpoint and jvm_threads_live by OTLP push.",
+      "description": "jvm.thread.count. Micrometer exports it as jvm_thread_count_threads, the OpenTelemetry Java agent as jvm_thread_count; both are read.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -337,18 +458,18 @@
           "sort": "desc"
         }
       },
-      "id": 3
+      "id": 5
     },
     {
       "type": "timeseries",
-      "title": "GC pause / s",
+      "title": "GC time / s by collector",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
       },
       "gridPos": {
         "x": 12,
-        "y": 8,
+        "y": 16,
         "w": 12,
         "h": 8
       },
@@ -359,8 +480,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (service_name, service_instance_id) (rate(jvm_gc_pause_seconds_sum{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__rate_interval]))",
-          "legendFormat": "{{service_name}}",
+          "expr": "sum by (jvm_gc_name) (rate(jvm_gc_duration_seconds_sum{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "{{jvm_gc_name}}",
           "range": true,
           "instant": false,
           "interval": "1m"
@@ -399,18 +520,18 @@
           "sort": "desc"
         }
       },
-      "id": 4
+      "id": 6
     },
     {
       "type": "timeseries",
-      "title": "Disk free",
+      "title": "Classes loaded",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
       },
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 24,
         "w": 12,
         "h": 8
       },
@@ -421,8 +542,69 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "disk_free_bytes{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}",
-          "legendFormat": "{{service_name}}",
+          "expr": "sum by (job, instance) ({__name__=~\"jvm_class_count(_classes)?\", job=~\"$job\", instance=~\"$instance\"})",
+          "legendFormat": "{{job}} {{instance}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 7
+    },
+    {
+      "type": "timeseries",
+      "title": "Disk free",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (job, instance) (system_filesystem_usage_bytes{job=~\"$job\", instance=~\"$instance\", system_filesystem_state=\"free\"})",
+          "legendFormat": "{{job}} {{instance}}",
           "range": true,
           "instant": false
         }
@@ -450,6 +632,7 @@
         },
         "overrides": []
       },
+      "description": "system.filesystem.usage with system.filesystem.state free.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -460,68 +643,7 @@
           "sort": "desc"
         }
       },
-      "id": 5
-    },
-    {
-      "type": "timeseries",
-      "title": "Uptime",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 16,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "process_uptime_seconds{service_name=~\"$service\", service_instance_id=~\"$instance\", saip_source_kind=~\"$source_kind\"}",
-          "legendFormat": "{{service_name}} {{service_instance_id}}",
-          "range": true,
-          "instant": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "-",
-          "mappings": [
-            {
-              "type": "special",
-              "options": {
-                "match": "nan",
-                "result": {
-                  "text": "-"
-                }
-              }
-            }
-          ],
-          "unit": "s",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 6
+      "id": 8
     }
   ]
 }

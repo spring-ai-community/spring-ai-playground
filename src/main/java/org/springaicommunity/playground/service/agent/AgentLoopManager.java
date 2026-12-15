@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.service.agent;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -116,8 +117,9 @@ public class AgentLoopManager implements ToolCallingManager {
         List<ToolCall> remaining = new ArrayList<>(toolCalls);
         for (AgentRoundInterceptor interceptor : this.interceptors) {
             if (remaining.isEmpty()) break;
+            Map<String, Observation> asked = startAnswerSpans(interceptor, remaining, toolContext);
             Map<String, Interception> claims = safeIntercept(interceptor, List.copyOf(remaining), turn, toolContext);
-            if (interceptor.answersInApp()) recordAnswered(remaining, claims);
+            finishAnswerSpans(asked, claims);
             intercepted.putAll(claims);
             remaining.removeIf(call -> intercepted.containsKey(call.id()));
         }
@@ -127,19 +129,29 @@ public class AgentLoopManager implements ToolCallingManager {
                 : executeWithIntercepted(prompt, chatResponse, intercepted, toolContext);
         List<String> imageCards = new ArrayList<>();
         ToolExecutionResult result = applyActionReturnDirect(
-                truncateOversizedResponses(detachImageCards(rawResult, imageCards)));
+                truncateOversizedResponses(detachImageCards(rawResult, imageCards, turn)));
         if (verdict == RoundVerdict.HARD_STOP || verdict == RoundVerdict.CANCELLED)
             result = forceReturnDirect(result);
         AgentLoopHarness.emitRoundEnd(processMessageConsumer, result.conversationHistory(), imageCards);
         return result;
     }
 
-    private void recordAnswered(List<ToolCall> calls, Map<String, Interception> claims) {
-        if (this.toolCallRecorder == null) return;
+    private Map<String, Observation> startAnswerSpans(AgentRoundInterceptor interceptor, List<ToolCall> calls,
+            Map<String, Object> toolContext) {
+        if (this.toolCallRecorder == null || !interceptor.answersInApp()) return Map.of();
+        Map<String, Observation> spans = new LinkedHashMap<>();
         for (ToolCall call : calls) {
-            if (claims.containsKey(call.id()))
-                this.toolCallRecorder.recordChatAnswer(call.name(), call.id(), call.arguments());
+            if (interceptor.asks(call, toolContext))
+                spans.put(call.id(), this.toolCallRecorder.startChatAnswer(call.name(), call.id(), call.arguments()));
         }
+        return spans;
+    }
+
+    private void finishAnswerSpans(Map<String, Observation> spans, Map<String, Interception> claims) {
+        spans.forEach((callId, span) -> {
+            Interception claim = claims.get(callId);
+            this.toolCallRecorder.finishChatAnswer(span, claim == null ? "unavailable" : claim.refusal());
+        });
     }
 
     private Map<String, Interception> safeIntercept(AgentRoundInterceptor interceptor, List<ToolCall> calls,
@@ -292,14 +304,16 @@ public class AgentLoopManager implements ToolCallingManager {
                 .build();
     }
 
-    private static ToolExecutionResult detachImageCards(ToolExecutionResult result, List<String> imageCards) {
+    private static ToolExecutionResult detachImageCards(ToolExecutionResult result, List<String> imageCards,
+            AgentTurn turn) {
         List<Message> history = result.conversationHistory();
         int index = lastToolResponseIndex(history);
         if (index < 0) return result;
         boolean changed = false;
         List<ToolResponseMessage.ToolResponse> compacted = new ArrayList<>();
         for (ToolResponseMessage.ToolResponse response : ((ToolResponseMessage) history.get(index)).getResponses()) {
-            ImageCardPayloads.Detached detached = ImageCardPayloads.detach(response.responseData());
+            ImageCardPayloads.Detached detached = ImageCardPayloads.detach(response.responseData(),
+                    turn::tryShowImageCard);
             if (detached.modelText() == null || detached.modelText().equals(response.responseData())) {
                 compacted.add(response);
                 continue;
