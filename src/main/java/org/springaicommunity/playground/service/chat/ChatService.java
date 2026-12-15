@@ -103,6 +103,8 @@ public class ChatService {
     public static final String RAG_DOCUMENT_SOURCE_PREFIX = "doc:";
     public static final String MDC_CONVERSATION_ID = "conversationId";
     public static final String MDC_USER_MESSAGE_ID = "userMessageId";
+    private static final List<String> TURN_MDC_KEYS = List.of(MDC_CONVERSATION_ID, MDC_USER_MESSAGE_ID,
+            MdcIdentityFilter.USER_ID, MdcIdentityFilter.SESSION_ID);
 
     public record ChatMeta(String model, Usage usage, List<Document> retrievedDocuments) {}
 
@@ -209,7 +211,12 @@ public class ChatService {
         AtomicBoolean roundHadThinking = new AtomicBoolean();
         AtomicBoolean imageRefsApplied = new AtomicBoolean();
         AgentTurn agentTurn = new AgentTurn(this.agentLoopPolicy);
-        return getChatClientRequestSpec(chatHistory, prompt, ragSourceId, toolCallbacks,
+        Map<String, String> turnMdc = new LinkedHashMap<>();
+        turnMdc.put(MDC_CONVERSATION_ID, chatHistory.conversationId());
+        turnMdc.put(MDC_USER_MESSAGE_ID, userMessageId);
+        if (userId != null) turnMdc.put(MdcIdentityFilter.USER_ID, userId);
+        if (sessionId != null) turnMdc.put(MdcIdentityFilter.SESSION_ID, sessionId);
+        Flux<Generation> turn = getChatClientRequestSpec(chatHistory, prompt, ragSourceId, toolCallbacks,
                 mcpToolProcessMessageConsumer, ragProcessMessageConsumer, humanQuestionHandler, fileUploadHandler,
                 imageReferenceHandler, reasoning, media, agentTurn)
                 .stream().chatClientResponse()
@@ -246,13 +253,8 @@ public class ChatService {
                     if (sessionId != null) ctx = ctx.put(MdcIdentityFilter.SESSION_ID, sessionId);
                     return ctx;
                 })
-                .doFirst(() -> {
-                    MDC.put(MDC_CONVERSATION_ID, chatHistory.conversationId());
-                    MDC.put(MDC_USER_MESSAGE_ID, userMessageId);
-                    if (userId != null) MDC.put(MdcIdentityFilter.USER_ID, userId);
-                    if (sessionId != null) MDC.put(MdcIdentityFilter.SESSION_ID, sessionId);
-                })
                 .doFinally(signalType -> {
+                    Map<String, String> callerMdc = SignalType.CANCEL.equals(signalType) ? turnMdcSnapshot() : null;
                     try {
                         boolean interrupted = SignalType.CANCEL.equals(signalType)
                                 || SignalType.ON_ERROR.equals(signalType);
@@ -268,12 +270,47 @@ public class ChatService {
                         if (interrupted && accumulatedText.length() > 0)
                             commitPartialAssistantMessage(chatHistory, accumulatedText.toString());
                     } finally {
-                        MDC.remove(MDC_CONVERSATION_ID);
-                        MDC.remove(MDC_USER_MESSAGE_ID);
-                        if (userId != null) MDC.remove(MdcIdentityFilter.USER_ID);
-                        if (sessionId != null) MDC.remove(MdcIdentityFilter.SESSION_ID);
+                        releaseTurnMdc(callerMdc, userId != null, sessionId != null);
                     }
                 });
+        return withSubscriberMdc(turn, turnMdc);
+    }
+
+    static Map<String, String> turnMdcSnapshot() {
+        Map<String, String> snapshot = new LinkedHashMap<>();
+        for (String key : TURN_MDC_KEYS) {
+            String value = MDC.get(key);
+            if (value != null) snapshot.put(key, value);
+        }
+        return snapshot;
+    }
+
+    static void releaseTurnMdc(Map<String, String> callerMdc, boolean hadUser, boolean hadSession) {
+        if (callerMdc != null) {
+            for (String key : TURN_MDC_KEYS) {
+                String value = callerMdc.get(key);
+                if (value == null) MDC.remove(key);
+                else MDC.put(key, value);
+            }
+            return;
+        }
+        MDC.remove(MDC_CONVERSATION_ID);
+        MDC.remove(MDC_USER_MESSAGE_ID);
+        if (hadUser) MDC.remove(MdcIdentityFilter.USER_ID);
+        if (hadSession) MDC.remove(MdcIdentityFilter.SESSION_ID);
+    }
+
+    static <T> Flux<T> withSubscriberMdc(Flux<T> source, Map<String, String> entries) {
+        return Flux.from(subscriber -> {
+            Map<String, String> previous = MDC.getCopyOfContextMap();
+            entries.forEach(MDC::put);
+            try {
+                source.subscribe(subscriber);
+            } finally {
+                if (previous == null) MDC.clear();
+                else MDC.setContextMap(previous);
+            }
+        });
     }
 
     Duration firstSignalTimeout(String ragSourceId) {

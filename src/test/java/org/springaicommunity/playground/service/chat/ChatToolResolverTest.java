@@ -17,12 +17,14 @@ package org.springaicommunity.playground.service.chat;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.SharedDataReader;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.risk.McpCompositionToolCallbackProvider;
+import org.springaicommunity.playground.service.mcp.risk.WrappedExternalToolCallback;
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springframework.ai.tool.ToolCallback;
@@ -104,6 +106,28 @@ class ChatToolResolverTest {
                 Map.of(McpTransportType.SSE, List.of("everything")), ReasoningEffort.DEFAULT, false)))
                 .containsExactly(remote);
         assertThat(resolver.searchablePoolSize()).isEqualTo(3);
+    }
+
+    @Test
+    void turnServersAreTheSelectedServersPlusTheUpstreamsOfTheTurnsComposedTools() {
+        McpServerInfo wiki = server("wiki");
+        McpServerInfo unused = server("unused");
+        when(reader.read()).thenReturn(List.of(builtin, remote, wiki, unused));
+        WrappedExternalToolCallback wikiSearch = mock(WrappedExternalToolCallback.class);
+        when(wikiSearch.upstreamDimensions()).thenReturn(Map.of(PlaygroundConventions.UPSTREAM_SERVER, "Wiki"));
+        when(toolSpecService.getExternalToolSpecs()).thenReturn(List.of(spec("id-wiki", "wikiSearch", wikiSearch,
+                false)));
+
+        ChatToolPreferences manual = new ChatToolPreferences(true, Set.of("id-wiki"), null,
+                Map.of(McpTransportType.SSE, List.of("everything")), ReasoningEffort.DEFAULT, false);
+        ChatToolPreferences notTicked = new ChatToolPreferences(true, Set.of(), null, Map.of(),
+                ReasoningEffort.DEFAULT, false);
+        ChatToolPreferences dynamic = new ChatToolPreferences(false, Set.of(), null, Map.of(),
+                ReasoningEffort.DEFAULT, true);
+
+        assertThat(resolver.turnServers(manual)).containsExactly(remote, wiki);
+        assertThat(resolver.turnServers(notTicked)).isEmpty();
+        assertThat(resolver.turnServers(dynamic)).containsExactly(wiki);
     }
 
     @Test

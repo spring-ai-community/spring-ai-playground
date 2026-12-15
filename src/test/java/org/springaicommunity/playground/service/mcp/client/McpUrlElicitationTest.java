@@ -15,6 +15,7 @@
  */
 package org.springaicommunity.playground.service.mcp.client;
 
+import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springframework.ai.mcp.client.common.autoconfigure.configurer.McpSyncClientConfigurer;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
@@ -76,10 +78,13 @@ class McpUrlElicitationTest {
     private McpSyncServer upstream;
     private McpClientService clientService;
     private McpServerInfo upstreamInfo;
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private int upstreamPort;
 
     @BeforeEach
     void connect() {
         int port = freePort();
+        this.upstreamPort = port;
         HttpServletStreamableServerTransportProvider transport = HttpServletStreamableServerTransportProvider.builder()
                 .jsonMapper(new JacksonMcpJsonMapper(JsonMapper.builder().build()))
                 .mcpEndpoint("/mcp")
@@ -99,7 +104,8 @@ class McpUrlElicitationTest {
                                 new McpSchema.ElicitUrlRequest("Pay for the report", PAYMENT_URL, "pay-1", null)));
                     }
                     return McpSchema.CallToolResult.builder().addTextContent("report ready").build();
-                }))
+                }), new McpServerFeatures.SyncToolSpecification(tool("desk_status"), (exchange, request) ->
+                        McpSchema.CallToolResult.builder().addTextContent("open").build()))
                 .build();
         Tomcat server = new Tomcat();
         server.setBaseDir(this.tomcatBaseDir.toString());
@@ -121,7 +127,7 @@ class McpUrlElicitationTest {
         this.clientService = new McpClientService(new McpSyncClientConfigurer(List.of()), null, properties,
                 new ObjectMapper(),
                 new McpClientPropertiesService<?>[] {new McpStreamableHttpClientPropertiesService(null)},
-                null, null, none(), none(), new McpNotificationStore(), new SimpleMeterRegistry(),
+                null, null, none(), none(), new McpNotificationStore(), this.meterRegistry,
                 new McpTracePropagation(none(), none()), new McpLoopbackProof(),
                 new SpringAiPlaygroundOptions(null, false, null, null, null, null, null, null, null, null), none());
         String connection = new ObjectMapper().writeValueAsString(
@@ -251,6 +257,34 @@ class McpUrlElicitationTest {
         this.upstream.sendElicitationComplete(this.clientSessionId.get(), new McpSchema.ElicitationCompleteNotification("flow-1"));
 
         assertThat(textOf(call.get(20, TimeUnit.SECONDS))).isEqualTo("answer ACCEPT");
+    }
+
+    @Test
+    void savingAConnectionWithAMissingVariableDisconnectsTheOldClient() {
+        String connection = new ObjectMapper().writeValueAsString(
+                new McpStreamableHttpClientProperties.ConnectionParameters(
+                        "http://127.0.0.1:" + this.upstreamPort + "/${SAIP_TEST_UNSET_DESK_PATH}", "/mcp"));
+        McpServerInfo missingVariable =
+                new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "link-desk", "", 0L, 0L, connection);
+
+        this.clientService.startMcpClient(missingVariable);
+
+        assertThat(this.clientService.getStatus(missingVariable).status())
+                .isEqualTo(McpClientService.ServerStatus.MISSING_CONFIG);
+        assertThat(this.clientService.pingAndUpdateStatus(missingVariable).status())
+                .isEqualTo(McpClientService.ServerStatus.MISSING_CONFIG);
+        assertThat(this.clientService.callTool(missingVariable, "desk_status", Map.of(), Map.of())).isEmpty();
+    }
+
+    @Test
+    void inspectorToolCallIsRecordedWithTheToolName() {
+        assertThat(this.clientService.callTool(this.upstreamInfo, "desk_status", Map.of(), Map.of())).isPresent();
+
+        Timer timer = this.meterRegistry.find(SemanticConventions.MCP_CLIENT_OPERATION_DURATION)
+                .tag(SemanticConventions.MCP_METHOD_NAME, SemanticConventions.METHOD_TOOLS_CALL)
+                .tag(SemanticConventions.GEN_AI_TOOL_NAME, "desk_status").timer();
+        assertThat(timer).isNotNull();
+        assertThat(timer.count()).isEqualTo(1);
     }
 
     private CompletableFuture<Optional<McpSchema.CallToolResult>> callInBackground(String toolName) {

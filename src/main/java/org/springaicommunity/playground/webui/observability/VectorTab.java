@@ -86,8 +86,8 @@ public class VectorTab extends BaseDashboardTab {
                 DashboardLayout.chartCard("DB systems", "from db.system",
                         "db.system span attribute (simple_vector_store, pgvector, chroma, …).",
                         dbSystemsDonut),
-                DashboardLayout.chartCard("Avg returned docs by db", "from db.vector.query.response",
-                        "Mean of db.vector.query.response.documents.count per backend.",
+                DashboardLayout.chartCard("Avg returned docs by db", "from the vector store query response",
+                        "Mean number of documents a query returned, per backend.",
                         avgReturnedDocsBar)
         );
 

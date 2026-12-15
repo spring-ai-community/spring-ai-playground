@@ -109,7 +109,7 @@ public class ToolsTab extends BaseDashboardTab {
                         sandboxLevelBar),
                 DashboardLayout.chartCard("Sandbox guard blocks",
                         "since start - top reasons",
-                        "Counter saip.sandbox.guard.blocked - counts every FetchPolicyException / " +
+                        "Counter saip.tool_studio.sandbox.blocked - counts every FetchPolicyException / " +
                                 "FsPolicyException thrown in SafeHttpFetch and SafeFs, tagged by reason.",
                         guardBlocksBar),
                 DashboardLayout.chartCard("Callers",
@@ -218,7 +218,7 @@ public class ToolsTab extends BaseDashboardTab {
         SystemMetricsSnapshot.Snapshot snap = systemMetrics.capture();
         long totalBlocks = snap.sandboxGuardBlocked.values().stream().mapToLong(Long::longValue).sum();
         guardBlocksCard.setValue(String.valueOf(totalBlocks),
-                "Sum of saip.sandbox.guard.blocked counter - FetchPolicyException + FsPolicyException blocked attempts (since start)");
+                "Sum of saip.tool_studio.sandbox.blocked counter - FetchPolicyException + FsPolicyException blocked attempts (since start)");
         guardBlocksBar.horizontalBarChart(snap.sandboxGuardBlocked, DashboardPalette.ERROR, 8);
         callersBar.horizontalBarChart(breakdown.callerCounts(), DashboardPalette.INFO, 8);
 

@@ -17,6 +17,7 @@ package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.flow.component.html.Div;
 import org.springaicommunity.playground.observability.Window;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot.Snapshot;
 import org.springaicommunity.playground.webui.observability.components.BaseDashboardTab;
@@ -70,19 +71,22 @@ public class WebApplicationTab extends BaseDashboardTab {
         grid.add(
                 DashboardLayout.chartCard("HTTP requests by status",
                         "lifetime cumulative",
-                        "http.server.requests Timer grouped by status code + outcome tag. Lifetime cumulative, not window-scoped.",
+                        "http.server.request.duration Timer grouped by http.response.status_code and its class. "
+                                + "Lifetime cumulative, not window-scoped.",
                         httpStatusBar),
                 DashboardLayout.chartCard("Outbound HTTP latency by host",
-                        "from http.client.requests — provider HTTP",
-                        "http.client.requests Timer grouped by client.name (host). Includes outbound calls to LLM providers, MCP servers, etc.",
+                        "mean since start, slowest 8 hosts",
+                        "Mean of the http.client.request.duration Timer per server.address (host). Includes calls "
+                                + "to LLM providers, MCP servers, etc.",
                         httpClientByHostBar),
                 DashboardLayout.chartCard("Logback events",
                         "by level (lifetime)",
-                        "logback.events counter grouped by level. ERROR / WARN should be near zero in healthy operation.",
+                        "logback.events counter grouped by level. ERROR / WARN should be near zero in healthy "
+                                + "operation.",
                         logbackBar),
                 DashboardLayout.chartCard("Active LLM operations",
                         "in-flight gauges",
-                        "LongTaskTimer.activeTasks for ChatClient / ChatModel / Advisor / VectorStore — currently running operations.",
+                        "ChatClient, ChatModel, Advisor and VectorStore operations running now, counted in the app.",
                         activeOpsBar)
         );
 
@@ -94,20 +98,21 @@ public class WebApplicationTab extends BaseDashboardTab {
         Snapshot s = metricsService.capture();
 
         httpServerActiveCard.setValue(String.valueOf(s.httpServerActive),
-                "http.server.requests.active — LongTaskTimer of currently handling requests");
+                "http.server.request.duration.active: LongTaskTimer of currently handling requests");
         httpClientActiveCard.setValue(String.valueOf(s.httpClientActive),
-                "http.client.requests.active — outbound HTTP currently in flight");
-        long activeTotal = s.activeChatClient + s.activeChatModel + s.activeAdvisor + s.activeVector;
+                "http.client.request.duration.active: outbound HTTP currently in flight");
+        long activeTotal = s.activeChatModel + s.activeVector;
         activeLlmOpsCard.setValue(String.valueOf(activeTotal),
-                "Σ gen_ai.chat.client.operation.active + gen_ai.client.operation.active + "
-                        + "spring.ai.advisor.active + db.vector.client.operation.active");
+                "Model and vector store calls running now, counted in the app from the "
+                        + SpringObservationNames.MODEL_OPERATION + " and "
+                        + SpringObservationNames.VECTOR_STORE_OPERATION + " observations");
         sessionsActiveCard.setValue(String.valueOf(s.tomcatSessionsActive),
                 s.tomcatSessionsActiveMax > 0
                         ? "peak " + s.tomcatSessionsActiveMax + " · tomcat.sessions.active.current"
-                        : "tomcat.sessions.active.current");
+                        : SpringObservationNames.TOMCAT_SESSIONS_ACTIVE_CURRENT);
         longestSessionCard.setValue(s.tomcatSessionsAliveMax <= 0 ? "—"
                 : FormatUtils.formatDuration(Duration.ofSeconds(s.tomcatSessionsAliveMax)),
-                "tomcat.sessions.alive.max — wall-clock age of the longest-running session");
+                "tomcat.sessions.alive.max: wall-clock age of the longest-running session");
 
         long totalStatus = s.httpRequestsByStatus.values().stream().mapToLong(Long::longValue).sum();
         long totalLogs = s.logbackEventsByLevel.values().stream().mapToLong(Long::longValue).sum();
@@ -115,7 +120,7 @@ public class WebApplicationTab extends BaseDashboardTab {
         long warns = s.logbackEventsByLevel.getOrDefault("warn", 0L);
         double uptimeHours = Math.max(0.01, s.processUptimeSeconds / 3600.0);
         setLifetimeRateCard(httpRequestsCard, totalStatus, uptimeHours,
-                "Σ http.server.requests.count");
+                "Σ http.server.request.duration.count");
         setLifetimeRateCard(logbackTotalCard, totalLogs, uptimeHours,
                 "Σ logback.events across all levels");
         setLifetimeRateCard(errorEventsCard, errors, uptimeHours,
@@ -123,11 +128,11 @@ public class WebApplicationTab extends BaseDashboardTab {
         setLifetimeRateCard(warnEventsCard, warns, uptimeHours,
                 "logback.events{level=warn}");
         setLifetimeRateCard(sessionsCreatedCard, s.tomcatSessionsCreated, uptimeHours,
-                "tomcat.sessions.created");
+                SpringObservationNames.TOMCAT_SESSIONS_CREATED);
         setLifetimeRateCard(sessionsExpiredCard, s.tomcatSessionsExpired, uptimeHours,
-                "tomcat.sessions.expired");
+                SpringObservationNames.TOMCAT_SESSIONS_EXPIRED);
         setLifetimeRateCard(sessionsRejectedCard, s.tomcatSessionsRejected, uptimeHours,
-                "tomcat.sessions.rejected");
+                SpringObservationNames.TOMCAT_SESSIONS_REJECTED);
         if (totalLogs == 0) {
             errorRateCard.setValue("—");
         } else {
@@ -140,9 +145,9 @@ public class WebApplicationTab extends BaseDashboardTab {
 
         httpStatusBar.horizontalBarChart(new LinkedHashMap<>(s.httpRequestsByStatus), DashboardPalette.INFO, 8);
 
-        Map<String, Long> httpByHostCounts = new LinkedHashMap<>();
-        s.httpClientByHost.forEach((host, hs) -> httpByHostCounts.put(host, hs.count));
-        httpClientByHostBar.horizontalBarChart(httpByHostCounts, DashboardPalette.PRIMARY, 8);
+        Map<String, Long> meanLatencyByHost = new LinkedHashMap<>();
+        s.httpClientByHost.forEach((host, hostStats) -> meanLatencyByHost.put(host, Math.round(hostStats.avgMs())));
+        httpClientByHostBar.horizontalBarChart(meanLatencyByHost, DashboardPalette.PRIMARY, 8, " ms");
 
         logbackBar.horizontalBarChart(new LinkedHashMap<>(s.logbackEventsByLevel), DashboardPalette.WARN, 6);
 

@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.agent;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
 import org.springaicommunity.playground.service.tool.ToolManifest;
@@ -137,10 +138,12 @@ final class HitlApprovalInterceptor implements AgentRoundInterceptor {
     }
 
     private void countDecision(String outcome) {
-        this.meterRegistry.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "chat").increment();
+        this.meterRegistry.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME, outcome,
+                PlaygroundConventions.HITL_SIDE, "chat").increment();
     }
 
     private void countLoop(String outcome) {
-        this.meterRegistry.counter("saip.chat.tool.loop", "outcome", outcome).increment();
+        this.meterRegistry.counter(PlaygroundConventions.AGENT_TOOL_LOOP,
+                PlaygroundConventions.AGENT_TOOL_LOOP_OUTCOME, outcome).increment();
     }
 }

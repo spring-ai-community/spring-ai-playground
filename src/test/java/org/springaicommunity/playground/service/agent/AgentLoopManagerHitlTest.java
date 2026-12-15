@@ -19,6 +19,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.FileUploadHandler;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
@@ -45,6 +46,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -382,7 +384,7 @@ class AgentLoopManagerHitlTest {
     }
 
     @Test
-    void cancelledUploadIsAutoDeclinedOnRepeatCallInSameTurn() {
+    void cancelledUploadIsSkippedOnRepeatCallInSameTurnWithoutApprovalWording() {
         AgentTurn turn = new AgentTurn(new SpringAiPlaygroundOptions.AgentLoop(16, 18, 3, 1));
         AtomicInteger uploads = new AtomicInteger();
         FileUploadHandler handler = request -> {
@@ -399,7 +401,9 @@ class AgentLoopManagerHitlTest {
         assertEquals(1, uploads.get());
         String data = ((ToolResponseMessage) second.conversationHistory().getLast())
                 .getResponses().get(0).responseData();
-        assertTrue(data.toLowerCase().contains("declined"));
+        assertTrue(data.contains("was already asked in this request and not completed"));
+        assertTrue(data.contains("The user cancelled the upload."));
+        assertFalse(data.toLowerCase().contains("approv"));
     }
 
     @Test
@@ -452,7 +456,8 @@ class AgentLoopManagerHitlTest {
     }
 
     private double decisionCount(String outcome) {
-        return meterRegistry.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "chat").count();
+        return meterRegistry.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME, outcome,
+                PlaygroundConventions.HITL_SIDE, "chat").count();
     }
 
     private static Map<String, String> answerAll(List<HumanQuestion> questions, String label) {

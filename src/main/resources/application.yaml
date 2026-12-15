@@ -14,25 +14,19 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
-    # Longer expiry + percentile-histogram so dashboard MAX/p95 don't decay every step.
+    observations:
+      include-active-long-task-timer: true
+    # Longer expiry so a dashboard MAX does not decay every step; bucket boundaries come from the meters.
     distribution:
-      percentiles-histogram:
-        gen_ai.client.operation: true
-        spring.ai.chat.client: true
-        spring.ai.tool: true
-        db.vector.client.operation: true
-        saip.mcp.primitive: true
-      maximum-expected-value:
-        gen_ai.client.operation: 5m
-        spring.ai.chat.client: 5m
-        spring.ai.tool: 5m
-        db.vector.client.operation: 2m
       expiry:
-        gen_ai.client.operation: 30m
-        spring.ai.chat.client: 30m
-        spring.ai.tool: 30m
-        db.vector.client.operation: 30m
+        gen_ai.client.inference.duration: 30m
+        gen_ai.client.embeddings.duration: 30m
+        gen_ai.execute_tool.duration: 30m
+        gen_ai.invoke_agent.duration: 30m
+        db.client.operation.duration: 30m
+        mcp.client.operation.duration: 30m
   observations:
+    conventions: opentelemetry
     annotations:
       enabled: true
   tracing:
@@ -45,7 +39,7 @@ management:
         # variable) in the environment, or management.otlp.metrics.export.url here. Setting
         # management.otlp.metrics.export.enabled yourself overrides that default either way.
         # Seconds, like the Prometheus scrape endpoint, so a pushed timer and a scraped one share a name
-        # (spring_ai_chat_client_seconds_*) and the Grafana dashboards under grafana/ work for both paths.
+        # (gen_ai_client_inference_duration_seconds_*) and the Grafana dashboards under grafana/ work for both paths.
         base-time-unit: seconds
 
 spring:

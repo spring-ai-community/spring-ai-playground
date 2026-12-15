@@ -1,0 +1,524 @@
+{
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.2.0"
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": "10.2.0"
+    }
+  ],
+  "id": null,
+  "uid": "saip-mcp",
+  "title": "Spring AI Playground - MCP Servers",
+  "description": "Connections, OAuth sign-ins and requests per registered MCP server, by its Spring AI Playground display name, and the external tools published on the built-in server.",
+  "tags": [
+    "spring-ai-playground",
+    "opentelemetry",
+    "spring-ai"
+  ],
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "timezone": "browser",
+  "graphTooltip": 1,
+  "templating": {
+    "list": [
+      {
+        "name": "prometheus",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "includeAll": false,
+        "multi": false,
+        "current": {}
+      },
+      {
+        "name": "source_kind",
+        "label": "Source kind",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "sort": 1,
+        "regex": "",
+        "hide": 0,
+        "query": {
+          "query": "label_values(target_info, saip_source_kind)",
+          "refId": "var-source_kind"
+        },
+        "definition": "label_values(target_info, saip_source_kind)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "job",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "sort": 1,
+        "regex": "",
+        "hide": 0,
+        "query": {
+          "query": "label_values(target_info{saip_source_kind=~\"$source_kind\"}, job)",
+          "refId": "var-job"
+        },
+        "definition": "label_values(target_info{saip_source_kind=~\"$source_kind\"}, job)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "instance",
+        "label": "Instance",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "sort": 1,
+        "regex": "",
+        "hide": 0,
+        "query": {
+          "query": "label_values(target_info{saip_source_kind=~\"$source_kind\", job=~\"$job\"}, instance)",
+          "refId": "var-instance"
+        },
+        "definition": "label_values(target_info{saip_source_kind=~\"$source_kind\", job=~\"$job\"}, instance)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Spring AI Playground",
+      "tags": [
+        "spring-ai-playground"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    },
+    {
+      "type": "dashboards",
+      "title": "GenAI Monitoring",
+      "tags": [
+        "genai-monitoring"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Connection events / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (saip_mcp_server, saip_mcp_connection_outcome) ((((last_over_time(saip_mcp_connection_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_mcp_connection_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_mcp_connection_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_mcp_connection_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_mcp_connection_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_mcp_connection_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_mcp_connection_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{saip_mcp_server}} {{saip_mcp_connection_outcome}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "description": "saip.mcp.connection: connect, disconnect, error and awaiting_auth per MCP server.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 1
+    },
+    {
+      "type": "timeseries",
+      "title": "OAuth authorizations / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (saip_mcp_server) ((((last_over_time(saip_mcp_oauth_authorization_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_mcp_oauth_authorization_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_mcp_oauth_authorization_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_mcp_oauth_authorization_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_mcp_oauth_authorization_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_mcp_oauth_authorization_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_mcp_oauth_authorization_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{saip_mcp_server}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 2
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests / 5m by server and method",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (saip_mcp_server, mcp_method_name) ((((last_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{saip_mcp_server}} {{mcp_method_name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "description": "mcp.client.operation.duration split by the saip.mcp.server display name.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 3
+    },
+    {
+      "type": "timeseries",
+      "title": "p95 by server",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, round(sum by (saip_mcp_server, le) ((((last_over_time(mcp_client_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(mcp_client_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(mcp_client_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(mcp_client_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(mcp_client_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(mcp_client_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(mcp_client_operation_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]))))",
+          "legendFormat": "{{saip_mcp_server}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 4
+    },
+    {
+      "type": "timeseries",
+      "title": "Exposed tools called / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (saip_mcp_server, saip_tool_exposed_alias) ((((last_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_exposed_alias!=\"\"}[5m]) - ((last_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_exposed_alias!=\"\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_exposed_alias!=\"\"}[1d] offset 5m) > min_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_exposed_alias!=\"\"}[5m])))) or last_over_time(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_exposed_alias!=\"\"}[5m])) unless resets(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_exposed_alias!=\"\"}[5m]) > 0) or increase(mcp_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_tool_exposed_alias!=\"\"}[5m])))",
+          "legendFormat": "{{saip_tool_exposed_alias}} ({{saip_mcp_server}})",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "description": "Tools of external servers published on the built-in MCP server, by their exposed name.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 5
+    },
+    {
+      "type": "timeseries",
+      "title": "Session length avg by server",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(sum by (saip_mcp_server) ((((last_over_time(mcp_client_session_duration_seconds_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(mcp_client_session_duration_seconds_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(mcp_client_session_duration_seconds_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(mcp_client_session_duration_seconds_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(mcp_client_session_duration_seconds_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(mcp_client_session_duration_seconds_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(mcp_client_session_duration_seconds_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]))) / (round(sum by (saip_mcp_server) ((((last_over_time(mcp_client_session_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(mcp_client_session_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(mcp_client_session_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(mcp_client_session_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(mcp_client_session_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(mcp_client_session_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(mcp_client_session_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]))))",
+          "legendFormat": "{{saip_mcp_server}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 6
+    }
+  ]
+}

@@ -15,10 +15,10 @@
  */
 package org.springaicommunity.playground.observability.conversation;
 
-import org.springaicommunity.playground.observability.ObservabilityCollector;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
 import org.springaicommunity.playground.observability.pricing.ModelPricingService;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -92,8 +92,8 @@ public final class ConversationAggregator {
 
             if (t.spans() != null) {
                 for (SpanRecord s : t.spans()) {
-                    if (ObservabilityCollector.TOOL_SPAN_NAME.equals(s.name()) && s.attributes() != null) {
-                        String name = s.attributes().get("spring.ai.tool.definition.name");
+                    if (SpringObservationNames.TOOL.equals(s.name()) && s.attributes() != null) {
+                        String name = s.attributes().get(SpringObservationNames.TOOL_DEFINITION_NAME);
                         if (name != null && !name.isBlank()) tools.add(name);
                     }
                 }

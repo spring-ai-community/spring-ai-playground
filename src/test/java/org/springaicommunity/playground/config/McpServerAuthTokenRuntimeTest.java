@@ -86,6 +86,10 @@ class McpServerAuthTokenRuntimeTest {
         return this.mcpClientService.testConnection(this.mcpServerInfoService.getDefaultMcpServerInfo()).ok();
     }
 
+    private boolean defaultClientConnected() {
+        return this.mcpClientService.isConnecting(this.mcpServerInfoService.getDefaultMcpServerInfo());
+    }
+
     private boolean inspectorRunsBuiltInTool(McpServerInfo serverInfo) {
         return this.mcpClientService.callTool(serverInfo, "getCurrentTime", Map.of(),
                         Map.of(McpServerHitlToolGate.INTERACTIVE_HITL_META_KEY, true))
@@ -154,14 +158,17 @@ class McpServerAuthTokenRuntimeTest {
         assertThat(mcpStatus("Bearer first-runtime-token")).isNotEqualTo(401);
         assertThat(this.mcpServerInfoService.builtInServerTokenRequired()).isTrue();
         assertThat(loopbackConnects()).isTrue();
+        assertThat(defaultClientConnected()).isTrue();
 
         this.authTokenService.requireToken("second-runtime-token");
         assertThat(mcpStatus("Bearer first-runtime-token")).isEqualTo(401);
         assertThat(mcpStatus("Bearer second-runtime-token")).isNotEqualTo(401);
         assertThat(loopbackConnects()).isTrue();
+        assertThat(defaultClientConnected()).isTrue();
 
         this.authTokenService.open();
         assertThat(mcpStatus(null)).isNotEqualTo(401);
         assertThat(loopbackConnects()).isTrue();
+        assertThat(defaultClientConnected()).isTrue();
     }
 }

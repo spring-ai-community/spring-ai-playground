@@ -43,9 +43,9 @@ import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpTracePropagation;
-import org.springaicommunity.playground.service.mcp.risk.McpRiskMdcKeys;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.metadata.ToolMetadata;
@@ -132,8 +132,8 @@ class ExternalClientToolCallObserverTest {
             assertThat(context.getToolCallArguments()).isEqualTo("{\"message\":\"hi\"}");
             assertThat(context.getError()).isNull();
             assertThat(context.getHighCardinalityKeyValue(ExternalClientToolCallObserver.CALLER_VIA).getValue())
-                    .isEqualTo(McpRiskMdcKeys.VIA_MCP_SERVER);
-            assertThat(context.getHighCardinalityKeyValue(ExternalClientToolCallObserver.CALLER_CLIENT).getValue())
+                    .isEqualTo(PlaygroundConventions.VIA_MCP_SERVER);
+            assertThat(context.getHighCardinalityKeyValue(PlaygroundConventions.MCP_CLIENT).getValue())
                     .isEqualTo("curl");
         });
     }
@@ -144,8 +144,8 @@ class ExternalClientToolCallObserverTest {
 
         assertThat(stopped).singleElement().satisfies(context -> {
             assertThat(context.getHighCardinalityKeyValue(ExternalClientToolCallObserver.CALLER_VIA).getValue())
-                    .isEqualTo(McpRiskMdcKeys.VIA_MCP_SERVER);
-            assertThat(context.getHighCardinalityKeyValue(ExternalClientToolCallObserver.CALLER_CLIENT)).isNull();
+                    .isEqualTo(PlaygroundConventions.VIA_MCP_SERVER);
+            assertThat(context.getHighCardinalityKeyValue(PlaygroundConventions.MCP_CLIENT)).isNull();
         });
     }
 

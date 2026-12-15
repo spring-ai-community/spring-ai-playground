@@ -18,13 +18,16 @@ package org.springaicommunity.playground.service.mcp.risk;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 import org.springframework.lang.Nullable;
+import java.net.ConnectException;
 
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -66,12 +69,25 @@ class WrappedExternalToolCallbackTest {
                 delegate("create_issue", in -> "ok"), "comp-1", "dev-toolbox", "github__create_issue",
                 "github", "STREAMABLE_HTTP", composedL3(), Set.of());
 
-        assertEquals("github", wrapped.upstreamDimensions().get(McpRiskMdcKeys.UPSTREAM_SERVER));
-        assertEquals("create_issue", wrapped.upstreamDimensions().get(McpRiskMdcKeys.UPSTREAM_TOOL));
-        assertEquals("STREAMABLE_HTTP", wrapped.upstreamDimensions().get(McpRiskMdcKeys.UPSTREAM_TRANSPORT));
-        assertEquals("github__create_issue", wrapped.upstreamDimensions().get(McpRiskMdcKeys.EXPOSED_ALIAS));
-        assertEquals("L3", wrapped.upstreamDimensions().get(McpRiskMdcKeys.RISK_FINAL));
-        assertNull(MDC.get(McpRiskMdcKeys.ORIGIN));
+        assertEquals("github", wrapped.upstreamDimensions().get(PlaygroundConventions.UPSTREAM_SERVER));
+        assertEquals("create_issue", wrapped.upstreamDimensions().get(PlaygroundConventions.UPSTREAM_TOOL));
+        assertEquals("STREAMABLE_HTTP", wrapped.upstreamDimensions().get(PlaygroundConventions.UPSTREAM_TRANSPORT));
+        assertEquals("github__create_issue",
+                wrapped.upstreamDimensions().get(PlaygroundConventions.TOOL_EXPOSED_ALIAS));
+        assertEquals("L3", wrapped.upstreamDimensions().get(PlaygroundConventions.RISK_FINAL));
+        assertNull(MDC.get(PlaygroundConventions.TOOL_ORIGIN));
+    }
+
+    @Test
+    void aStoppedServerIsNamedInTheError() {
+        WrappedExternalToolCallback wrapped = new WrappedExternalToolCallback(delegate("create_issue", input -> {
+            throw new IllegalStateException(new ConnectException());
+        }), "comp-1", "dev-toolbox", "github__create_issue", "github", "STREAMABLE_HTTP", composedL3(), Set.of());
+
+        ToolExecutionException error = assertThrows(ToolExecutionException.class, () -> wrapped.call("{}"));
+
+        assertEquals("MCP server 'github' is not reachable, so 'github__create_issue' did not run.",
+                error.getMessage());
     }
 
     @Test
@@ -117,8 +133,8 @@ class WrappedExternalToolCallbackTest {
         AtomicReference<String> mdcDuringCall = new AtomicReference<>();
         AtomicReference<String> aliasDuringCall = new AtomicReference<>();
         ToolCallback delegate = delegate("create_issue", in -> {
-            mdcDuringCall.set(MDC.get(McpRiskMdcKeys.VIA));
-            aliasDuringCall.set(MDC.get(McpRiskMdcKeys.EXPOSED_ALIAS));
+            mdcDuringCall.set(MDC.get(PlaygroundConventions.VIA));
+            aliasDuringCall.set(MDC.get(PlaygroundConventions.TOOL_EXPOSED_ALIAS));
             return "result";
         });
         WrappedExternalToolCallback wrapped = new WrappedExternalToolCallback(
@@ -127,10 +143,10 @@ class WrappedExternalToolCallbackTest {
 
         String result = wrapped.call("{}");
         assertEquals("result", result);
-        assertEquals(McpRiskMdcKeys.VIA_MCP_SERVER, mdcDuringCall.get());
+        assertEquals(PlaygroundConventions.VIA_MCP_SERVER, mdcDuringCall.get());
         assertEquals("github__create_issue", aliasDuringCall.get());
-        assertNull(MDC.get(McpRiskMdcKeys.VIA), "MDC cleared after invocation");
-        assertNull(MDC.get(McpRiskMdcKeys.EXPOSED_ALIAS));
+        assertNull(MDC.get(PlaygroundConventions.VIA), "MDC cleared after invocation");
+        assertNull(MDC.get(PlaygroundConventions.TOOL_EXPOSED_ALIAS));
     }
 
     @Test
@@ -142,20 +158,20 @@ class WrappedExternalToolCallbackTest {
                 delegate, "comp-1", "dev-toolbox", "ext__explode",
                 "ext", "stdio", composedL3(), Set.of());
         assertThrows(RuntimeException.class, () -> wrapped.call("{}"));
-        assertNull(MDC.get(McpRiskMdcKeys.VIA));
-        assertNull(MDC.get(McpRiskMdcKeys.EXPOSED_ALIAS));
-        assertNull(MDC.get(McpRiskMdcKeys.RISK_FINAL));
+        assertNull(MDC.get(PlaygroundConventions.VIA));
+        assertNull(MDC.get(PlaygroundConventions.TOOL_EXPOSED_ALIAS));
+        assertNull(MDC.get(PlaygroundConventions.RISK_FINAL));
     }
 
     @Test
     void mdcRestoresPreviousValueNotJustClears() {
-        MDC.put(McpRiskMdcKeys.VIA, "chat");
+        MDC.put(PlaygroundConventions.VIA, "chat");
         ToolCallback delegate = delegate("noop", in -> "ok");
         WrappedExternalToolCallback wrapped = new WrappedExternalToolCallback(
                 delegate, "comp-1", "dev-toolbox", "ext__noop",
                 "ext", "stdio", composedL3(), Set.of());
         wrapped.call("{}");
-        assertEquals("chat", MDC.get(McpRiskMdcKeys.VIA),
+        assertEquals("chat", MDC.get(PlaygroundConventions.VIA),
                 "previous MDC value must be restored, not cleared");
     }
 
@@ -163,7 +179,7 @@ class WrappedExternalToolCallbackTest {
     void riskLevelInMdcDuringCall() {
         AtomicReference<String> riskFinal = new AtomicReference<>();
         ToolCallback delegate = delegate("noop", in -> {
-            riskFinal.set(MDC.get(McpRiskMdcKeys.RISK_FINAL));
+            riskFinal.set(MDC.get(PlaygroundConventions.RISK_FINAL));
             return "ok";
         });
         WrappedExternalToolCallback wrapped = new WrappedExternalToolCallback(

@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.management;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ApprovalMode;
@@ -26,6 +27,8 @@ import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer.RiskEvent;
 import org.springaicommunity.playground.observability.ObservabilityProperties;
 import org.springaicommunity.playground.service.PersistenceExecutor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -54,6 +57,19 @@ class ManagementAuditLogTest {
     private ManagementAuditLog startApp(AuditJournal journal) {
         return new ManagementAuditLog(this.options, new McpRiskEventRingBuffer(journal), new SimpleMeterRegistry(),
                 journal);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void theLogLineNamesTheCallButCarriesNoArguments(CapturedOutput output) {
+        ManagementAuditLog auditLog = startApp(journal(false));
+
+        auditLog.record(new ManagementAuditLog.Entry(1L, "Claude Code 2.1", "saip_knowledge_ingest_document",
+                ApprovalLevel.WRITE, ManagementOutcome.OK, "args={source={text=private note}}", 40L));
+
+        assertThat(output).contains("mgmt.call client=Claude Code 2.1 tool=saip_knowledge_ingest_document")
+                .doesNotContain("private note");
+        assertThat(auditLog.snapshot().getFirst().summary()).contains("private note");
     }
 
     @Test

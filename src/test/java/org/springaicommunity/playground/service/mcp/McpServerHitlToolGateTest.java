@@ -32,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.tool.ToolManifest.HumanInTheLoop.Mode;
 import org.springaicommunity.playground.service.tool.ToolManifest.HumanInTheLoop;
@@ -208,7 +209,8 @@ class McpServerHitlToolGateTest {
     }
 
     private double decisionCount(String outcome) {
-        return meterRegistry.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "server").count();
+        return meterRegistry.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME, outcome,
+                PlaygroundConventions.HITL_SIDE, "server").count();
     }
 
     @Test

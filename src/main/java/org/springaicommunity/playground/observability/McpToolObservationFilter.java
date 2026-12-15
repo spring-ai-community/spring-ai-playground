@@ -16,15 +16,15 @@
 package org.springaicommunity.playground.observability;
 
 import io.micrometer.common.KeyValue;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationFilter;
 import org.slf4j.MDC;
-import org.springaicommunity.playground.service.mcp.DeniedToolCallRecorder;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.McpToolSource;
-import org.springaicommunity.playground.service.mcp.risk.McpRiskMdcKeys;
 import org.springaicommunity.playground.service.mcp.risk.WrappedExternalToolCallback;
+import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springframework.ai.tool.observation.ToolCallingObservationContext;
 import org.springframework.beans.factory.ObjectProvider;
@@ -37,31 +37,14 @@ import java.util.function.UnaryOperator;
 @Component
 public class McpToolObservationFilter implements ObservationFilter {
 
-    public static final String TOOL_RISK_COUNTER = "saip.tool.risk";
-    public static final String NETWORK_TRANSPORT = "network.transport";
-    public static final String NETWORK_PROTOCOL_NAME = "network.protocol.name";
-    public static final String MCP_METHOD_NAME = "mcp.method.name";
-    public static final String MCP_SERVER = "saip.mcp.server";
-    public static final String MCP_UPSTREAM_TOOL = McpRiskMdcKeys.UPSTREAM_TOOL;
-    public static final String MCP_ORIGIN = McpRiskMdcKeys.ORIGIN;
-    public static final String MCP_COMPOSITION_ID = McpRiskMdcKeys.COMPOSITION_ID;
-    public static final String MCP_COMPOSITION_NAME = McpRiskMdcKeys.COMPOSITION_NAME;
-    public static final String MCP_TOOL_EXPOSED_ALIAS = McpRiskMdcKeys.EXPOSED_ALIAS;
-    public static final String MCP_RISK_FINAL = McpRiskMdcKeys.RISK_FINAL;
-    public static final String MCP_RISK_SERVER = McpRiskMdcKeys.RISK_SERVER;
-    public static final String MCP_RISK_PUBLISH = McpRiskMdcKeys.RISK_PUBLISH;
-    public static final String MCP_RISK_FLOOR_TRIGGER = McpRiskMdcKeys.FLOOR_TRIGGER;
-
     static final String TOOLS_CALL_METHOD = "tools/call";
 
     private final McpClientService mcpClientService;
-    private final MeterRegistry meterRegistry;
     private final ObjectProvider<ToolSpecService> toolSpecServiceProvider;
 
-    public McpToolObservationFilter(McpClientService mcpClientService, MeterRegistry meterRegistry,
+    public McpToolObservationFilter(McpClientService mcpClientService,
             ObjectProvider<ToolSpecService> toolSpecServiceProvider) {
         this.mcpClientService = mcpClientService;
-        this.meterRegistry = meterRegistry;
         this.toolSpecServiceProvider = toolSpecServiceProvider;
     }
 
@@ -76,8 +59,8 @@ public class McpToolObservationFilter implements ObservationFilter {
             return context;
         }
 
-        String origin = MDC.get(McpRiskMdcKeys.ORIGIN);
-        if (McpRiskMdcKeys.ORIGIN_WRAPPED_EXTERNAL.equals(origin)) {
+        String origin = MDC.get(PlaygroundConventions.TOOL_ORIGIN);
+        if (PlaygroundConventions.ORIGIN_WRAPPED_EXTERNAL.equals(origin)) {
             tagWrappedExternal(context, MDC::get);
             return context;
         }
@@ -89,22 +72,24 @@ public class McpToolObservationFilter implements ObservationFilter {
 
         Optional<McpToolSource> source = mcpClientService.lookupToolSource(toolName);
         if (source.isEmpty()) {
-            context.addHighCardinalityKeyValue(KeyValue.of(MCP_ORIGIN,
-                    origin == null || origin.isBlank() ? McpRiskMdcKeys.ORIGIN_INTERNAL_JS : origin));
+            context.addHighCardinalityKeyValue(KeyValue.of(PlaygroundConventions.TOOL_ORIGIN,
+                    origin == null || origin.isBlank() ? PlaygroundConventions.ORIGIN_INTERNAL_JS : origin));
             addCompositionAndRiskDimensions(context, MDC::get);
+            if (context.getHighCardinalityKeyValue(PlaygroundConventions.RISK_FINAL) == null) {
+                addNonBlank(context, PlaygroundConventions.RISK_FINAL, localToolRiskLevel(toolName));
+            }
             return context;
         }
         McpToolSource s = source.get();
-        context.addHighCardinalityKeyValue(KeyValue.of(MCP_METHOD_NAME, TOOLS_CALL_METHOD));
+        context.addHighCardinalityKeyValue(KeyValue.of(SemanticConventions.MCP_METHOD_NAME, TOOLS_CALL_METHOD));
         addTransport(context, s.transport());
-        context.addHighCardinalityKeyValue(KeyValue.of(MCP_SERVER, s.serverName()));
+        context.addHighCardinalityKeyValue(KeyValue.of(PlaygroundConventions.MCP_SERVER, s.serverName()));
         if (origin != null && !origin.isBlank()) {
-            context.addHighCardinalityKeyValue(KeyValue.of(MCP_ORIGIN, origin));
+            context.addHighCardinalityKeyValue(KeyValue.of(PlaygroundConventions.TOOL_ORIGIN, origin));
         }
-        String rf = TraceRecord.firstNonBlank(MDC.get(McpRiskMdcKeys.RISK_FINAL), s.riskFinal());
-        addNonBlank(context, MCP_RISK_FINAL, rf);
+        String rf = TraceRecord.firstNonBlank(MDC.get(PlaygroundConventions.RISK_FINAL), s.riskFinal());
+        addNonBlank(context, PlaygroundConventions.RISK_FINAL, rf);
         addCompositionAndRiskDimensions(context, MDC::get);
-        countToolRisk(context, rf);
         return context;
     }
 
@@ -114,31 +99,36 @@ public class McpToolObservationFilter implements ObservationFilter {
         return toolSpecService.proxiedToolCallback(toolName).map(WrappedExternalToolCallback::upstreamDimensions);
     }
 
+    private String localToolRiskLevel(String toolName) {
+        ToolSpecService toolSpecService = this.toolSpecServiceProvider.getIfAvailable();
+        if (toolSpecService == null) return null;
+        RiskLevel level = toolSpecService.gatingRiskLevel(toolName);
+        return level == null ? null : level.name();
+    }
+
     private void tagWrappedExternal(Observation.Context context, UnaryOperator<String> dimension) {
-        context.addHighCardinalityKeyValue(KeyValue.of(MCP_METHOD_NAME, TOOLS_CALL_METHOD));
-        context.addHighCardinalityKeyValue(KeyValue.of(MCP_ORIGIN, McpRiskMdcKeys.ORIGIN_WRAPPED_EXTERNAL));
-        addTransport(context, dimension.apply(McpRiskMdcKeys.UPSTREAM_TRANSPORT));
-        addNonBlank(context, MCP_SERVER, dimension.apply(McpRiskMdcKeys.UPSTREAM_SERVER));
-        addNonBlank(context, MCP_UPSTREAM_TOOL, dimension.apply(McpRiskMdcKeys.UPSTREAM_TOOL));
+        context.addHighCardinalityKeyValue(KeyValue.of(SemanticConventions.MCP_METHOD_NAME, TOOLS_CALL_METHOD));
+        context.addHighCardinalityKeyValue(KeyValue.of(PlaygroundConventions.TOOL_ORIGIN,
+                PlaygroundConventions.ORIGIN_WRAPPED_EXTERNAL));
+        addTransport(context, dimension.apply(PlaygroundConventions.UPSTREAM_TRANSPORT));
+        addNonBlank(context, PlaygroundConventions.MCP_SERVER, dimension.apply(PlaygroundConventions.UPSTREAM_SERVER));
+        addNonBlank(context, PlaygroundConventions.UPSTREAM_TOOL, dimension.apply(PlaygroundConventions.UPSTREAM_TOOL));
         addCompositionAndRiskDimensions(context, dimension);
-        countToolRisk(context, dimension.apply(McpRiskMdcKeys.RISK_FINAL));
     }
 
     private static void addCompositionAndRiskDimensions(Observation.Context context,
             UnaryOperator<String> dimension) {
-        addNonBlank(context, MCP_COMPOSITION_ID, dimension.apply(McpRiskMdcKeys.COMPOSITION_ID));
-        addNonBlank(context, MCP_COMPOSITION_NAME, dimension.apply(McpRiskMdcKeys.COMPOSITION_NAME));
-        addNonBlank(context, MCP_TOOL_EXPOSED_ALIAS, dimension.apply(McpRiskMdcKeys.EXPOSED_ALIAS));
-        addNonBlank(context, MCP_RISK_FINAL, dimension.apply(McpRiskMdcKeys.RISK_FINAL));
-        addNonBlank(context, MCP_RISK_SERVER, dimension.apply(McpRiskMdcKeys.RISK_SERVER));
-        addNonBlank(context, MCP_RISK_PUBLISH, dimension.apply(McpRiskMdcKeys.RISK_PUBLISH));
-        addNonBlank(context, MCP_RISK_FLOOR_TRIGGER, dimension.apply(McpRiskMdcKeys.FLOOR_TRIGGER));
-    }
-
-    private void countToolRisk(Observation.Context context, String level) {
-        if (level == null || level.isBlank()) return;
-        if (context.getHighCardinalityKeyValue(DeniedToolCallRecorder.HITL_OUTCOME) != null) return;
-        this.meterRegistry.counter(TOOL_RISK_COUNTER, "level", level).increment();
+        addNonBlank(context, PlaygroundConventions.COMPOSITION_ID,
+                dimension.apply(PlaygroundConventions.COMPOSITION_ID));
+        addNonBlank(context, PlaygroundConventions.COMPOSITION_NAME,
+                dimension.apply(PlaygroundConventions.COMPOSITION_NAME));
+        addNonBlank(context, PlaygroundConventions.TOOL_EXPOSED_ALIAS,
+                dimension.apply(PlaygroundConventions.TOOL_EXPOSED_ALIAS));
+        addNonBlank(context, PlaygroundConventions.RISK_FINAL, dimension.apply(PlaygroundConventions.RISK_FINAL));
+        addNonBlank(context, PlaygroundConventions.RISK_SERVER, dimension.apply(PlaygroundConventions.RISK_SERVER));
+        addNonBlank(context, PlaygroundConventions.RISK_PUBLISH, dimension.apply(PlaygroundConventions.RISK_PUBLISH));
+        addNonBlank(context, PlaygroundConventions.RISK_FLOOR_TRIGGER,
+                dimension.apply(PlaygroundConventions.RISK_FLOOR_TRIGGER));
     }
 
     private static void addNonBlank(Observation.Context context, String key, String value) {
@@ -150,12 +140,14 @@ public class McpToolObservationFilter implements ObservationFilter {
         if (rawTransport == null || rawTransport.isBlank()) return;
         String normalized = rawTransport.trim().toLowerCase().replace('-', '_');
         switch (normalized) {
-            case "stdio" -> context.addHighCardinalityKeyValue(KeyValue.of(NETWORK_TRANSPORT, "pipe"));
+            case "stdio" -> context.addHighCardinalityKeyValue(
+                    KeyValue.of(SemanticConventions.NETWORK_TRANSPORT, "pipe"));
             case "streamable_http", "sse" -> {
-                context.addHighCardinalityKeyValue(KeyValue.of(NETWORK_TRANSPORT, "tcp"));
-                context.addHighCardinalityKeyValue(KeyValue.of(NETWORK_PROTOCOL_NAME, "http"));
+                context.addHighCardinalityKeyValue(KeyValue.of(SemanticConventions.NETWORK_TRANSPORT, "tcp"));
+                context.addHighCardinalityKeyValue(KeyValue.of(SemanticConventions.NETWORK_PROTOCOL_NAME, "http"));
             }
-            default -> context.addHighCardinalityKeyValue(KeyValue.of(NETWORK_TRANSPORT, normalized));
+            default -> context.addHighCardinalityKeyValue(
+                    KeyValue.of(SemanticConventions.NETWORK_TRANSPORT, normalized));
         }
     }
 }

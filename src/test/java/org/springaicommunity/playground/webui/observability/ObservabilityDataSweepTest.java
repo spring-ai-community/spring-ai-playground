@@ -28,13 +28,16 @@ import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
-import org.springaicommunity.playground.service.tool.runtime.SandboxGuardMetrics;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.webui.observability.components.ChartCanvas;
+import org.springaicommunity.playground.webui.observability.components.KpiCard;
 import org.springaicommunity.playground.webui.observability.ObservabilityDashboardSidebar.DashboardEntry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -147,8 +150,8 @@ class ObservabilityDataSweepTest extends SpringBrowserlessTest {
         McpPrimitivesTab primitivesTab = $(McpPrimitivesTab.class, view).first();
         assertThat(primitivesTab.getElement().getTextRecursively()).contains("Error rate")
                 .doesNotContain("Error rate0.0%").doesNotContain("Sampling / Elicitation0");
-        assertThat(chartOptionsOf(primitivesTab)).contains("seed.primitive").contains("seed-primitive-server")
-                .contains("seed.handler / seed-handler-outcome");
+        assertThat(chartOptionsOf(primitivesTab)).contains("seed/primitive").contains("seed-primitive-server")
+                .contains("seed/handler / success");
 
         sidebar.select(new DashboardEntry("safety", "Safety", VaadinIcon.SHIELD));
         roundTrip();
@@ -167,17 +170,50 @@ class ObservabilityDataSweepTest extends SpringBrowserlessTest {
         assertThat(chartOptionsOf($(McpTab.class, view).first())).contains("seed-lifecycle-outcome");
     }
 
+    @Test
+    void theHostDashboardShowsTheLiveJvmMeters() {
+        System.gc();
+
+        ObservabilityView view = navigate(ObservabilityView.class);
+        $(ObservabilityDashboardSidebar.class, view).first()
+                .select(new DashboardEntry("host", "Host", VaadinIcon.SERVER));
+        roundTrip();
+        Map<String, String> kpis = kpiValues($(HostRuntimeTab.class, view).first());
+
+        for (String label : List.of("Heap used", "Process CPU", "Threads (live)", "Classes loaded", "Disk free",
+                "GC count (lifetime)", "Process CPU time (cum.)")) {
+            assertThat(kpis).as("KPI %s in %s", label, kpis).containsKey(label);
+            assertThat(kpis.get(label)).as("KPI %s", label).isNotBlank().isNotEqualTo("—")
+                    .doesNotStartWith("0 ").isNotEqualTo("0");
+        }
+    }
+
+    private Map<String, String> kpiValues(Component tab) {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (KpiCard card : $(KpiCard.class, tab).all()) {
+            List<Component> parts = card.getChildren().toList();
+            values.put(parts.get(0).getElement().getText(), parts.get(1).getElement().getText());
+        }
+        return values;
+    }
+
     private void seedMeters() {
-        Timer.builder("saip.mcp.primitive").tags("kind", "seed.primitive", "outcome", "error",
-                "server", "seed-primitive-server").register(this.meterRegistry).record(Duration.ofMillis(40));
-        this.meterRegistry.counter("saip.mcp.server.handler", "kind", "seed.handler",
-                "outcome", "seed-handler-outcome").increment();
-        this.meterRegistry.counter("saip.mcp.server.lifecycle", "outcome", "seed-lifecycle-outcome",
-                "server", "seed-lifecycle-server", "transport", "STREAMABLE_HTTP").increment();
-        this.meterRegistry.counter(SandboxGuardMetrics.COUNTER_NAME, "category", "seed-category",
-                "reason", "seed-reason").increment();
-        this.meterRegistry.counter("saip.mcp.hitl.decision", "outcome", "seed-hitl-outcome",
-                "side", "seed-side").increment();
+        Timer.builder(SemanticConventions.MCP_CLIENT_OPERATION_DURATION)
+                .tags(SemanticConventions.MCP_METHOD_NAME, "seed/primitive",
+                        SemanticConventions.ERROR_TYPE, "java.io.IOException",
+                        PlaygroundConventions.MCP_SERVER, "seed-primitive-server")
+                .register(this.meterRegistry).record(Duration.ofMillis(40));
+        Timer.builder(SemanticConventions.MCP_SERVER_OPERATION_DURATION)
+                .tags(SemanticConventions.MCP_METHOD_NAME, "seed/handler", SemanticConventions.ERROR_TYPE, "")
+                .register(this.meterRegistry).record(Duration.ofMillis(20));
+        this.meterRegistry.counter(PlaygroundConventions.MCP_CONNECTION,
+                PlaygroundConventions.MCP_CONNECTION_OUTCOME, "seed-lifecycle-outcome",
+                PlaygroundConventions.MCP_SERVER, "seed-lifecycle-server",
+                SemanticConventions.NETWORK_TRANSPORT, "tcp").increment();
+        this.meterRegistry.counter(PlaygroundConventions.SANDBOX_BLOCKED, PlaygroundConventions.SANDBOX_CATEGORY,
+                "seed-category", PlaygroundConventions.SANDBOX_REASON, "seed-reason").increment();
+        this.meterRegistry.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME,
+                "seed-hitl-outcome", PlaygroundConventions.HITL_SIDE, "seed-side").increment();
     }
 
     private String chartOptionsOf(Component tab) {

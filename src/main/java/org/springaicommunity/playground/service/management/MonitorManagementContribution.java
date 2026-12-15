@@ -24,11 +24,12 @@ import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.McpBreakdown;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.ServerStatusSummary;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.OAuthSnapshot;
 import org.springaicommunity.playground.service.mcp.risk.McpToolHashLedger;
 import org.springaicommunity.playground.service.mcp.risk.McpToolHashLedger.Fingerprint;
-import org.springaicommunity.playground.service.mcp.risk.WrappedExternalToolCallback;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -73,19 +74,25 @@ public class MonitorManagementContribution implements ManagementToolContribution
     }
 
     public record WindowInput(
-            @Nullable @JsonPropertyDescription("Time window: 1m, 5m, 10m, 20m, 30m, 1h (default) or 3h.") String window) {
+            @Nullable @JsonPropertyDescription("Time window: 1m, 5m, 10m, 20m, 30m, 1h (default) or 3h.")
+            String window) {
     }
 
     public record EventsInput(
-            @Nullable @JsonPropertyDescription("Only events at or after this epoch millisecond time.") Long sinceEpochMs,
-            @Nullable @JsonPropertyDescription("Only events of this severity, for example warn or info.") String severity,
-            @Nullable @JsonPropertyDescription("Only events of this type, for example MANAGEMENT or HASH_LEDGER_MISMATCH.") String type,
+            @Nullable @JsonPropertyDescription("Only events at or after this epoch millisecond time.")
+            Long sinceEpochMs,
+            @Nullable @JsonPropertyDescription("Only events of this severity, for example warn or info.")
+            String severity,
+            @Nullable @JsonPropertyDescription("Only events of this type, for example MANAGEMENT or "
+                    + "HASH_LEDGER_MISMATCH.") String type,
             @Nullable @JsonPropertyDescription("Maximum events, newest last, default 50, at most 200.") Integer limit) {
     }
 
     public record LogInput(
-            @Nullable @JsonPropertyDescription("Only entries at or after this epoch millisecond time.") Long sinceEpochMs,
-            @Nullable @JsonPropertyDescription("Maximum entries, newest last, default 50, at most 200.") Integer limit) {
+            @Nullable @JsonPropertyDescription("Only entries at or after this epoch millisecond time.")
+            Long sinceEpochMs,
+            @Nullable @JsonPropertyDescription("Maximum entries, newest last, default 50, at most 200.")
+            Integer limit) {
     }
 
     public record ReviewPending(String server, String tool, String status) {
@@ -176,15 +183,17 @@ public class MonitorManagementContribution implements ManagementToolContribution
                 .handle((input, caller) -> {
                     Map<String, long[]> byAlias = new TreeMap<>();
                     Map<String, String[]> origin = new HashMap<>();
-                    for (Timer timer : this.meterRegistry.find(WrappedExternalToolCallback.PROXIED_CALL_METER)
+                    for (Timer timer : this.meterRegistry.find(SemanticConventions.MCP_CLIENT_OPERATION_DURATION)
                             .timers()) {
-                        String alias = timer.getId().getTag("alias");
+                        String alias = timer.getId().getTag(PlaygroundConventions.TOOL_EXPOSED_ALIAS);
+                        if (alias == null || alias.isEmpty()) continue;
                         long[] counts = byAlias.computeIfAbsent(alias, key -> new long[3]);
-                        boolean failed = "error".equals(timer.getId().getTag("outcome"));
+                        String errorType = timer.getId().getTag(SemanticConventions.ERROR_TYPE);
+                        boolean failed = errorType != null && !errorType.isEmpty();
                         counts[failed ? 1 : 0] += timer.count();
                         counts[2] += (long) timer.totalTime(TimeUnit.MILLISECONDS);
-                        origin.put(alias, new String[] {timer.getId().getTag("server"),
-                                timer.getId().getTag("tool")});
+                        origin.put(alias, new String[] {timer.getId().getTag(PlaygroundConventions.MCP_SERVER),
+                                timer.getId().getTag(SemanticConventions.GEN_AI_TOOL_NAME)});
                     }
                     List<ProxiedCall> calls = byAlias.entrySet().stream().map(entry -> {
                         long[] counts = entry.getValue();

@@ -17,7 +17,6 @@ package org.springaicommunity.playground.service.mcp.client;
 
 import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
@@ -28,6 +27,9 @@ import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 import jakarta.annotation.Nullable;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventionMeters;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.mcp.ManagementToolNames;
 import org.springaicommunity.playground.service.mcp.McpServerHitlToolGate;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
@@ -153,6 +155,7 @@ public class McpClientService {
 
     private final Map<McpTransportType, McpClientPropertiesService<?>> typeMcpClientPropertiesServiceMap;
     private final Map<String, McpClientOps> connectingMcpClientOpsMap;
+    private final Map<String, Long> sessionStartNanos = new ConcurrentHashMap<>();
     private final Map<String, ApprovalAwareClient> approvalAwareClientOpsMap = new ConcurrentHashMap<>();
     private final SpringAiPlaygroundOptions.Hitl hitl;
     private final ObjectProvider<ToolSpecService> toolSpecServiceProvider;
@@ -160,6 +163,7 @@ public class McpClientService {
     private final Map<String, StatusEntry> statusCache;
 
     private final Map<String, McpToolSource> toolNameToSource = new ConcurrentHashMap<>();
+    private final Map<String, List<McpSchema.Tool>> cachedToolLists = new ConcurrentHashMap<>();
     private final Set<String> serversWithToolsLeftOut = ConcurrentHashMap.newKeySet();
     private final Map<String, Instant> toolListingPausedUntil = new ConcurrentHashMap<>();
     private final InstantSource clock;
@@ -386,14 +390,16 @@ public class McpClientService {
 
     private McpSchema.CreateMessageResult awaitSampling(String serverKey,
             McpSchema.CreateMessageRequest request) {
+        long startNanos = System.nanoTime();
         CompletableFuture<McpSchema.CreateMessageResult> future =
                 notificationStore.awaitSamplingResponse(serverKey, request, this.hitl.approvalWait());
         try {
             McpSchema.CreateMessageResult result = future.get(this.hitl.approvalWaitSeconds(), TimeUnit.SECONDS);
-            recordServerHandler("sampling", serverKey, "success");
+            recordServerHandler(SemanticConventions.METHOD_SAMPLING, serverKey, null, startNanos);
             return result;
         } catch (TimeoutException e) {
-            recordServerHandler("sampling", serverKey, "timeout");
+            recordServerHandler(SemanticConventions.METHOD_SAMPLING, serverKey, SemanticConventions.errorType(e),
+                    startNanos);
             return settle(future, McpSchema.CreateMessageResult.builder()
                     .role(McpSchema.Role.ASSISTANT)
                     .content(new McpSchema.TextContent(
@@ -402,7 +408,8 @@ public class McpClientService {
                     .stopReason(McpSchema.CreateMessageResult.StopReason.END_TURN)
                     .build());
         } catch (Exception e) {
-            recordServerHandler("sampling", serverKey, "error");
+            recordServerHandler(SemanticConventions.METHOD_SAMPLING, serverKey, SemanticConventions.errorType(e),
+                    startNanos);
             return settle(future, McpSchema.CreateMessageResult.builder()
                     .role(McpSchema.Role.ASSISTANT)
                     .content(new McpSchema.TextContent("Error: " + e.getMessage()))
@@ -413,18 +420,20 @@ public class McpClientService {
     }
 
     private McpSchema.ElicitResult awaitElicitation(String serverKey, McpSchema.ElicitRequest request) {
+        long startNanos = System.nanoTime();
         CompletableFuture<McpSchema.ElicitResult> future =
                 notificationStore.awaitElicitationResponse(serverKey, request, this.hitl.approvalWait());
         try {
             McpSchema.ElicitResult result = future.get(this.hitl.approvalWaitSeconds(), TimeUnit.SECONDS);
-            recordServerHandler("elicitation",
-                    serverKey, result.action() == McpSchema.ElicitResult.Action.ACCEPT ? "accept" : "reject");
+            recordServerHandler(SemanticConventions.METHOD_ELICITATION, serverKey, null, startNanos);
             return result;
         } catch (TimeoutException e) {
-            recordServerHandler("elicitation", serverKey, "timeout");
+            recordServerHandler(SemanticConventions.METHOD_ELICITATION, serverKey, SemanticConventions.errorType(e),
+                    startNanos);
             return settle(future, McpServerHitlToolGate.approvalExpired());
         } catch (Exception e) {
-            recordServerHandler("elicitation", serverKey, "error");
+            recordServerHandler(SemanticConventions.METHOD_ELICITATION, serverKey, SemanticConventions.errorType(e),
+                    startNanos);
             return settle(future, new McpSchema.ElicitResult(McpSchema.ElicitResult.Action.CANCEL, Map.of()));
         }
     }
@@ -434,11 +443,11 @@ public class McpClientService {
         return result;
     }
 
-    private void recordServerHandler(String kind, String serverName, String outcome) {
-        meterRegistry.counter("saip.mcp.server.handler",
-                "kind", kind,
-                "server", serverName,
-                "outcome", outcome).increment();
+    private void recordServerHandler(String method, String serverName, String errorType, long startNanos) {
+        SemanticConventionMeters.mcpServerOperation(meterRegistry, SemanticConventionMeters.attributes()
+                .with(SemanticConventions.MCP_METHOD_NAME, method)
+                .with(SemanticConventions.ERROR_TYPE, errorType)
+                .with(PlaygroundConventions.MCP_SERVER, serverName), System.nanoTime() - startNanos);
     }
 
     public void startMcpClient(McpServerInfo mcpServerInfo) {
@@ -452,6 +461,7 @@ public class McpClientService {
             logger.info("MCP client gated by missing config: serverName={}, missing={}",
                     mcpServerInfo.serverName(), missing);
             statusCache.put(key, StatusEntry.missingConfig(missing));
+            closePreviousClient(mcpServerInfo, key);
             return;
         }
 
@@ -465,6 +475,7 @@ public class McpClientService {
             statusCache.put(key, StatusEntry.ok());
             refreshToolIndex(mcpServerInfo, mcpClientOps);
             recordLifecycle("connect", mcpServerInfo);
+            sessionStarted(key);
             McpServerInfoService infoService = mcpServerInfoServiceProvider.getIfAvailable();
             if (infoService != null) infoService.markUsed(mcpServerInfo);
             if (previous != null) {
@@ -483,7 +494,7 @@ public class McpClientService {
                 logger.info("MCP client awaiting OAuth authorization: serverName={}, authorizationUrl={}",
                         mcpServerInfo.serverName(), authorizationUrl);
                 statusCache.put(key, StatusEntry.awaitingAuthorization(authorizationUrl));
-                closePreviousClientUntilAuthorized(mcpServerInfo, key);
+                closePreviousClient(mcpServerInfo, key);
                 recordLifecycle("awaiting_auth", mcpServerInfo);
                 return;
             }
@@ -502,13 +513,14 @@ public class McpClientService {
         return "/oauth2/authorization/" + OAuthClientRegistrations.registrationId(mcpServerInfo);
     }
 
-    private void closePreviousClientUntilAuthorized(McpServerInfo mcpServerInfo, String key) {
+    private void closePreviousClient(McpServerInfo mcpServerInfo, String key) {
         McpClientOps previous = connectingMcpClientOpsMap.remove(key);
         if (previous == null) return;
-        logger.info("Closing the previous MCP client until authorization: serverName={}",
+        logger.info("Closing the previous MCP client: serverName={}",
                 mcpServerInfo.serverName());
         evictToolIndex(mcpServerInfo);
         closeApprovalAwareClient(key);
+        sessionEnded(key);
         try {
             previous.close();
         } catch (RuntimeException e) {
@@ -539,26 +551,59 @@ public class McpClientService {
     }
 
     private void recordLifecycle(String outcome, McpServerInfo mcpServerInfo) {
-        meterRegistry.counter("saip.mcp.server.lifecycle",
-                "outcome", outcome,
-                "server", mcpServerInfo.serverName(),
-                "transport", String.valueOf(mcpServerInfo.mcpTransportType())).increment();
+        meterRegistry.counter(PlaygroundConventions.MCP_CONNECTION,
+                PlaygroundConventions.MCP_CONNECTION_OUTCOME, outcome,
+                PlaygroundConventions.MCP_SERVER, mcpServerInfo.serverName(),
+                SemanticConventions.NETWORK_TRANSPORT, transportOf(mcpServerInfo)).increment();
+    }
+
+    private void sessionStarted(String key) {
+        Long previous = sessionStartNanos.put(key, System.nanoTime());
+        if (previous != null) recordSession(key, previous);
+    }
+
+    private void sessionEnded(String key) {
+        Long started = sessionStartNanos.remove(key);
+        if (started != null) recordSession(key, started);
+    }
+
+    private void recordSession(String key, long startedNanos) {
+        int separator = key.indexOf(':');
+        String transport = separator < 0 ? null : key.substring(0, separator);
+        SemanticConventionMeters.mcpClientSession(meterRegistry, SemanticConventionMeters.attributes()
+                .with(SemanticConventions.NETWORK_TRANSPORT, SemanticConventions.networkTransport(transport))
+                .with(SemanticConventions.NETWORK_PROTOCOL_NAME, SemanticConventions.networkProtocol(transport))
+                .with(PlaygroundConventions.MCP_SERVER, separator < 0 ? key : key.substring(separator + 1)),
+                System.nanoTime() - startedNanos);
+    }
+
+    private static String transportOf(McpServerInfo mcpServerInfo) {
+        String transport = SemanticConventions.networkTransport(String.valueOf(mcpServerInfo.mcpTransportType()));
+        return transport == null ? "" : transport;
     }
 
     private <T> T timePrimitive(String kind, McpServerInfo mcpServerInfo, Supplier<T> action) {
-        Timer.Sample sample = Timer.start(meterRegistry);
-        String outcome = "success";
+        return timePrimitive(kind, mcpServerInfo, null, action);
+    }
+
+    private <T> T timePrimitive(String kind, McpServerInfo mcpServerInfo, String toolName, Supplier<T> action) {
+        long startNanos = System.nanoTime();
+        String errorType = null;
         try {
             return action.get();
         } catch (RuntimeException e) {
-            outcome = "error";
+            errorType = SemanticConventions.errorType(e);
             throw e;
         } finally {
-            sample.stop(meterRegistry.timer("saip.mcp.primitive",
-                    "kind", kind,
-                    "server", mcpServerInfo.serverName(),
-                    "transport", String.valueOf(mcpServerInfo.mcpTransportType()),
-                    "outcome", outcome));
+            String transport = String.valueOf(mcpServerInfo.mcpTransportType());
+            SemanticConventionMeters.mcpClientOperation(meterRegistry, SemanticConventionMeters.attributes()
+                    .with(SemanticConventions.MCP_METHOD_NAME, SemanticConventions.mcpMethod(kind))
+                    .with(SemanticConventions.GEN_AI_TOOL_NAME, toolName)
+                    .with(SemanticConventions.NETWORK_TRANSPORT, SemanticConventions.networkTransport(transport))
+                    .with(SemanticConventions.NETWORK_PROTOCOL_NAME, SemanticConventions.networkProtocol(transport))
+                    .with(SemanticConventions.ERROR_TYPE, errorType)
+                    .with(PlaygroundConventions.MCP_SERVER, mcpServerInfo.serverName()),
+                    System.nanoTime() - startNanos);
         }
     }
 
@@ -695,7 +740,13 @@ public class McpClientService {
         if (Objects.nonNull(mcpClientOps)) {
             mcpClientOps.close();
             recordLifecycle("disconnect", mcpServerInfo);
+            sessionEnded(key);
         }
+    }
+
+    public void disconnectMcpClient(McpServerInfo mcpServerInfo) {
+        stopMcpClient(mcpServerInfo);
+        this.connectingMcpClientOpsMap.remove(clientKey(mcpServerInfo));
     }
 
     private void closeApprovalAwareClient(String key) {
@@ -796,6 +847,7 @@ public class McpClientService {
             List<McpSchema.Tool> tools = ops.listTools();
             if (tools == null) return;
             evictToolIndex(mcpServerInfo);
+            cachedToolLists.put(clientKey(mcpServerInfo), tools);
             McpToolRiskEvaluator riskEvaluator = this.riskEvaluatorProvider.getIfAvailable();
             for (McpSchema.Tool tool : tools) {
                 if (tool.name() == null || tool.name().isBlank()) continue;
@@ -833,6 +885,11 @@ public class McpClientService {
     private void evictToolIndex(McpServerInfo mcpServerInfo) {
         String serverName = mcpServerInfo.serverName();
         toolNameToSource.entrySet().removeIf(e -> serverName.equals(e.getValue().serverName()));
+        cachedToolLists.remove(clientKey(mcpServerInfo));
+    }
+
+    public Optional<List<McpSchema.Tool>> cachedToolList(McpServerInfo mcpServerInfo) {
+        return Optional.ofNullable(cachedToolLists.get(clientKey(mcpServerInfo)));
     }
 
     public Optional<ServerCapabilities> getServerCapabilitiesAsOpt(McpServerInfo mcpServerInfo) {
@@ -842,9 +899,13 @@ public class McpClientService {
     }
 
     public Optional<List<McpSchema.Tool>> getToolListAsOpt(McpServerInfo mcpServerInfo) {
-        return timePrimitive("tools.list", mcpServerInfo, () ->
-                Optional.ofNullable(connectingMcpClientOpsMap.get(clientKey(mcpServerInfo)))
-                        .map(McpClientOps::listTools));
+        return timePrimitive("tools.list", mcpServerInfo, () -> {
+            String key = clientKey(mcpServerInfo);
+            Optional<List<McpSchema.Tool>> tools = Optional.ofNullable(connectingMcpClientOpsMap.get(key))
+                    .map(McpClientOps::listTools);
+            tools.ifPresent(list -> cachedToolLists.put(key, list));
+            return tools;
+        });
     }
 
     public Optional<List<McpSchema.Resource>> getResourceListAsOpt(McpServerInfo mcpServerInfo) {
@@ -992,7 +1053,7 @@ public class McpClientService {
     public Optional<McpSchema.CallToolResult> callTool(McpServerInfo mcpServerInfo, String toolName,
             Map<String, Object> args, Map<String, Object> meta, CallSource source) {
         String sourceTag = source.tag();
-        return timePrimitive("tools.call", mcpServerInfo, () -> {
+        return timePrimitive("tools.call", mcpServerInfo, toolName, () -> {
             String cid = UUID.randomUUID().toString().substring(0, 8);
             Set<String> secrets = SecretMasking.collectFromTemplate(mcpServerInfo.connectionAsJson());
             logger.info("mcp.tool.start cid={} server={} tool={} via={}",
@@ -1184,7 +1245,26 @@ public class McpClientService {
         if (infoService == null) return false;
         McpServerInfo builtIn = infoService.getDefaultMcpServerInfo();
         return builtIn != null && builtIn.serverName().equals(mcpServerInfo.serverName())
-                && builtIn.mcpTransportType() == mcpServerInfo.mcpTransportType();
+                && builtIn.mcpTransportType() == mcpServerInfo.mcpTransportType()
+                && sameAddress(builtIn, mcpServerInfo);
+    }
+
+    private static boolean sameAddress(McpServerInfo builtIn, McpServerInfo candidate) {
+        if (Objects.equals(builtIn.connectionAsJson(), candidate.connectionAsJson())) return true;
+        String builtInAddress = addressOf(builtIn);
+        return builtInAddress != null && builtInAddress.equals(addressOf(candidate));
+    }
+
+    private static String addressOf(McpServerInfo info) {
+        try {
+            McpConnectionSpec spec = McpConnectionSpec.from(info.mcpTransportType(), info.connectionAsJson());
+            String address = McpEndpointPath.address(spec.url(), spec.endpoint());
+            if (address == null || address.isBlank()) return null;
+            String trimmed = address.trim().toLowerCase(Locale.ROOT);
+            return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     @EventListener
@@ -1196,8 +1276,8 @@ public class McpClientService {
                 .filter(server -> regId.equals(OAuthClientRegistrations.registrationId(server)))
                 .findFirst()
                 .ifPresent(server -> {
-                    meterRegistry.counter("saip.mcp.oauth.authorized",
-                            "server", server.serverName()).increment();
+                    meterRegistry.counter(PlaygroundConventions.MCP_OAUTH_AUTHORIZATION,
+                            PlaygroundConventions.MCP_SERVER, server.serverName()).increment();
                     StatusEntry currentStatus = getStatus(server);
                     if (currentStatus.status() != ServerStatus.AWAITING_AUTHORIZATION) return;
                     logger.info("OAuth authorized for serverName={}; restarting MCP client",

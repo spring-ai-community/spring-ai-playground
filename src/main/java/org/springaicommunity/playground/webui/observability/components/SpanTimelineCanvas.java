@@ -20,6 +20,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.shared.Tooltip;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -169,11 +170,11 @@ public class SpanTimelineCanvas extends Div {
     private static String colorFor(SpanRecord s) {
         if ("ERROR".equals(s.status())) return "var(--lumo-error-color)";
         return switch (s.name() == null ? "" : s.name()) {
-            case "spring.ai.chat.client" -> "#7e57c2";
-            case "gen_ai.client.operation" -> "#42a5f5";
-            case "spring.ai.tool" -> "#26a69a";
-            case "spring.ai.advisor" -> "#ffa726";
-            case "db.vector.client.operation" -> "#66bb6a";
+            case SpringObservationNames.CHAT_CLIENT -> "#7e57c2";
+            case SpringObservationNames.MODEL_OPERATION -> "#42a5f5";
+            case SpringObservationNames.TOOL -> "#26a69a";
+            case SpringObservationNames.ADVISOR -> "#ffa726";
+            case SpringObservationNames.VECTOR_STORE_OPERATION -> "#66bb6a";
             default -> "#90a4ae";
         };
     }

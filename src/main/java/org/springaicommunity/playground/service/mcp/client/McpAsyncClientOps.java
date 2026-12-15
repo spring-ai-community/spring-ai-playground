@@ -23,11 +23,14 @@ import org.springframework.ai.mcp.AsyncMcpToolCallbackProvider;
 import org.springframework.ai.mcp.ToolContextToMcpMetaConverter;
 import org.springframework.ai.tool.ToolCallbackProvider;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
 public class McpAsyncClientOps implements McpClientOps {
+
+    private static final Duration GRACEFUL_CLOSE = Duration.ofSeconds(10);
 
     private final McpAsyncClient mcpAsyncClient;
     private final UnaryOperator<Map<String, Object>> requestMeta;
@@ -41,7 +44,13 @@ public class McpAsyncClientOps implements McpClientOps {
     public Object ping() {return mcpAsyncClient.ping();}
 
     @Override
-    public void close() {mcpAsyncClient.close();}
+    public void close() {
+        try {
+            mcpAsyncClient.closeGracefully().timeout(GRACEFUL_CLOSE).onErrorComplete().block();
+        } finally {
+            mcpAsyncClient.close();
+        }
+    }
 
     @Override
     public ServerCapabilities capabilities() {return mcpAsyncClient.getServerCapabilities();}

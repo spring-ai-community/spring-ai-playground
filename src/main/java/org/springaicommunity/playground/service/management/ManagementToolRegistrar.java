@@ -32,6 +32,8 @@ import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
@@ -81,11 +83,13 @@ public class ManagementToolRegistrar {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Order(Ordered.LOWEST_PRECEDENCE - 3)
     public void onApplicationReady() {
         refresh();
     }
 
     @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
     public void onAuthTokenChanged(AuthTokenChangedEvent event) {
         refresh();
     }

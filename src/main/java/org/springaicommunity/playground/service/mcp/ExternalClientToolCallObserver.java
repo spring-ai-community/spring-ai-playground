@@ -24,9 +24,9 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpTracePropagation;
-import org.springaicommunity.playground.service.mcp.risk.McpRiskMdcKeys;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.observation.DefaultToolCallingObservationConvention;
 import org.springframework.ai.tool.observation.ToolCallingObservationContext;
@@ -45,8 +45,7 @@ import java.util.function.Supplier;
 @Component
 public class ExternalClientToolCallObserver {
 
-    public static final String CALLER_VIA = McpRiskMdcKeys.VIA;
-    public static final String CALLER_CLIENT = "saip.mcp.client";
+    public static final String CALLER_VIA = PlaygroundConventions.VIA;
 
     static final String ERROR_RESULT_MESSAGE = "Tool call returned an error result";
     static final String TOOL_ERROR_TYPE = "tool_error";
@@ -125,9 +124,9 @@ public class ExternalClientToolCallObserver {
     }
 
     static Observation tagCaller(Observation observation, Implementation clientInfo) {
-        observation.highCardinalityKeyValue(CALLER_VIA, McpRiskMdcKeys.VIA_MCP_SERVER);
+        observation.highCardinalityKeyValue(CALLER_VIA, PlaygroundConventions.VIA_MCP_SERVER);
         if (clientInfo != null && clientInfo.name() != null && !clientInfo.name().isBlank()) {
-            observation.highCardinalityKeyValue(CALLER_CLIENT, clientInfo.name());
+            observation.highCardinalityKeyValue(PlaygroundConventions.MCP_CLIENT, clientInfo.name());
         }
         return observation;
     }

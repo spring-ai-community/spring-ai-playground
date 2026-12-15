@@ -16,17 +16,15 @@
 package org.springaicommunity.playground.observability;
 
 import io.micrometer.common.KeyValue;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.observation.Observation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
-import org.springaicommunity.playground.service.mcp.DeniedToolCallRecorder;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.McpToolSource;
-import org.springaicommunity.playground.service.mcp.risk.McpRiskMdcKeys;
 import org.springaicommunity.playground.service.mcp.risk.McpToolRiskComposer;
 import org.springaicommunity.playground.service.mcp.risk.WrappedExternalToolCallback;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
@@ -49,14 +47,12 @@ import static org.mockito.Mockito.when;
 
 class McpToolObservationFilterTest {
 
-    private MeterRegistry registry;
     @SuppressWarnings("unchecked")
     private final ObjectProvider<ToolSpecService> toolSpecServiceProvider = mock(ObjectProvider.class);
     private final ToolSpecService toolSpecService = mock(ToolSpecService.class);
 
     @BeforeEach
     void setUp() {
-        registry = new SimpleMeterRegistry();
         when(toolSpecServiceProvider.getIfAvailable()).thenReturn(toolSpecService);
         when(toolSpecService.proxiedToolCallback(anyString())).thenReturn(Optional.empty());
     }
@@ -72,46 +68,44 @@ class McpToolObservationFilterTest {
         when(mcpClientService.lookupToolSource("weather"))
                 .thenReturn(Optional.of(new McpToolSource("weather-server", "STDIO", null)));
 
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
         ToolCallingObservationContext ctx = ctx("weather");
 
         filter.map(ctx);
 
         Map<String, String> attrs = highCardMap(ctx);
         assertThat(attrs)
-                .containsEntry(McpToolObservationFilter.MCP_METHOD_NAME, "tools/call")
-                .containsEntry(McpToolObservationFilter.NETWORK_TRANSPORT, "pipe")
-                .doesNotContainKey(McpToolObservationFilter.NETWORK_PROTOCOL_NAME)
-                .containsEntry(McpToolObservationFilter.MCP_SERVER, "weather-server");
+                .containsEntry(SemanticConventions.MCP_METHOD_NAME, "tools/call")
+                .containsEntry(SemanticConventions.NETWORK_TRANSPORT, "pipe")
+                .doesNotContainKey(SemanticConventions.NETWORK_PROTOCOL_NAME)
+                .containsEntry(PlaygroundConventions.MCP_SERVER, "weather-server");
     }
 
     @Test
-    void mcpSourcedToolIncrementsToolRiskCounter() {
+    void mcpSourcedToolCarriesItsRiskLevel() {
         McpClientService mcpClientService = mock(McpClientService.class);
         when(mcpClientService.lookupToolSource("weather"))
                 .thenReturn(Optional.of(new McpToolSource("weather-server", "STDIO", "L4")));
 
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
-        filter.map(ctx("weather"));
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
+        ToolCallingObservationContext ctx = ctx("weather");
+        filter.map(ctx);
 
-        assertThat(registry.find(McpToolObservationFilter.TOOL_RISK_COUNTER)
-                .tag("level", "L4").counter().count()).isEqualTo(1.0);
+        assertThat(highCardMap(ctx)).containsEntry(PlaygroundConventions.RISK_FINAL, "L4");
     }
 
     @Test
-    void deniedCallIsTaggedButNotCountedAsExecutedToolRisk() {
+    void deniedCallKeepsItsServerTag() {
         McpClientService mcpClientService = mock(McpClientService.class);
         when(mcpClientService.lookupToolSource("weather"))
                 .thenReturn(Optional.of(new McpToolSource("weather-server", "STDIO", "L4")));
         ToolCallingObservationContext ctx = ctx("weather");
-        ctx.addHighCardinalityKeyValue(KeyValue.of(DeniedToolCallRecorder.HITL_OUTCOME, "declined"));
+        ctx.addHighCardinalityKeyValue(KeyValue.of(PlaygroundConventions.HITL_OUTCOME, "declined"));
 
-        new McpToolObservationFilter(mcpClientService, registry, toolSpecServiceProvider).map(ctx);
+        new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider).map(ctx);
 
-        assertThat(highCardMap(ctx)).containsEntry(McpToolObservationFilter.MCP_SERVER, "weather-server");
-        assertThat(registry.find(McpToolObservationFilter.TOOL_RISK_COUNTER).counter()).isNull();
+        assertThat(highCardMap(ctx)).containsEntry(PlaygroundConventions.MCP_SERVER, "weather-server")
+                .containsEntry(PlaygroundConventions.HITL_OUTCOME, "declined");
     }
 
     @Test
@@ -119,52 +113,50 @@ class McpToolObservationFilterTest {
         McpClientService mcpClientService = mock(McpClientService.class);
         when(mcpClientService.lookupToolSource(anyString())).thenReturn(Optional.empty());
 
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
         ToolCallingObservationContext ctx = ctx("local-tool");
 
         filter.map(ctx);
 
         Map<String, String> attrs = highCardMap(ctx);
         assertThat(attrs)
-                .doesNotContainKey(McpToolObservationFilter.MCP_METHOD_NAME)
-                .doesNotContainKey(McpToolObservationFilter.NETWORK_TRANSPORT)
-                .doesNotContainKey(McpToolObservationFilter.MCP_SERVER);
+                .doesNotContainKey(SemanticConventions.MCP_METHOD_NAME)
+                .doesNotContainKey(SemanticConventions.NETWORK_TRANSPORT)
+                .doesNotContainKey(PlaygroundConventions.MCP_SERVER);
     }
 
     @Test
     void wrappedExternalOriginUsesMdcDimensionsWithoutClientLookup() {
         McpClientService mcpClientService = mock(McpClientService.class);
-        MDC.put(McpRiskMdcKeys.ORIGIN, McpRiskMdcKeys.ORIGIN_WRAPPED_EXTERNAL);
-        MDC.put(McpRiskMdcKeys.UPSTREAM_SERVER, "GitHub");
-        MDC.put(McpRiskMdcKeys.UPSTREAM_TRANSPORT, "streamable_http");
-        MDC.put(McpRiskMdcKeys.COMPOSITION_ID, "comp-1");
-        MDC.put(McpRiskMdcKeys.COMPOSITION_NAME, "dev-toolbox");
-        MDC.put(McpRiskMdcKeys.EXPOSED_ALIAS, "github__create_issue");
-        MDC.put(McpRiskMdcKeys.RISK_FINAL, "L3");
-        MDC.put(McpRiskMdcKeys.RISK_SERVER, "L1");
-        MDC.put(McpRiskMdcKeys.RISK_PUBLISH, "L2");
+        MDC.put(PlaygroundConventions.TOOL_ORIGIN, PlaygroundConventions.ORIGIN_WRAPPED_EXTERNAL);
+        MDC.put(PlaygroundConventions.UPSTREAM_SERVER, "GitHub");
+        MDC.put(PlaygroundConventions.UPSTREAM_TRANSPORT, "streamable_http");
+        MDC.put(PlaygroundConventions.COMPOSITION_ID, "comp-1");
+        MDC.put(PlaygroundConventions.COMPOSITION_NAME, "dev-toolbox");
+        MDC.put(PlaygroundConventions.TOOL_EXPOSED_ALIAS, "github__create_issue");
+        MDC.put(PlaygroundConventions.RISK_FINAL, "L3");
+        MDC.put(PlaygroundConventions.RISK_SERVER, "L1");
+        MDC.put(PlaygroundConventions.RISK_PUBLISH, "L2");
 
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
         ToolCallingObservationContext ctx = ctx("github__create_issue");
 
         filter.map(ctx);
 
         Map<String, String> attrs = highCardMap(ctx);
         assertThat(attrs)
-                .containsEntry(McpToolObservationFilter.MCP_METHOD_NAME, "tools/call")
-                .containsEntry(McpToolObservationFilter.MCP_ORIGIN, McpRiskMdcKeys.ORIGIN_WRAPPED_EXTERNAL)
-                .containsEntry(McpToolObservationFilter.NETWORK_TRANSPORT, "tcp")
-                .containsEntry(McpToolObservationFilter.NETWORK_PROTOCOL_NAME, "http")
-                .containsEntry(McpToolObservationFilter.MCP_SERVER, "GitHub")
-                .containsEntry(McpToolObservationFilter.MCP_COMPOSITION_ID, "comp-1")
-                .containsEntry(McpToolObservationFilter.MCP_COMPOSITION_NAME, "dev-toolbox")
-                .containsEntry(McpToolObservationFilter.MCP_TOOL_EXPOSED_ALIAS, "github__create_issue")
-                .containsEntry(McpToolObservationFilter.MCP_RISK_FINAL, "L3")
-                .containsEntry(McpToolObservationFilter.MCP_RISK_SERVER, "L1")
-                .containsEntry(McpToolObservationFilter.MCP_RISK_PUBLISH, "L2")
-                .doesNotContainKey(McpToolObservationFilter.MCP_RISK_FLOOR_TRIGGER);
+                .containsEntry(SemanticConventions.MCP_METHOD_NAME, "tools/call")
+                .containsEntry(PlaygroundConventions.TOOL_ORIGIN, PlaygroundConventions.ORIGIN_WRAPPED_EXTERNAL)
+                .containsEntry(SemanticConventions.NETWORK_TRANSPORT, "tcp")
+                .containsEntry(SemanticConventions.NETWORK_PROTOCOL_NAME, "http")
+                .containsEntry(PlaygroundConventions.MCP_SERVER, "GitHub")
+                .containsEntry(PlaygroundConventions.COMPOSITION_ID, "comp-1")
+                .containsEntry(PlaygroundConventions.COMPOSITION_NAME, "dev-toolbox")
+                .containsEntry(PlaygroundConventions.TOOL_EXPOSED_ALIAS, "github__create_issue")
+                .containsEntry(PlaygroundConventions.RISK_FINAL, "L3")
+                .containsEntry(PlaygroundConventions.RISK_SERVER, "L1")
+                .containsEntry(PlaygroundConventions.RISK_PUBLISH, "L2")
+                .doesNotContainKey(PlaygroundConventions.RISK_FLOOR_TRIGGER);
         verifyNoInteractions(mcpClientService);
     }
 
@@ -172,49 +164,82 @@ class McpToolObservationFilterTest {
     void internalJsOriginTagsRiskDimensionsFromMdc() {
         McpClientService mcpClientService = mock(McpClientService.class);
         when(mcpClientService.lookupToolSource(anyString())).thenReturn(Optional.empty());
-        MDC.put(McpRiskMdcKeys.ORIGIN, McpRiskMdcKeys.ORIGIN_INTERNAL_JS);
-        MDC.put(McpRiskMdcKeys.RISK_FINAL, "L0");
+        MDC.put(PlaygroundConventions.TOOL_ORIGIN, PlaygroundConventions.ORIGIN_INTERNAL_JS);
+        MDC.put(PlaygroundConventions.RISK_FINAL, "L0");
 
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
         ToolCallingObservationContext ctx = ctx("add_numbers");
 
         filter.map(ctx);
 
         Map<String, String> attrs = highCardMap(ctx);
         assertThat(attrs)
-                .doesNotContainKey(McpToolObservationFilter.MCP_METHOD_NAME)
-                .containsEntry(McpToolObservationFilter.MCP_ORIGIN, McpRiskMdcKeys.ORIGIN_INTERNAL_JS)
-                .containsEntry(McpToolObservationFilter.MCP_RISK_FINAL, "L0");
+                .doesNotContainKey(SemanticConventions.MCP_METHOD_NAME)
+                .containsEntry(PlaygroundConventions.TOOL_ORIGIN, PlaygroundConventions.ORIGIN_INTERNAL_JS)
+                .containsEntry(PlaygroundConventions.RISK_FINAL, "L0");
+    }
+
+    @Test
+    void inProcessToolWithoutMdcRiskGetsTheRiskLevelOfItsDefinition() {
+        McpClientService mcpClientService = mock(McpClientService.class);
+        when(mcpClientService.lookupToolSource(anyString())).thenReturn(Optional.empty());
+        when(toolSpecService.gatingRiskLevel("writeTextFile")).thenReturn(RiskLevel.L4);
+        ToolCallingObservationContext ctx = ctx("writeTextFile");
+
+        new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider).map(ctx);
+
+        assertThat(highCardMap(ctx)).containsEntry(PlaygroundConventions.RISK_FINAL, "L4");
+    }
+
+    @Test
+    void inProcessToolKeepsTheMdcRiskOverItsDefinition() {
+        McpClientService mcpClientService = mock(McpClientService.class);
+        when(mcpClientService.lookupToolSource(anyString())).thenReturn(Optional.empty());
+        when(toolSpecService.gatingRiskLevel("add_numbers")).thenReturn(RiskLevel.L4);
+        MDC.put(PlaygroundConventions.RISK_FINAL, "L0");
+        ToolCallingObservationContext ctx = ctx("add_numbers");
+
+        new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider).map(ctx);
+
+        assertThat(highCardMap(ctx)).containsEntry(PlaygroundConventions.RISK_FINAL, "L0");
+    }
+
+    @Test
+    void inProcessToolWithoutADefinitionGetsNoRiskLevel() {
+        McpClientService mcpClientService = mock(McpClientService.class);
+        when(mcpClientService.lookupToolSource(anyString())).thenReturn(Optional.empty());
+        ToolCallingObservationContext ctx = ctx("askUserChoice");
+
+        new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider).map(ctx);
+
+        assertThat(highCardMap(ctx)).doesNotContainKey(PlaygroundConventions.RISK_FINAL);
     }
 
     @Test
     void floorTriggerEmitsWhenPresent() {
         McpClientService mcpClientService = mock(McpClientService.class);
-        MDC.put(McpRiskMdcKeys.ORIGIN, McpRiskMdcKeys.ORIGIN_WRAPPED_EXTERNAL);
-        MDC.put(McpRiskMdcKeys.UPSTREAM_SERVER, "Unknown");
-        MDC.put(McpRiskMdcKeys.RISK_FINAL, "L5");
-        MDC.put(McpRiskMdcKeys.RISK_SERVER, "L5");
-        MDC.put(McpRiskMdcKeys.RISK_PUBLISH, "L1");
-        MDC.put(McpRiskMdcKeys.FLOOR_TRIGGER, "non_loopback_no_auth_write_capability");
+        MDC.put(PlaygroundConventions.TOOL_ORIGIN, PlaygroundConventions.ORIGIN_WRAPPED_EXTERNAL);
+        MDC.put(PlaygroundConventions.UPSTREAM_SERVER, "Unknown");
+        MDC.put(PlaygroundConventions.RISK_FINAL, "L5");
+        MDC.put(PlaygroundConventions.RISK_SERVER, "L5");
+        MDC.put(PlaygroundConventions.RISK_PUBLISH, "L1");
+        MDC.put(PlaygroundConventions.RISK_FLOOR_TRIGGER, "non_loopback_no_auth_write_capability");
 
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
         ToolCallingObservationContext ctx = ctx("write_anything");
 
         filter.map(ctx);
 
         Map<String, String> attrs = highCardMap(ctx);
         assertThat(attrs)
-                .containsEntry(McpToolObservationFilter.MCP_RISK_FLOOR_TRIGGER,
+                .containsEntry(PlaygroundConventions.RISK_FLOOR_TRIGGER,
                         "non_loopback_no_auth_write_capability");
     }
 
     @Test
     void ignoresNonToolCallingContexts() {
         McpClientService mcpClientService = mock(McpClientService.class);
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
 
         Observation.Context other = new Observation.Context();
         other.setName("some.other.observation");
@@ -236,24 +261,21 @@ class McpToolObservationFilterTest {
                 new McpToolRiskComposer.Composed(RiskLevel.L1, RiskLevel.L1, RiskLevel.L2, null), Set.of());
         when(toolSpecService.proxiedToolCallback("team_sum")).thenReturn(Optional.of(proxied));
 
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
         ToolCallingObservationContext ctx = ctx("team_sum");
 
         filter.map(ctx);
 
         assertThat(highCardMap(ctx))
-                .containsEntry(McpToolObservationFilter.MCP_METHOD_NAME, "tools/call")
-                .containsEntry(McpToolObservationFilter.MCP_ORIGIN, McpRiskMdcKeys.ORIGIN_WRAPPED_EXTERNAL)
-                .containsEntry(McpToolObservationFilter.NETWORK_TRANSPORT, "pipe")
-                .containsEntry(McpToolObservationFilter.MCP_SERVER, "MCP-Everything")
-                .containsEntry(McpToolObservationFilter.MCP_UPSTREAM_TOOL, "get-sum")
-                .containsEntry(McpToolObservationFilter.MCP_TOOL_EXPOSED_ALIAS, "team_sum")
-                .containsEntry(McpToolObservationFilter.MCP_COMPOSITION_NAME, "Exposed Tools")
-                .containsEntry(McpToolObservationFilter.MCP_RISK_FINAL, "L1")
-                .containsEntry(McpToolObservationFilter.MCP_RISK_PUBLISH, "L2");
-        assertThat(registry.find(McpToolObservationFilter.TOOL_RISK_COUNTER).tag("level", "L1").counter().count())
-                .isEqualTo(1.0);
+                .containsEntry(SemanticConventions.MCP_METHOD_NAME, "tools/call")
+                .containsEntry(PlaygroundConventions.TOOL_ORIGIN, PlaygroundConventions.ORIGIN_WRAPPED_EXTERNAL)
+                .containsEntry(SemanticConventions.NETWORK_TRANSPORT, "pipe")
+                .containsEntry(PlaygroundConventions.MCP_SERVER, "MCP-Everything")
+                .containsEntry(PlaygroundConventions.UPSTREAM_TOOL, "get-sum")
+                .containsEntry(PlaygroundConventions.TOOL_EXPOSED_ALIAS, "team_sum")
+                .containsEntry(PlaygroundConventions.COMPOSITION_NAME, "Exposed Tools")
+                .containsEntry(PlaygroundConventions.RISK_FINAL, "L1")
+                .containsEntry(PlaygroundConventions.RISK_PUBLISH, "L2");
         verifyNoInteractions(mcpClientService);
     }
 
@@ -264,14 +286,13 @@ class McpToolObservationFilterTest {
                 .thenReturn(Optional.of(new McpToolSource("weather-server", "STDIO", null)));
         when(toolSpecServiceProvider.getIfAvailable()).thenReturn(null);
 
-        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, registry,
-                toolSpecServiceProvider);
+        McpToolObservationFilter filter = new McpToolObservationFilter(mcpClientService, toolSpecServiceProvider);
         ToolCallingObservationContext ctx = ctx("weather");
 
         filter.map(ctx);
 
-        assertThat(highCardMap(ctx)).containsEntry(McpToolObservationFilter.MCP_SERVER, "weather-server")
-                .doesNotContainKey(McpToolObservationFilter.MCP_UPSTREAM_TOOL);
+        assertThat(highCardMap(ctx)).containsEntry(PlaygroundConventions.MCP_SERVER, "weather-server")
+                .doesNotContainKey(PlaygroundConventions.UPSTREAM_TOOL);
     }
 
     private static ToolCallingObservationContext ctx(String toolName) {

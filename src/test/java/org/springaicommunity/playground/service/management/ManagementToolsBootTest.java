@@ -226,6 +226,11 @@ class ManagementToolsBootTest {
         assertThat(text(call(EXPOSED_ALIAS, Map.of("message", "free")))).contains("Echo: free");
         assertThat(this.approvalMessages).hasSize(approvalsAfterChange);
 
+        String proxied = text(call("saip_monitor_proxied_calls", Map.of()));
+        assertThat(proxied).contains(EXPOSED_ALIAS).contains(UPSTREAM).contains("\"tool\":\"echo\"");
+        String hitl = text(call("saip_monitor_hitl", Map.of()));
+        assertThat(hitl).contains("server / approved").contains("server / declined");
+
         CallToolResult removed = call("saip_expose_remove_tools", Map.of("selections",
                 List.of(Map.of("server", UPSTREAM, "tools", "all"))));
         assertOk(removed);

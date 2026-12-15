@@ -26,11 +26,17 @@
     }
   ],
   "id": null,
-  "uid": "saip-traces",
-  "title": "Spring AI Playground - Traces",
-  "description": "TraceQL views over Tempo for the selected sources; the same trace IDs the app's Traces tab and the traceId log key carry.",
+  "uid": "genai-traces",
+  "title": "GenAI Monitoring - Traces",
+  "description": "TraceQL views over Tempo for the selected sources, using the GenAI span attributes.",
   "tags": [
-    "spring-ai-playground"
+    "genai-monitoring",
+    "opentelemetry",
+    "genai",
+    "llm",
+    "ai-agents",
+    "mcp",
+    "observability"
   ],
   "editable": true,
   "schemaVersion": 39,
@@ -67,30 +73,7 @@
         "current": {}
       },
       {
-        "name": "source_kind",
-        "label": "Source kind",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${prometheus}"
-        },
-        "refresh": 2,
-        "multi": true,
-        "includeAll": true,
-        "allValue": ".+",
-        "sort": 1,
-        "query": {
-          "query": "label_values(process_uptime_seconds, saip_source_kind)",
-          "refId": "var-source_kind"
-        },
-        "definition": "label_values(process_uptime_seconds, saip_source_kind)",
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      },
-      {
-        "name": "service",
+        "name": "job",
         "label": "Service",
         "type": "query",
         "datasource": {
@@ -102,11 +85,13 @@
         "includeAll": true,
         "allValue": ".+",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
-          "refId": "var-service"
+          "query": "label_values(target_info{}, job)",
+          "refId": "var-job"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\"}, service_name)",
+        "definition": "label_values(target_info{}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -123,13 +108,40 @@
         "refresh": 2,
         "multi": true,
         "includeAll": true,
-        "allValue": ".+",
+        "allValue": ".*",
         "sort": 1,
+        "regex": "",
+        "hide": 0,
         "query": {
-          "query": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+          "query": "label_values(target_info{job=~\"$job\"}, instance)",
           "refId": "var-instance"
         },
-        "definition": "label_values(process_uptime_seconds{saip_source_kind=~\"$source_kind\", service_name=~\"$service\"}, service_instance_id)",
+        "definition": "label_values(target_info{job=~\"$job\"}, instance)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "service",
+        "label": "service.name",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": null,
+        "sort": 1,
+        "regex": "/^(?:.*\\/)?([^\\/]+)$/",
+        "hide": 2,
+        "query": {
+          "query": "label_values(target_info{job=~\"$job\"}, job)",
+          "refId": "var-service"
+        },
+        "definition": "label_values(target_info{job=~\"$job\"}, job)",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -140,9 +152,9 @@
   "links": [
     {
       "type": "dashboards",
-      "title": "Spring AI Playground",
+      "title": "GenAI Monitoring",
       "tags": [
-        "spring-ai-playground"
+        "genai-monitoring"
       ],
       "asDropdown": true,
       "includeVars": true,
@@ -171,7 +183,7 @@
             "uid": "${tempo}"
           },
           "queryType": "traceql",
-          "query": "{ resource.service.name=~`${service:regex}` && resource.service.instance.id=~`${instance:regex}` && resource.saip.source.kind=~`${source_kind:regex}` && name!~\"task .*\" } with (most_recent=true)",
+          "query": "{ resource.service.name=~`${service:regex}` && resource.service.instance.id=~`${instance:regex}` && name!~\"task .*\" } with (most_recent=true)",
           "limit": 100,
           "tableType": "traces"
         }
@@ -193,7 +205,7 @@
         },
         "overrides": []
       },
-      "description": "Every exported trace of the selected sources except the scheduled-task spans the framework emits (name starting with 'task'). Click a trace ID to open it in Tempo.",
+      "description": "Every exported trace of the selected sources except scheduled-task spans (name starting with 'task'). Click a trace ID to open it in Tempo.",
       "id": 1
     },
     {
@@ -217,7 +229,7 @@
             "uid": "${tempo}"
           },
           "queryType": "traceql",
-          "query": "{ resource.service.name=~`${service:regex}` && resource.service.instance.id=~`${instance:regex}` && resource.saip.source.kind=~`${source_kind:regex}` && status=error } with (most_recent=true)",
+          "query": "{ resource.service.name=~`${service:regex}` && resource.service.instance.id=~`${instance:regex}` && status=error } with (most_recent=true)",
           "limit": 50,
           "tableType": "traces"
         }
@@ -243,7 +255,7 @@
     },
     {
       "type": "table",
-      "title": "Slow chat turns (> 10 s)",
+      "title": "Slow agent invocations (> 10 s)",
       "datasource": {
         "type": "tempo",
         "uid": "${tempo}"
@@ -262,7 +274,7 @@
             "uid": "${tempo}"
           },
           "queryType": "traceql",
-          "query": "{ resource.service.name=~`${service:regex}` && resource.service.instance.id=~`${instance:regex}` && resource.saip.source.kind=~`${source_kind:regex}` && span.spring.ai.kind=\"chat_client\" && duration>10s } with (most_recent=true)",
+          "query": "{ resource.service.name=~`${service:regex}` && resource.service.instance.id=~`${instance:regex}` && span.gen_ai.operation.name=\"invoke_agent\" && duration>10s } with (most_recent=true)",
           "limit": 50,
           "tableType": "traces"
         }

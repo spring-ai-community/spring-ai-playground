@@ -40,7 +40,13 @@ public class McpSyncClientOps implements McpClientOps {
     public Object ping() {return mcpSyncClient.ping();}
 
     @Override
-    public void close() {mcpSyncClient.close();}
+    public void close() {
+        try {
+            mcpSyncClient.closeGracefully();
+        } finally {
+            mcpSyncClient.close();
+        }
+    }
 
     @Override
     public ServerCapabilities capabilities() {return mcpSyncClient.getServerCapabilities();}

@@ -32,6 +32,7 @@ import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ToolSearch.IndexType;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ToolSearch.VectorStoreMode;
+import org.springaicommunity.playground.observability.QueryContentFreeVectorObservationConvention;
 import org.springaicommunity.playground.observability.ToolIndexVectorObservationConvention;
 import org.springaicommunity.playground.service.chat.HybridToolIndex;
 import org.springaicommunity.playground.service.chat.ConversationMemory;
@@ -185,9 +186,12 @@ public class SpringAiPlaygroundApplication implements AppShellConfigurator {
     @Bean
     @ConditionalOnMissingBean(VectorStore.class)
     public SimpleVectorStore simpleVectorStore(EmbeddingModel embeddingModel,
-            ObservationRegistry observationRegistry) {
+            ObservationRegistry observationRegistry,
+            @Value("${" + QueryContentFreeVectorObservationConvention.INCLUDE_QUERY_CONTENT_PROPERTY + ":false}")
+            boolean includeQueryContent) {
         return SimpleVectorStore.builder(embeddingModel)
                 .observationRegistry(observationRegistry)
+                .customObservationConvention(new QueryContentFreeVectorObservationConvention(includeQueryContent))
                 .build();
     }
 
@@ -227,7 +231,9 @@ public class SpringAiPlaygroundApplication implements AppShellConfigurator {
     @ConditionalOnMissingBean(ToolIndex.class)
     public ToolIndex toolIndex(SpringAiPlaygroundOptions playgroundOptions, EmbeddingModel embeddingModel,
             ObjectProvider<VectorStore> vectorStore, ObservationRegistry observationRegistry,
-            ApplicationContext applicationContext, Path springAiPlaygroundHomeDir) {
+            ApplicationContext applicationContext, Path springAiPlaygroundHomeDir,
+            @Value("${" + QueryContentFreeVectorObservationConvention.INCLUDE_QUERY_CONTENT_PROPERTY + ":false}")
+            boolean includeQueryContent) {
         SpringAiPlaygroundOptions.ToolSearch toolSearch = playgroundOptions.chat().toolSearch();
         boolean exactName = toolSearch.indexType() != IndexType.VECTOR;
         if (toolSearch.vectorStore() == VectorStoreMode.SHARED) {
@@ -236,7 +242,7 @@ public class SpringAiPlaygroundApplication implements AppShellConfigurator {
         }
         SimpleVectorStore dedicatedStore = SimpleVectorStore.builder(embeddingModel)
                 .observationRegistry(observationRegistry)
-                .customObservationConvention(new ToolIndexVectorObservationConvention()).build();
+                .customObservationConvention(new ToolIndexVectorObservationConvention(includeQueryContent)).build();
         Optional<EmbeddingOptions> options = resolveEmbeddingOptions(applicationContext);
         String signature = PersistentToolIndex.signatureOf(embeddingModel.getClass().getSimpleName(),
                 options.map(EmbeddingOptions::getModel).orElse(null),

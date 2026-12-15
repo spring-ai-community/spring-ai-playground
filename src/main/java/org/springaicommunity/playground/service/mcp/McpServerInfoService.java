@@ -23,6 +23,7 @@ import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.SharedDataReader;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessMode;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AuthTokenChangedEvent;
+import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AuthTokenChangingEvent;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogEntry;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
@@ -132,11 +133,25 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
     }
 
     @EventListener
+    public void onAuthTokenChanging(AuthTokenChangingEvent event) {
+        if (this.stdioServerMode || Objects.isNull(this.defaultMcpServerInfo)) return;
+        this.mcpClientService.disconnectMcpClient(this.defaultMcpServerInfo);
+    }
+
+    @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void onAuthTokenChanged(AuthTokenChangedEvent event) {
         if (this.stdioServerMode || Objects.isNull(this.defaultMcpServerInfo)) return;
         this.defaultMcpServerInfo = buildDefaultMcpServerInfo(this.serverPort);
         updateMcpServerInfo(this.defaultMcpServerInfo.mcpTransportType(), this.defaultMcpServerInfo.serverName(),
                 this.defaultMcpServerInfo);
+    }
+
+    @EventListener
+    @Order(Ordered.LOWEST_PRECEDENCE)
+    public void onAuthTokenSettled(AuthTokenChangedEvent event) {
+        if (this.stdioServerMode || Objects.isNull(this.defaultMcpServerInfo)
+                || this.mcpClientService.isConnecting(this.defaultMcpServerInfo)) return;
         updateDefaultMcpTool();
     }
 

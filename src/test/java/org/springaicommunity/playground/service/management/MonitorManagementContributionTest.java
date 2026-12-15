@@ -23,6 +23,8 @@ import org.springaicommunity.playground.observability.McpRiskEventRingBuffer.Ris
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.McpBreakdown;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 import org.springaicommunity.playground.service.mcp.risk.McpToolHashLedger;
 import org.springaicommunity.playground.service.mcp.risk.McpToolHashLedger.Fingerprint;
@@ -152,14 +154,10 @@ class MonitorManagementContributionTest {
 
     @Test
     void proxiedCallsAreSummedPerExposedToolFromTheMeters() {
-        meterRegistry.timer("saip.mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
-                "read_wiki_contents", "outcome", "ok").record(200, TimeUnit.MILLISECONDS);
-        meterRegistry.timer("saip.mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
-                "read_wiki_contents", "outcome", "ok").record(400, TimeUnit.MILLISECONDS);
-        meterRegistry.timer("saip.mcp.proxied.call", "alias", "wiki_read", "server", "DeepWiki", "tool",
-                "read_wiki_contents", "outcome", "error").record(100, TimeUnit.MILLISECONDS);
-        meterRegistry.timer("saip.mcp.proxied.call", "alias", "other", "server", "S", "tool", "t", "outcome", "ok")
-                .record(10, TimeUnit.MILLISECONDS);
+        proxiedCall("wiki_read", "DeepWiki", "read_wiki_contents", "", 200);
+        proxiedCall("wiki_read", "DeepWiki", "read_wiki_contents", "", 400);
+        proxiedCall("wiki_read", "DeepWiki", "read_wiki_contents", "McpError", 100);
+        proxiedCall("other", "S", "t", "", 10);
 
         ManagementResult result = tool("saip_monitor_proxied_calls").handle(Map.of(), ManagementCaller.ANONYMOUS);
 
@@ -176,6 +174,13 @@ class MonitorManagementContributionTest {
         assertThat(wiki.error()).isEqualTo(1);
         assertThat(wiki.totalMs()).isEqualTo(700);
         assertThat(wiki.averageMs()).isEqualTo(233);
+    }
+
+    private void proxiedCall(String alias, String server, String toolName, String errorType, long millis) {
+        meterRegistry.timer(SemanticConventions.MCP_CLIENT_OPERATION_DURATION,
+                SemanticConventions.MCP_METHOD_NAME, "tools/call", PlaygroundConventions.TOOL_EXPOSED_ALIAS, alias,
+                PlaygroundConventions.MCP_SERVER, server, SemanticConventions.GEN_AI_TOOL_NAME, toolName,
+                SemanticConventions.ERROR_TYPE, errorType).record(millis, TimeUnit.MILLISECONDS);
     }
 
     @Test

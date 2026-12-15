@@ -30,6 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ApprovalMode;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.mcp.ApprovalConfirmation;
 import org.springaicommunity.playground.service.mcp.ApprovalWaitCountdown;
@@ -102,6 +103,11 @@ public class ManagementApprovalGate {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return finish(tool, caller, arguments, tool.level(), ManagementOutcome.ERROR,
                     ManagementResult.failure(ManagementSecrets.maskText(e.getMessage())), startNanos);
+        } catch (RuntimeException e) {
+            logger.warn("Management tool '{}' could not be planned", tool.name(), e);
+            return finish(tool, caller, arguments, tool.level(), ManagementOutcome.ERROR,
+                    ManagementResult.failure("Unexpected error: "
+                            + ManagementSecrets.maskText(String.valueOf(e.getMessage()))), startNanos);
         }
         if (caller.selfLoopback() && !caller.interactive()) {
             tool.abandon(arguments);
@@ -190,7 +196,8 @@ public class ManagementApprovalGate {
     }
 
     private void countDecision(String outcome) {
-        this.meterRegistry.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "server").increment();
+        this.meterRegistry.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME, outcome,
+                PlaygroundConventions.HITL_SIDE, "server").increment();
     }
 
     private Stop expired(ManagementTool tool) {

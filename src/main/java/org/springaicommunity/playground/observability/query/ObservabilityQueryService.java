@@ -15,7 +15,6 @@
  */
 package org.springaicommunity.playground.observability.query;
 
-import org.springaicommunity.playground.observability.McpToolObservationFilter;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
@@ -26,13 +25,14 @@ import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.conversation.ConversationAggregator;
 import org.springaicommunity.playground.observability.conversation.ConversationAggregator.ConversationSummary;
 import org.springaicommunity.playground.observability.pricing.ModelPricingService;
-import org.springaicommunity.playground.service.mcp.DeniedToolCallRecorder;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.service.mcp.ExternalClientToolCallObserver;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.OAuthSnapshot;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.ServerStatus;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.StatusEntry;
-import org.springaicommunity.playground.service.mcp.risk.McpRiskMdcKeys;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -48,15 +48,12 @@ import java.util.Map;
 @Service
 public class ObservabilityQueryService {
 
-    public static final String TOOL_SPAN = "spring.ai.tool";
     public static final String UNNAMED_TOOL = "(unnamed)";
     public static final String UNKNOWN = "(unknown)";
     public static final String IN_PROCESS = "in-process";
 
     public static final String CHAT_CALLER = "Agentic Chat";
     public static final String UNKNOWN_CLIENT = "(unknown client)";
-
-    private static final String TOOL_NAME = "spring.ai.tool.definition.name";
 
     public record McpBreakdown(Map<String, Long> toolCounts, Map<String, Long> serverCounts,
             Map<String, Long> transportCounts, Map<String, long[]> callsByTransportPerBucket, long ok, long error,
@@ -184,12 +181,12 @@ public class ObservabilityQueryService {
         for (TraceRecord trace : this.buffer.snapshot()) {
             if (trace.startEpochMs() < windowStart || trace.spans() == null) continue;
             for (SpanRecord span : trace.spans()) {
-                if (!TOOL_SPAN.equals(span.name())) continue;
+                if (!SpringObservationNames.TOOL.equals(span.name())) continue;
                 Map<String, String> attrs = span.attributes();
                 if (attrs == null) continue;
-                String transport = attrs.get("network.transport");
+                String transport = attrs.get(SemanticConventions.NETWORK_TRANSPORT);
                 if (transport == null || IN_PROCESS.equalsIgnoreCase(transport)) continue;
-                String server = attrs.getOrDefault("saip.mcp.server", UNKNOWN);
+                String server = attrs.getOrDefault(PlaygroundConventions.MCP_SERVER, UNKNOWN);
                 if (this.mcpClientService.isSelfLoopback(server)) continue;
                 if (isDenied(attrs)) {
                     denied++;
@@ -197,8 +194,8 @@ public class ObservabilityQueryService {
                 }
                 if (isProxied(attrs)) proxied++;
                 callerCounts.merge(callerOf(attrs), 1L, Long::sum);
-                toolCounts.merge(attrs.getOrDefault(McpToolObservationFilter.MCP_UPSTREAM_TOOL,
-                        attrs.getOrDefault(TOOL_NAME, UNNAMED_TOOL)), 1L, Long::sum);
+                toolCounts.merge(attrs.getOrDefault(PlaygroundConventions.UPSTREAM_TOOL,
+                        attrs.getOrDefault(SpringObservationNames.TOOL_DEFINITION_NAME, UNNAMED_TOOL)), 1L, Long::sum);
                 serverCounts.merge(server, 1L, Long::sum);
                 transportCounts.merge(transport, 1L, Long::sum);
                 int bucket = bucketIndex(span.startEpochMs(), windowStart, window.bucketMs(), buckets);
@@ -213,15 +210,15 @@ public class ObservabilityQueryService {
     }
 
     private static boolean isDenied(Map<String, String> attrs) {
-        return attrs != null && attrs.containsKey(DeniedToolCallRecorder.HITL_OUTCOME);
+        return attrs != null && attrs.containsKey(PlaygroundConventions.HITL_OUTCOME);
     }
 
     private static String callerOf(Map<String, String> attrs) {
-        if (attrs == null || !McpRiskMdcKeys.VIA_MCP_SERVER.equals(
+        if (attrs == null || !PlaygroundConventions.VIA_MCP_SERVER.equals(
                 attrs.get(ExternalClientToolCallObserver.CALLER_VIA))) {
             return CHAT_CALLER;
         }
-        return attrs.getOrDefault(ExternalClientToolCallObserver.CALLER_CLIENT, UNKNOWN_CLIENT);
+        return attrs.getOrDefault(PlaygroundConventions.MCP_CLIENT, UNKNOWN_CLIENT);
     }
 
     private static long externalClientCalls(Map<String, Long> callerCounts) {
@@ -230,8 +227,8 @@ public class ObservabilityQueryService {
     }
 
     private static boolean isProxied(Map<String, String> attrs) {
-        return attrs != null && McpRiskMdcKeys.ORIGIN_WRAPPED_EXTERNAL.equals(
-                attrs.get(McpToolObservationFilter.MCP_ORIGIN));
+        return attrs != null && PlaygroundConventions.ORIGIN_WRAPPED_EXTERNAL.equals(
+                attrs.get(PlaygroundConventions.TOOL_ORIGIN));
     }
 
     public ToolBreakdown toolBreakdown(Window window) {
@@ -255,16 +252,17 @@ public class ObservabilityQueryService {
             if (trace.startEpochMs() < windowStart || trace.spans() == null) continue;
             boolean traceCounted = false;
             for (SpanRecord span : trace.spans()) {
-                if (!TOOL_SPAN.equals(span.name())) continue;
+                if (!SpringObservationNames.TOOL.equals(span.name())) continue;
                 Map<String, String> attrs = span.attributes();
-                String transport = attrs == null ? null : attrs.get("network.transport");
-                String server = attrs == null ? null : attrs.get("saip.mcp.server");
+                String transport = attrs == null ? null : attrs.get(SemanticConventions.NETWORK_TRANSPORT);
+                String server = attrs == null ? null : attrs.get(PlaygroundConventions.MCP_SERVER);
                 boolean directInProcess = transport == null || IN_PROCESS.equalsIgnoreCase(transport);
                 boolean proxiedCall = isProxied(attrs);
                 if (!directInProcess && !proxiedCall && !this.mcpClientService.isSelfLoopback(server)) continue;
                 if (proxiedCall && !isDenied(attrs)) proxied++;
                 callerCounts.merge(callerOf(attrs), 1L, Long::sum);
-                String name = attrs == null ? UNNAMED_TOOL : attrs.getOrDefault(TOOL_NAME, UNNAMED_TOOL);
+                String name = attrs == null
+                        ? UNNAMED_TOOL : attrs.getOrDefault(SpringObservationNames.TOOL_DEFINITION_NAME, UNNAMED_TOOL);
                 toolNameCounts.merge(name, 1L, Long::sum);
                 int bucket = bucketIndex(span.startEpochMs(), windowStart, window.bucketMs(), buckets);
                 callsByToolPerBucket.computeIfAbsent(name, key -> new long[buckets])[bucket]++;
@@ -314,14 +312,15 @@ public class ObservabilityQueryService {
         for (TraceRecord trace : this.buffer.snapshot()) {
             if (trace.startEpochMs() < windowStart || trace.spans() == null) continue;
             for (SpanRecord span : trace.spans()) {
-                if (!TOOL_SPAN.equals(span.name())) continue;
+                if (!SpringObservationNames.TOOL.equals(span.name())) continue;
                 Map<String, String> attrs = span.attributes() == null ? Map.of() : span.attributes();
-                toolCounts.merge(attrs.getOrDefault(TOOL_NAME, UNNAMED_TOOL), 1L, Long::sum);
+                String toolName = attrs.getOrDefault(SpringObservationNames.TOOL_DEFINITION_NAME, UNNAMED_TOOL);
+                toolCounts.merge(toolName, 1L, Long::sum);
                 if (isDenied(attrs)) continue;
-                String transport = attrs.getOrDefault("network.transport", IN_PROCESS);
+                String transport = attrs.getOrDefault(SemanticConventions.NETWORK_TRANSPORT, IN_PROCESS);
                 transportCounts.merge(transport, 1L, Long::sum);
                 if (!IN_PROCESS.equalsIgnoreCase(transport))
-                    serverCounts.merge(attrs.getOrDefault("saip.mcp.server", UNKNOWN), 1L, Long::sum);
+                    serverCounts.merge(attrs.getOrDefault(PlaygroundConventions.MCP_SERVER, UNKNOWN), 1L, Long::sum);
             }
         }
         return new ToolMcpBreakdown(toolCounts, serverCounts, transportCounts);
@@ -584,7 +583,8 @@ public class ObservabilityQueryService {
             if (colonIdx <= 0 || slashIdx <= colonIdx) continue;
             String transport = key.substring(0, colonIdx);
             String outcome = key.substring(slashIdx + 3);
-            int classIdx = transport.toUpperCase(Locale.ROOT).startsWith("STDIO") ? 0 : 1;
+            boolean local = "pipe".equals(transport) || transport.toUpperCase(Locale.ROOT).startsWith("STDIO");
+            int classIdx = local ? 0 : 1;
             result.computeIfAbsent(outcome, ignored -> new long[2])[classIdx] += entry.getValue();
         }
         if (result.isEmpty()) {

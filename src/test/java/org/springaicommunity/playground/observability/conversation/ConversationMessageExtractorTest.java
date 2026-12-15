@@ -16,10 +16,10 @@
 package org.springaicommunity.playground.observability.conversation;
 
 import org.junit.jupiter.api.Test;
-import org.springaicommunity.playground.observability.ObservabilityCollector;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
 import org.springaicommunity.playground.observability.conversation.ConversationMessageExtractor.TraceMessageView;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,7 +42,7 @@ class ConversationMessageExtractorTest {
         modelAttrs.put("gen_ai.completion.0.role", "assistant");
         modelAttrs.put("gen_ai.completion.0.content", "It's sunny.");
         SpanRecord modelSpan = new SpanRecord("s1", null,
-                ObservabilityCollector.CHAT_MODEL_SPAN_NAME, 0L, 100L, "OK", modelAttrs);
+                SpringObservationNames.MODEL_OPERATION, 0L, 100L, "OK", modelAttrs);
         TraceRecord trace = new TraceRecord("t1", "conv1", "msg1", "openai", "gpt-4",
                 0L, 100L, "OK", 10L, 5L, 15L, "stop", false, 0, false,
                 null, null, null, null,
@@ -64,13 +64,13 @@ class ConversationMessageExtractorTest {
         modelAttrs.put("gen_ai.prompt.0.content", "Compute 2+3");
         modelAttrs.put("gen_ai.completion.0.content", "The result is 5.");
         SpanRecord modelSpan = new SpanRecord("s1", null,
-                ObservabilityCollector.CHAT_MODEL_SPAN_NAME, 0L, 200L, "OK", modelAttrs);
+                SpringObservationNames.MODEL_OPERATION, 0L, 200L, "OK", modelAttrs);
 
         Map<String, String> toolAttrs = new LinkedHashMap<>();
         toolAttrs.put("spring.ai.tool.definition.name", "calculator");
         toolAttrs.put("gen_ai.tool.arguments", "{\"a\":2,\"b\":3}");
         SpanRecord toolSpan = new SpanRecord("s2", "s1",
-                ObservabilityCollector.TOOL_SPAN_NAME, 50L, 30L, "OK", toolAttrs);
+                SpringObservationNames.TOOL, 50L, 30L, "OK", toolAttrs);
 
         TraceRecord trace = new TraceRecord("t1", "conv1", "msg1", "openai", "gpt-4",
                 0L, 200L, "OK", 12L, 4L, 16L, "stop", true, 1, false,
@@ -88,7 +88,7 @@ class ConversationMessageExtractorTest {
     @Test
     void handlesMissingAttributesGracefully() {
         SpanRecord modelSpan = new SpanRecord("s1", null,
-                ObservabilityCollector.CHAT_MODEL_SPAN_NAME, 0L, 100L, "OK", Map.of());
+                SpringObservationNames.MODEL_OPERATION, 0L, 100L, "OK", Map.of());
         TraceRecord trace = new TraceRecord("t1", "conv1", "msg1", null, null,
                 0L, 100L, "OK", null, null, null, null, false, 0, false,
                 null, null, null, null,
@@ -119,7 +119,7 @@ class ConversationMessageExtractorTest {
         modelAttrs.put("gen_ai.prompt.0.content", "Get weather");
         modelAttrs.put("gen_ai.completion.0.tool_calls", "getWeather({\"city\":\"Seoul\"})");
         SpanRecord modelSpan = new SpanRecord("s1", null,
-                ObservabilityCollector.CHAT_MODEL_SPAN_NAME, 0L, 100L, "OK", modelAttrs);
+                SpringObservationNames.MODEL_OPERATION, 0L, 100L, "OK", modelAttrs);
         TraceRecord trace = new TraceRecord("t1", "conv1", "msg1", "openai", "gpt-4",
                 0L, 100L, "OK", 10L, 0L, 10L, "tool_calls", true, 1, false,
                 null, null, null, null,

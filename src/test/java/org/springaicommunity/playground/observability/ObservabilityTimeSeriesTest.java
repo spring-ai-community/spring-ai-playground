@@ -17,6 +17,7 @@ package org.springaicommunity.playground.observability;
 
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.observability.ObservabilityTimeSeries.Series;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 
 import java.util.List;
 import java.util.Map;
@@ -62,7 +63,7 @@ class ObservabilityTimeSeriesTest {
         ObservabilityRingBuffer buffer = makeBuffer();
         long now = System.currentTimeMillis();
         buffer.add(trace(now - 2 * 60 * 1000, 200, "ollama", "qwen3.5:9b", 5, 15, "OK", "stop", true, false));
-        SpanRecord toolSpan = new SpanRecord("span-1", null, ObservabilityCollector.TOOL_SPAN_NAME,
+        SpanRecord toolSpan = new SpanRecord("span-1", null, SpringObservationNames.TOOL,
                 now - 60 * 1000, 12, "OK", Map.of());
         buffer.add(new TraceRecord("local-9", null, null, null, null, now - 60 * 1000, 12, "OK", null, null, null,
                 null, true, 1, false, null, null, null, null, List.of(toolSpan), Map.of()));

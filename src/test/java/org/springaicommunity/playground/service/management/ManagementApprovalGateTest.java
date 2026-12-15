@@ -31,6 +31,7 @@ import org.mockito.ArgumentCaptor;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ApprovalMode;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.management.ManagementTestSupport.EchoData;
 import org.springaicommunity.playground.service.management.ManagementTestSupport.EchoInput;
 import org.springaicommunity.playground.service.mcp.ApprovalConfirmation;
@@ -82,7 +83,8 @@ class ManagementApprovalGateTest {
     }
 
     private double decisions(String outcome) {
-        return meters.counter("saip.mcp.hitl.decision", "outcome", outcome, "side", "server").count();
+        return meters.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME, outcome,
+                PlaygroundConventions.HITL_SIDE, "server").count();
     }
 
     private ManagementTool readTool() {
@@ -433,6 +435,34 @@ class ManagementApprovalGateTest {
         assertThat(auditLog.snapshot()).singleElement().satisfies(entry -> {
             assertThat(entry.outcome()).isEqualTo(ManagementOutcome.ERROR);
             assertThat(entry.level()).isEqualTo(ApprovalLevel.DESTRUCTIVE);
+        });
+    }
+
+    @Test
+    void unexpectedPlannerFailuresAreAuditedAndMasked() {
+        ManagementTool broken = ManagementTool.named("saip_test_broken_plan", "test", EchoInput.class)
+                .description("plans").approval(ApprovalLevel.DESTRUCTIVE, input -> {
+                    throw new UnsupportedOperationException("upstream said Authorization: Bearer abcdefghijklmnop");
+                }).handle((input, caller) -> {
+                    handlerCalls.incrementAndGet();
+                    return ManagementResult.ok("ran", null);
+                });
+        McpSyncServerExchange exchange = ManagementTestSupport.exchange("cursor", true);
+        SpringAiPlaygroundOptions options = ManagementTestSupport.options(ApprovalMode.ALL);
+        ManagementAuditLog auditLog = ManagementTestSupport.auditLog(options, riskEvents);
+        ManagementApprovalGate gate = new ManagementApprovalGate(options, clientServiceProvider, auditLog, meters,
+                ManagementTestSupport.SOURCE);
+
+        CallToolResult result = gate.wrap(broken).callHandler()
+                .apply(exchange, new CallToolRequest("saip_test_broken_plan", Map.of("text", "x")));
+
+        assertThat(result.isError()).isTrue();
+        assertThat(text(result)).contains("Unexpected error", "Bearer ***").doesNotContain("abcdefghijklmnop");
+        assertThat(handlerCalls).hasValue(0);
+        verify(exchange, never()).createElicitation(any());
+        assertThat(auditLog.snapshot()).singleElement().satisfies(entry -> {
+            assertThat(entry.outcome()).isEqualTo(ManagementOutcome.ERROR);
+            assertThat(entry.summary()).doesNotContain("abcdefghijklmnop");
         });
     }
 

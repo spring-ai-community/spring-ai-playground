@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.agent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.mcp.DeniedToolCallRecorder;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
@@ -46,6 +47,8 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -67,7 +70,16 @@ class UserChoiceInterceptorTest {
     void theAnsweredQuestionIsRecordedAsAToolCall() {
         run(CHART_ARGS, question -> UserChoiceAnswer.answered(List.of(question.options().getFirst().label()), null));
 
-        verify(recorder).recordChatAnswer("askUserChoice", "1", CHART_ARGS);
+        verify(recorder).startChatAnswer("askUserChoice", "1", CHART_ARGS);
+        verify(recorder).finishChatAnswer(any(), isNull());
+    }
+
+    @Test
+    void aDismissedQuestionIsRecordedAsARefusal() {
+        run(CHART_ARGS, question -> UserChoiceAnswer.of(UserChoiceAnswer.Outcome.DISMISSED));
+
+        verify(recorder).startChatAnswer("askUserChoice", "1", CHART_ARGS);
+        verify(recorder).finishChatAnswer(any(), eq("dismissed"));
     }
 
     @Test
@@ -89,7 +101,8 @@ class UserChoiceInterceptorTest {
         assertThat(seen.get().multiSelect()).isFalse();
         assertThat(seen.get().allowOther()).isTrue();
         verify(delegate, never()).executeToolCalls(any(), any());
-        assertThat(meterRegistry.counter("saip.chat.user.choice", "outcome", "answered").count()).isEqualTo(1.0);
+        assertThat(meterRegistry.counter(PlaygroundConventions.AGENT_USER_CHOICE,
+                PlaygroundConventions.AGENT_USER_CHOICE_OUTCOME, "answered").count()).isEqualTo(1.0);
     }
 
     @Test
@@ -182,7 +195,8 @@ class UserChoiceInterceptorTest {
 
         assertThat(result.get("answered").asBoolean()).isFalse();
         assertThat(result.get("reason").asText()).isEqualTo("unavailable");
-        assertThat(meterRegistry.counter("saip.chat.user.choice", "outcome", "unavailable").count()).isEqualTo(1.0);
+        assertThat(meterRegistry.counter(PlaygroundConventions.AGENT_USER_CHOICE,
+                PlaygroundConventions.AGENT_USER_CHOICE_OUTCOME, "unavailable").count()).isEqualTo(1.0);
     }
 
     @Test
@@ -214,7 +228,7 @@ class UserChoiceInterceptorTest {
 
         verify(delegate).executeToolCalls(any(), any());
         assertThat(responses.getResponses().getFirst().responseData()).isEqualTo("tool ran");
-        assertThat(meterRegistry.find("saip.chat.user.choice").counters()).isEmpty();
+        assertThat(meterRegistry.find(PlaygroundConventions.AGENT_USER_CHOICE).counters()).isEmpty();
     }
 
     @Test
@@ -255,7 +269,7 @@ class UserChoiceInterceptorTest {
     }
 
     @Test
-    void dismissedQuestionIsAutoDeclinedOnRepeatInTheSameTurn() {
+    void dismissedQuestionIsSkippedOnRepeatInTheSameTurnWithoutApprovalWording() {
         AgentTurn turn = new AgentTurn(new SpringAiPlaygroundOptions.AgentLoop(16, 18, 3, 1));
         List<UserChoiceQuestion> asked = new ArrayList<>();
         Prompt prompt = promptWith(handler(question -> {
@@ -267,7 +281,9 @@ class UserChoiceInterceptorTest {
         String second = responseOf(prompt, CHART_ARGS);
 
         assertThat(asked).hasSize(1);
-        assertThat(second).contains("declined");
+        assertThat(second).contains("was already asked in this request and not completed")
+                .contains("dismissed the question").doesNotContainIgnoringCase("approv");
+        assertThat(turn.isDeclined("askUserChoice")).isFalse();
     }
 
     @Test
@@ -285,7 +301,8 @@ class UserChoiceInterceptorTest {
         assertThat(parse(responses.getResponses().get(0).responseData()).get("answered").asBoolean()).isTrue();
         JsonNode deferred = parse(responses.getResponses().get(1).responseData());
         assertThat(deferred.get("reason").asText()).isEqualTo("interaction-budget");
-        assertThat(meterRegistry.counter("saip.chat.tool.loop", "outcome", "interaction-budget").count())
+        assertThat(meterRegistry.counter(PlaygroundConventions.AGENT_TOOL_LOOP,
+                PlaygroundConventions.AGENT_TOOL_LOOP_OUTCOME, "interaction-budget").count())
                 .isEqualTo(1.0);
     }
 

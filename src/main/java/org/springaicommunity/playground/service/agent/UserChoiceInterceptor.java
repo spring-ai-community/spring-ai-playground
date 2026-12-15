@@ -19,6 +19,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
 import org.springaicommunity.playground.service.tool.UserChoiceAnswer;
 import org.springaicommunity.playground.service.tool.UserChoiceQuestion;
@@ -50,6 +51,12 @@ final class UserChoiceInterceptor implements AgentRoundInterceptor {
     }
 
     @Override
+    public boolean asks(ToolCall call, Map<String, Object> toolContext) {
+        return ASK_USER_CHOICE_TOOL.equals(call.name()) && toolContext != null
+                && toolContext.get(HumanQuestionHandler.TOOL_CONTEXT_KEY) instanceof HumanQuestionHandler;
+    }
+
+    @Override
     public Map<String, Interception> intercept(List<ToolCall> calls, AgentTurn turn,
             Map<String, Object> toolContext) {
         HumanQuestionHandler handler = toolContext == null ? null
@@ -58,29 +65,30 @@ final class UserChoiceInterceptor implements AgentRoundInterceptor {
         Map<String, Interception> claims = new LinkedHashMap<>();
         for (ToolCall call : calls) {
             if (!ASK_USER_CHOICE_TOOL.equals(call.name())) continue;
-            claims.put(call.id(), Interception.of(resolve(call, turn, handler)));
+            claims.put(call.id(), resolve(call, turn, handler));
         }
         return claims;
     }
 
-    private String resolve(ToolCall call, AgentTurn turn, HumanQuestionHandler handler) {
+    private Interception resolve(ToolCall call, AgentTurn turn, HumanQuestionHandler handler) {
         UserChoiceArguments.Parsed parsed = UserChoiceArguments.parse(call.arguments());
         if (!parsed.valid()) {
             logger.info("user-choice.invalid-arguments error={}", parsed.error());
-            return failure("invalid-arguments", "The question was not shown: " + parsed.error()
+            return refused("invalid-arguments", "The question was not shown: " + parsed.error()
                     + ". Fix the arguments and call '" + call.name() + "' again.");
         }
         if (!turn.tryInteract()) {
             logger.info("user-choice.deferred reason=interaction-budget");
-            this.meterRegistry.counter("saip.chat.tool.loop", "outcome", "interaction-budget").increment();
-            return failure("interaction-budget", AgentTurnMessages.interactionBudget(call.name()));
+            this.meterRegistry.counter(PlaygroundConventions.AGENT_TOOL_LOOP,
+                    PlaygroundConventions.AGENT_TOOL_LOOP_OUTCOME, "interaction-budget").increment();
+            return refused("interaction-budget", AgentTurnMessages.interactionBudget(call.name()));
         }
         UserChoiceAnswer answer = ask(handler, parsed.question());
         countOutcome(answer.outcome());
-        if (answer.answered()) return answered(answer);
-        turn.markDeclined(call.name());
-        return failure(reasonOf(answer.outcome()),
-                AgentTurnMessages.notCompleted(call.name(), noteOf(answer.outcome())));
+        if (answer.answered()) return Interception.of(answered(answer));
+        String note = noteOf(answer.outcome());
+        turn.markSkipped(call.name(), note);
+        return refused(reasonOf(answer.outcome()), AgentTurnMessages.notCompleted(call.name(), note));
     }
 
     private static UserChoiceAnswer ask(HumanQuestionHandler handler, UserChoiceQuestion question) {
@@ -135,6 +143,10 @@ final class UserChoiceInterceptor implements AgentRoundInterceptor {
         return MAPPER.writeValueAsString(result);
     }
 
+    private static Interception refused(String reason, String message) {
+        return Interception.refused(failure(reason, message), reason);
+    }
+
     private static String failure(String reason, String message) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("answered", false);
@@ -144,7 +156,9 @@ final class UserChoiceInterceptor implements AgentRoundInterceptor {
     }
 
     private void countOutcome(UserChoiceAnswer.Outcome outcome) {
-        this.meterRegistry.counter("saip.chat.user.choice", "outcome", outcome.name().toLowerCase(Locale.ROOT))
+        this.meterRegistry.counter(PlaygroundConventions.AGENT_USER_CHOICE,
+                PlaygroundConventions.AGENT_USER_CHOICE_OUTCOME,
+                outcome.name().toLowerCase(Locale.ROOT))
                 .increment();
     }
 }

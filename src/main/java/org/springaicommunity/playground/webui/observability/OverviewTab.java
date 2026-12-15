@@ -28,6 +28,7 @@ import org.springaicommunity.playground.observability.query.ObservabilityQuerySe
 import org.springaicommunity.playground.observability.ObservabilityTimeSeries;
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.SpanRecord;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 import org.springaicommunity.playground.observability.TraceRecord;
 import org.springaicommunity.playground.observability.pricing.CurrencyService;
@@ -220,10 +221,10 @@ public class OverviewTab extends BaseDashboardTab {
         Div systemGrid = DashboardLayout.chartGrid();
         systemGrid.add(
                 DashboardLayout.chartCard("Heap used (MB)", "rolling sample",
-                        "jvm.memory.used (area=heap) sampled at refresh intervals (~60 samples retained).",
+                        "jvm.memory.used (jvm.memory.type=heap) sampled at refresh intervals (~60 samples retained).",
                         heapChart, goHost),
                 DashboardLayout.chartCard("Process CPU (%)", "rolling sample",
-                        "process.cpu.usage × 100, sampled at refresh intervals.",
+                        "jvm.cpu.recent_utilization × 100, sampled at refresh intervals.",
                         cpuChart, goHost)
         );
 
@@ -305,16 +306,18 @@ public class OverviewTab extends BaseDashboardTab {
                 : sys.jvmHeapUsedBytes * 100.0 / sys.jvmHeapMaxBytes;
         heapCard.setValue(String.format(Locale.ROOT, "%.0f%% (%s)",
                 heapPct, FormatUtils.formatBytes((long) sys.jvmHeapUsedBytes)),
-                "% of max heap used · jvm.memory.used{area=heap} / jvm.memory.max{area=heap}");
+                "% of max heap used · jvm.memory.used{jvm.memory.type=heap} / jvm.memory.limit{jvm.memory.type=heap}");
         heapCard.setSparkline(historyToSparkline(heapHistory, 0));
 
         cpuCard.setValue(String.format(Locale.ROOT, "%.1f%%", sys.processCpuUsage * 100),
-                "process.cpu.usage × 100 (fraction of CPU used by this JVM)");
+                "jvm.cpu.recent_utilization × 100 (fraction of CPU used by this JVM)");
         cpuCard.setSparkline(historyToSparkline(cpuHistory, 0));
 
-        long active = sys.activeChatClient + sys.activeChatModel + sys.activeAdvisor + sys.activeVector;
+        long active = sys.activeChatModel + sys.activeVector;
         activeOpsCard.setValue(String.valueOf(active),
-                "Σ active LongTaskTimers · ChatClient + ChatModel + Advisor + VectorStore");
+                "Model and vector store calls running now, counted in the app from the "
+                        + SpringObservationNames.MODEL_OPERATION + " and "
+                        + SpringObservationNames.VECTOR_STORE_OPERATION + " observations");
 
         callsChart.lineChart(labels, "Calls", DashboardData.toDouble(s.calls()), DashboardPalette.PRIMARY, "");
         latencyChart.multiLineChart(labels, List.of(

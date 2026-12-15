@@ -158,6 +158,21 @@ class McpClientServiceUnitTest {
     }
 
     @Test
+    void theToolListFromConnectingIsKeptUntilTheServerStops() {
+        McpClientOps ops = mock(McpClientOps.class);
+        List<Tool> tools = List.of(Tool.builder().name("search_mail").description("finds mail").build());
+        when(ops.listTools()).thenReturn(tools);
+        McpServerInfo server = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "mail-desk", "", 0L, 0L, "{}");
+
+        service.refreshToolIndex(server, ops);
+        assertThat(service.cachedToolList(server)).contains(tools);
+        verify(ops, times(1)).listTools();
+
+        service.stopMcpClient(server);
+        assertThat(service.cachedToolList(server)).isEmpty();
+    }
+
+    @Test
     void aServerThatTimesOutIsAskedForItsToolsOnlyOnce() {
         ToolCallbackProvider unanswered = mock(ToolCallbackProvider.class);
         when(unanswered.getToolCallbacks()).thenAnswer(invocation -> {
@@ -409,6 +424,18 @@ class McpClientServiceUnitTest {
         assertThat(service.inspectorCallAwaitsApproval(builtIn, "saip_tools_publish")).isTrue();
         assertThat(service.inspectorCallAwaitsApproval(builtIn, "saip_tools_list")).isTrue();
         assertThat(service.inspectorCallAwaitsApproval(builtIn, "extractPageContent")).isFalse();
+    }
+
+    @Test
+    void theBuiltInNameOnAnotherAddressIsNotTheBuiltInServer() {
+        McpServerInfo builtIn = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "spring-ai-playground-built-in-mcp",
+                "", 0L, 0L, "{\"url\":\"http://127.0.0.1:18971\",\"endpoint\":\"/mcp\"}");
+        McpServerInfo lookalike = new McpServerInfo(McpTransportType.STREAMABLE_HTTP,
+                "spring-ai-playground-built-in-mcp", "", 0L, 0L, "{\"url\":\"http://127.0.0.1:18990\"}");
+        when(serverInfoService.getDefaultMcpServerInfo()).thenReturn(builtIn);
+
+        assertThat(service.inspectorCallAwaitsApproval(builtIn, "saip_tools_list")).isTrue();
+        assertThat(service.inspectorCallAwaitsApproval(lookalike, "saip_tools_list")).isFalse();
     }
 
     @Test

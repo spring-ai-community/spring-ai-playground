@@ -23,10 +23,17 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot.HostStats;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot.Snapshot;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -38,12 +45,13 @@ class SystemMetricsSnapshotTest {
     @Test
     void heapUsedMaxCommittedAreSummedAcrossPools() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        gauge(registry, "jvm.memory.used", Tags.of("area", "heap", "id", "G1 Eden Space"), 1_000_000);
-        gauge(registry, "jvm.memory.used", Tags.of("area", "heap", "id", "G1 Old Gen"), 5_000_000);
-        gauge(registry, "jvm.memory.max", Tags.of("area", "heap", "id", "G1 Eden Space"), 2_000_000);
-        gauge(registry, "jvm.memory.max", Tags.of("area", "heap", "id", "G1 Old Gen"), 8_000_000);
-        gauge(registry, "jvm.memory.committed", Tags.of("area", "heap", "id", "G1 Eden Space"), 1_500_000);
-        gauge(registry, "jvm.memory.used", Tags.of("area", "nonheap", "id", "Metaspace"), 500_000);
+        gauge(registry, "jvm.memory.used", heapPool("G1 Eden Space"), 1_000_000);
+        gauge(registry, "jvm.memory.used", heapPool("G1 Old Gen"), 5_000_000);
+        gauge(registry, "jvm.memory.limit", heapPool("G1 Eden Space"), 2_000_000);
+        gauge(registry, "jvm.memory.limit", heapPool("G1 Old Gen"), 8_000_000);
+        gauge(registry, "jvm.memory.committed", heapPool("G1 Eden Space"), 1_500_000);
+        gauge(registry, "jvm.memory.used",
+                Tags.of("jvm.memory.type", "non_heap", "jvm.memory.pool.name", "Metaspace"), 500_000);
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -79,12 +87,11 @@ class SystemMetricsSnapshotTest {
     @Test
     void threadStatesAreCapturedPerStateTag() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        gauge(registry, "jvm.threads.live", Tags.empty(), 73);
-        gauge(registry, "jvm.threads.daemon", Tags.empty(), 70);
         gauge(registry, "jvm.threads.peak", Tags.empty(), 80);
-        gauge(registry, "jvm.threads.states", Tags.of("state", "runnable"), 5);
-        gauge(registry, "jvm.threads.states", Tags.of("state", "waiting"), 50);
-        gauge(registry, "jvm.threads.states", Tags.of("state", "timed-waiting"), 18);
+        gauge(registry, "jvm.threads.daemon", Tags.empty(), 70);
+        gauge(registry, "jvm.thread.count", threads("runnable"), 5);
+        gauge(registry, "jvm.thread.count", threads("waiting"), 50);
+        gauge(registry, "jvm.thread.count", threads("timed_waiting"), 18);
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -93,15 +100,20 @@ class SystemMetricsSnapshotTest {
         assertThat(s.jvmThreadsPeak).isEqualTo(80L);
         assertThat(s.jvmThreadsByState).containsEntry("runnable", 5L);
         assertThat(s.jvmThreadsByState).containsEntry("waiting", 50L);
-        assertThat(s.jvmThreadsByState).containsEntry("timed-waiting", 18L);
+        assertThat(s.jvmThreadsByState).containsEntry("timed_waiting", 18L);
     }
 
     @Test
     void mcpRiskSignalsAreGroupedByType() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        registry.counter("saip.risk.signal", "type", "hash-ledger-mismatch").increment();
-        registry.counter("saip.risk.signal", "type", "hash-ledger-mismatch").increment();
-        registry.counter("saip.risk.signal", "type", "poisoning-hit").increment();
+        registry.counter(PlaygroundConventions.RISK_SIGNAL, PlaygroundConventions.RISK_SIGNAL_TYPE,
+                "hash-ledger-mismatch")
+                .increment();
+        registry.counter(PlaygroundConventions.RISK_SIGNAL, PlaygroundConventions.RISK_SIGNAL_TYPE,
+                "hash-ledger-mismatch")
+                .increment();
+        registry.counter(PlaygroundConventions.RISK_SIGNAL, PlaygroundConventions.RISK_SIGNAL_TYPE, "poisoning-hit")
+                .increment();
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -112,9 +124,9 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpHitlDecisionsAreGroupedByOutcomeAcrossSides() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "chat").increment();
-        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
-        registry.counter("saip.mcp.hitl.decision", "outcome", "declined", "side", "chat").increment();
+        hitl(registry, "approved", "chat");
+        hitl(registry, "approved", "server");
+        hitl(registry, "declined", "chat");
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -125,10 +137,10 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpHitlDecisionsAlsoKeepTheSideSplit() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "chat").increment();
-        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
-        registry.counter("saip.mcp.hitl.decision", "outcome", "approved", "side", "server").increment();
-        registry.counter("saip.mcp.hitl.decision", "outcome", "declined", "side", "chat").increment();
+        hitl(registry, "approved", "chat");
+        hitl(registry, "approved", "server");
+        hitl(registry, "approved", "server");
+        hitl(registry, "declined", "chat");
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -142,22 +154,24 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpToolRiskIsGroupedByLevel() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        registry.counter("saip.tool.risk", "level", "L5").increment();
-        registry.counter("saip.tool.risk", "level", "L5").increment();
-        registry.counter("saip.tool.risk", "level", "L3").increment();
+        toolTimer(registry, "L5", "").record(10, TimeUnit.MILLISECONDS);
+        toolTimer(registry, "L5", "").record(10, TimeUnit.MILLISECONDS);
+        toolTimer(registry, "L3", "").record(10, TimeUnit.MILLISECONDS);
+        toolTimer(registry, "L5", "declined").record(10, TimeUnit.MILLISECONDS);
+        toolTimer(registry, "", "").record(10, TimeUnit.MILLISECONDS);
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
         assertThat(s.mcpToolRiskByLevel).containsEntry("L5", 2L);
-        assertThat(s.mcpToolRiskByLevel).containsEntry("L3", 1L);
+        assertThat(s.mcpToolRiskByLevel).containsEntry("L3", 1L).hasSize(2);
     }
 
     @Test
     void gcPauseTimerIsCapturedPerGcActionPair() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Timer pause = Timer.builder("jvm.gc.pause")
-                .tag("gc", "G1 Young Generation")
-                .tag("action", "end of minor GC")
+        Timer pause = Timer.builder("jvm.gc.duration")
+                .tag("jvm.gc.name", "G1 Young Generation")
+                .tag("jvm.gc.action", "end of minor GC")
                 .register(registry);
         pause.record(50, TimeUnit.MILLISECONDS);
         pause.record(70, TimeUnit.MILLISECONDS);
@@ -209,13 +223,13 @@ class SystemMetricsSnapshotTest {
     @Test
     void httpClientRequestsAggregatePerHostWithCountTotalMax() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Timer ollama = Timer.builder("http.client.requests")
-                .tag("client.name", "localhost").tag("uri", "/api/chat")
+        Timer ollama = Timer.builder("http.client.request.duration")
+                .tag("server.address", "localhost").tag("url.template", "/api/chat")
                 .register(registry);
         ollama.record(500, TimeUnit.MILLISECONDS);
         ollama.record(1500, TimeUnit.MILLISECONDS);
-        Timer openai = Timer.builder("http.client.requests")
-                .tag("client.name", "api.openai.com").tag("uri", "/v1/chat/completions")
+        Timer openai = Timer.builder("http.client.request.duration")
+                .tag("server.address", "api.openai.com").tag("url.template", "/v1/chat/completions")
                 .register(registry);
         openai.record(2000, TimeUnit.MILLISECONDS);
 
@@ -237,7 +251,7 @@ class SystemMetricsSnapshotTest {
     @Test
     void httpInFlightActiveLongTaskTimersAreCaptured() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        LongTaskTimer serverActive = LongTaskTimer.builder("http.server.requests.active")
+        LongTaskTimer serverActive = LongTaskTimer.builder("http.server.request.duration.active")
                 .register(registry);
         LongTaskTimer.Sample sample = serverActive.start();
 
@@ -252,10 +266,13 @@ class SystemMetricsSnapshotTest {
     @Test
     void genAiTimerSummaryCapturesCountTotalMaxMean() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Timer ttft = Timer.builder("gen_ai.client.operation.time_to_first_chunk").register(registry);
-        ttft.record(200, TimeUnit.MILLISECONDS);
-        ttft.record(400, TimeUnit.MILLISECONDS);
-        ttft.record(600, TimeUnit.MILLISECONDS);
+        Timer ttftOllama = Timer.builder("gen_ai.client.inference.time_to_first_chunk")
+                .tag("gen_ai.provider.name", "ollama").register(registry);
+        Timer ttftOpenAi = Timer.builder("gen_ai.client.inference.time_to_first_chunk")
+                .tag("gen_ai.provider.name", "openai").register(registry);
+        ttftOllama.record(200, TimeUnit.MILLISECONDS);
+        ttftOllama.record(400, TimeUnit.MILLISECONDS);
+        ttftOpenAi.record(600, TimeUnit.MILLISECONDS);
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -278,16 +295,17 @@ class SystemMetricsSnapshotTest {
     @Test
     void diskAndProcessGauges() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        gauge(registry, "disk.free", Tags.empty(), 386_010_000_000L);
-        gauge(registry, "disk.total", Tags.empty(), 926_350_000_000L);
-        gauge(registry, "process.cpu.usage", Tags.empty(), 0.07);
-        gauge(registry, "system.cpu.usage", Tags.empty(), 0.62);
-        gauge(registry, "system.cpu.count", Tags.empty(), 10);
+        gauge(registry, "system.filesystem.usage", Tags.empty(), 386_010_000_000L);
+        gauge(registry, "system.filesystem.limit", Tags.empty(), 926_350_000_000L);
+        gauge(registry, "jvm.cpu.recent_utilization", Tags.empty(), 0.07);
+        gauge(registry, "jvm.system.cpu.utilization", Tags.empty(), 0.62);
+        gauge(registry, "jvm.cpu.count", Tags.empty(), 10);
         gauge(registry, "process.uptime", Tags.empty(), 96.0);
-        gauge(registry, "process.cpu.time", Tags.empty(), 12_000_000_000.0);
+        FunctionCounter.builder("jvm.cpu.time", 12_000_000_000.0, Number::doubleValue).baseUnit("ns")
+                .register(registry);
         gauge(registry, "process.files.open", Tags.empty(), 432);
         gauge(registry, "process.files.max", Tags.empty(), 1_048_576);
-        gauge(registry, "system.load.average.1m", Tags.empty(), 4.41);
+        gauge(registry, "jvm.system.cpu.load_1m", Tags.empty(), 4.41);
         gauge(registry, "application.ready.time", Tags.empty(), 27.7);
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
@@ -308,12 +326,12 @@ class SystemMetricsSnapshotTest {
     @Test
     void httpServerRequestsAggregateByStatus() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Timer ok200 = Timer.builder("http.server.requests")
-                .tag("status", "200").tag("outcome", "SUCCESS").register(registry);
+        Timer ok200 = Timer.builder("http.server.request.duration")
+                .tag("http.response.status_code", "200").register(registry);
         ok200.record(50, TimeUnit.MILLISECONDS);
         ok200.record(60, TimeUnit.MILLISECONDS);
-        Timer not404 = Timer.builder("http.server.requests")
-                .tag("status", "404").tag("outcome", "CLIENT_ERROR").register(registry);
+        Timer not404 = Timer.builder("http.server.request.duration")
+                .tag("http.response.status_code", "404").register(registry);
         not404.record(30, TimeUnit.MILLISECONDS);
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
@@ -342,36 +360,45 @@ class SystemMetricsSnapshotTest {
     }
 
     @Test
-    void springAiInFlightGaugesSumCorrectly() {
-        MeterRegistry registry = new SimpleMeterRegistry();
-        gauge(registry, "spring.ai.chat.client.active", Tags.empty(), 1);
-        gauge(registry, "gen_ai.client.operation.active", Tags.empty(), 1);
-        gauge(registry, "spring.ai.advisor.active", Tags.empty(), 4);
-        gauge(registry, "db.vector.client.operation.active", Tags.empty(), 0);
+    void runningSpringAiObservationsAreCountedUntilTheyStop() {
+        InFlightObservations inFlight = new InFlightObservations();
+        ObservationRegistry observations = ObservationRegistry.create();
+        observations.observationConfig().observationHandler(inFlight);
+        Observation chatClient = Observation.start(SpringObservationNames.CHAT_CLIENT, observations);
+        Observation model = Observation.start(SpringObservationNames.MODEL_OPERATION, observations);
+        List<Observation> advisors = new ArrayList<>();
+        for (int index = 0; index < 4; index++) {
+            advisors.add(Observation.start(SpringObservationNames.ADVISOR, observations));
+        }
+        SystemMetricsSnapshot metrics = new SystemMetricsSnapshot(new SimpleMeterRegistry(), inFlight, null);
 
-        Snapshot s = new SystemMetricsSnapshot(registry).capture();
+        Snapshot running = metrics.capture();
+        advisors.forEach(Observation::stop);
+        model.stop();
+        chatClient.stop();
+        Snapshot finished = metrics.capture();
 
-        assertThat(s.activeChatClient).isEqualTo(1L);
-        assertThat(s.activeChatModel).isEqualTo(1L);
-        assertThat(s.activeAdvisor).isEqualTo(4L);
-        assertThat(s.activeVector).isZero();
+        assertThat(running.activeChatClient).isEqualTo(1L);
+        assertThat(running.activeChatModel).isEqualTo(1L);
+        assertThat(running.activeAdvisor).isEqualTo(4L);
+        assertThat(running.activeVector).isZero();
+        assertThat(finished.activeChatClient + finished.activeChatModel + finished.activeAdvisor).isZero();
     }
 
     @Test
     void mcpPrimitiveTimersAggregatePerKindAndOutcome() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Timer t1 = Timer.builder("saip.mcp.primitive")
-                .tag("kind", "resources.read").tag("server", "weather")
-                .tag("transport", "STDIO").tag("outcome", "success")
+        Timer t1 = mcpClientTimer(registry, "resources/read", "weather", "pipe", "");
+        Timer t2 = mcpClientTimer(registry, "resources/read", "weather", "pipe", "java.io.IOException");
+        Timer t3 = mcpClientTimer(registry, "prompts/get", "docs", "tcp", "");
+        Timer chatToolCall = Timer.builder(SemanticConventions.MCP_CLIENT_OPERATION_DURATION)
+                .tag(SemanticConventions.MCP_METHOD_NAME, SemanticConventions.METHOD_TOOLS_CALL)
+                .tag(SemanticConventions.GEN_AI_OPERATION_NAME, SemanticConventions.OPERATION_EXECUTE_TOOL)
+                .tag(PlaygroundConventions.MCP_SERVER, "docs")
+                .tag(SemanticConventions.NETWORK_TRANSPORT, "tcp")
+                .tag(SemanticConventions.ERROR_TYPE, "")
                 .register(registry);
-        Timer t2 = Timer.builder("saip.mcp.primitive")
-                .tag("kind", "resources.read").tag("server", "weather")
-                .tag("transport", "STDIO").tag("outcome", "error")
-                .register(registry);
-        Timer t3 = Timer.builder("saip.mcp.primitive")
-                .tag("kind", "prompts.get").tag("server", "docs")
-                .tag("transport", "STREAMABLE_HTTP").tag("outcome", "success")
-                .register(registry);
+        chatToolCall.record(900, TimeUnit.MILLISECONDS);
         t1.record(100, TimeUnit.MILLISECONDS);
         t1.record(200, TimeUnit.MILLISECONDS);
         t2.record(50, TimeUnit.MILLISECONDS);
@@ -380,42 +407,79 @@ class SystemMetricsSnapshotTest {
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
         assertThat(s.mcpPrimitiveCountByKind)
-                .containsEntry("resources.read", 3L)
-                .containsEntry("prompts.get", 1L);
+                .containsEntry("resources/read", 3L)
+                .containsEntry("prompts/get", 1L)
+                .doesNotContainKey("tools/call");
         assertThat(s.mcpPrimitiveOutcomeCounts)
                 .containsEntry("success", 3L)
                 .containsEntry("error", 1L);
         assertThat(s.mcpPrimitiveCountByServer)
                 .containsEntry("weather", 3L)
                 .containsEntry("docs", 1L);
-        assertThat(s.mcpPrimitiveTimerByKind.get("resources.read").count).isEqualTo(3L);
-        assertThat(s.mcpPrimitiveTimerByKind.get("resources.read").meanMs)
+        assertThat(s.mcpPrimitiveTimerByKind.get("resources/read").count).isEqualTo(3L);
+        assertThat(s.mcpPrimitiveTimerByKind.get("resources/read").meanMs)
                 .isCloseTo((100 + 200 + 50) / 3.0, within(0.01));
+    }
+
+    @Test
+    void anInspectorToolCallCountsAsAPrimitiveWhileAChatToolCallDoesNot() {
+        MeterRegistry registry = new SimpleMeterRegistry();
+        mcpClientTimer(registry, SemanticConventions.METHOD_TOOLS_CALL, "everything", "pipe", "")
+                .record(30, TimeUnit.MILLISECONDS);
+        Timer.builder(SemanticConventions.MCP_CLIENT_OPERATION_DURATION)
+                .tag(SemanticConventions.MCP_METHOD_NAME, SemanticConventions.METHOD_TOOLS_CALL)
+                .tag(SemanticConventions.GEN_AI_OPERATION_NAME, SemanticConventions.OPERATION_EXECUTE_TOOL)
+                .tag(PlaygroundConventions.MCP_SERVER, "everything")
+                .tag(SemanticConventions.NETWORK_TRANSPORT, "pipe")
+                .tag(SemanticConventions.ERROR_TYPE, "")
+                .register(registry)
+                .record(40, TimeUnit.MILLISECONDS);
+
+        Snapshot s = new SystemMetricsSnapshot(registry).capture();
+
+        assertThat(s.mcpPrimitiveCountByKind).containsEntry(SemanticConventions.METHOD_TOOLS_CALL, 1L);
+        assertThat(s.mcpPrimitiveCountByServer).containsEntry("everything", 1L);
+    }
+
+    @Test
+    void heapRetentionAfterGcIsTheShareOfEachPoolLimit() {
+        MeterRegistry registry = new SimpleMeterRegistry();
+        gauge(registry, "jvm.memory.used_after_last_gc", heapPool("G1 Old Gen"), 250_000_000);
+        gauge(registry, "jvm.memory.limit", heapPool("G1 Old Gen"), 1_000_000_000);
+        gauge(registry, "jvm.memory.used_after_last_gc", heapPool("G1 Eden Space"), 0);
+        gauge(registry, "jvm.memory.limit", heapPool("G1 Eden Space"), -1);
+
+        Snapshot s = new SystemMetricsSnapshot(registry).capture();
+
+        assertThat(s.jvmMemoryUsageAfterGc).containsOnlyKeys("G1 Old Gen");
+        assertThat(s.jvmMemoryUsageAfterGc.get("G1 Old Gen")).isCloseTo(0.25, within(0.0001));
     }
 
     @Test
     void mcpServerHandlerCountersKeyedByKindAndOutcome() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Counter.builder("saip.mcp.server.handler")
-                .tag("kind", "sampling").tag("server", "s1").tag("outcome", "success")
-                .register(registry).increment(3);
-        Counter.builder("saip.mcp.server.handler")
-                .tag("kind", "elicitation").tag("server", "s1").tag("outcome", "timeout")
-                .register(registry).increment();
+        Timer sampling = mcpServerTimer(registry, "sampling/createMessage", "");
+        sampling.record(10, TimeUnit.MILLISECONDS);
+        sampling.record(10, TimeUnit.MILLISECONDS);
+        sampling.record(10, TimeUnit.MILLISECONDS);
+        mcpServerTimer(registry, "elicitation/create", "java.util.concurrent.TimeoutException")
+                .record(10, TimeUnit.MILLISECONDS);
+        mcpServerTimer(registry, "tools/call", "").record(10, TimeUnit.MILLISECONDS);
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
         assertThat(s.mcpServerHandlerCounts)
-                .containsEntry("sampling / success", 3L)
-                .containsEntry("elicitation / timeout", 1L);
+                .containsEntry("sampling/createMessage / success", 3L)
+                .containsEntry("elicitation/create / error", 1L)
+                .hasSize(2);
     }
 
     @Test
     void mcpOauthAuthorizedCounterSumsToLifetimeTotal() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Counter.builder("saip.mcp.oauth.authorized").tag("server", "github")
+        Counter.builder(PlaygroundConventions.MCP_OAUTH_AUTHORIZATION).tag(PlaygroundConventions.MCP_SERVER, "github")
                 .register(registry).increment(2);
-        Counter.builder("saip.mcp.oauth.authorized").tag("server", "slack")
+        Counter.builder(PlaygroundConventions.MCP_OAUTH_AUTHORIZATION).tag(PlaygroundConventions.MCP_SERVER, "slack")
                 .register(registry).increment();
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
@@ -426,15 +490,9 @@ class SystemMetricsSnapshotTest {
     @Test
     void mcpLifecycleCountersCollapseByOutcomeAndPerServer() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Counter.builder("saip.mcp.server.lifecycle")
-                .tag("outcome", "connect").tag("server", "s1").tag("transport", "STDIO")
-                .register(registry).increment(2);
-        Counter.builder("saip.mcp.server.lifecycle")
-                .tag("outcome", "disconnect").tag("server", "s1").tag("transport", "STDIO")
-                .register(registry).increment();
-        Counter.builder("saip.mcp.server.lifecycle")
-                .tag("outcome", "error").tag("server", "s2").tag("transport", "SSE")
-                .register(registry).increment();
+        connection(registry, "connect", "s1", "pipe").increment(2);
+        connection(registry, "disconnect", "s1", "pipe").increment();
+        connection(registry, "error", "s2", "tcp").increment();
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
 
@@ -443,22 +501,25 @@ class SystemMetricsSnapshotTest {
                 .containsEntry("disconnect", 1L)
                 .containsEntry("error", 1L);
         assertThat(s.mcpLifecycleByServer)
-                .containsEntry("STDIO:s1 / connect", 2L)
-                .containsEntry("STDIO:s1 / disconnect", 1L)
-                .containsEntry("SSE:s2 / error", 1L);
+                .containsEntry("pipe:s1 / connect", 2L)
+                .containsEntry("pipe:s1 / disconnect", 1L)
+                .containsEntry("tcp:s2 / error", 1L);
     }
 
     @Test
     void sandboxGuardCountersAggregatePerCategory() {
         MeterRegistry registry = new SimpleMeterRegistry();
-        Counter.builder("saip.sandbox.guard.blocked")
-                .tag("category", "fetch").tag("reason", "literal-private-ip")
+        Counter.builder(PlaygroundConventions.SANDBOX_BLOCKED)
+                .tag(PlaygroundConventions.SANDBOX_CATEGORY, "fetch")
+                .tag(PlaygroundConventions.SANDBOX_REASON, "literal-private-ip")
                 .register(registry).increment(2);
-        Counter.builder("saip.sandbox.guard.blocked")
-                .tag("category", "fetch").tag("reason", "host-not-in-allowlist")
+        Counter.builder(PlaygroundConventions.SANDBOX_BLOCKED)
+                .tag(PlaygroundConventions.SANDBOX_CATEGORY, "fetch")
+                .tag(PlaygroundConventions.SANDBOX_REASON, "host-not-in-allowlist")
                 .register(registry).increment();
-        Counter.builder("saip.sandbox.guard.blocked")
-                .tag("category", "fs").tag("reason", "path-escapes-base")
+        Counter.builder(PlaygroundConventions.SANDBOX_BLOCKED)
+                .tag(PlaygroundConventions.SANDBOX_CATEGORY, "fs")
+                .tag(PlaygroundConventions.SANDBOX_REASON, "path-escapes-base")
                 .register(registry).increment(5);
 
         Snapshot s = new SystemMetricsSnapshot(registry).capture();
@@ -470,6 +531,52 @@ class SystemMetricsSnapshotTest {
         assertThat(s.sandboxGuardBlockedByCategory)
                 .containsEntry("fetch", 3L)
                 .containsEntry("fs", 5L);
+    }
+
+    private static void hitl(MeterRegistry registry, String outcome, String side) {
+        registry.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME, outcome,
+                PlaygroundConventions.HITL_SIDE, side).increment();
+    }
+
+    private static Timer mcpClientTimer(MeterRegistry registry, String method, String server, String transport,
+            String errorType) {
+        return Timer.builder(SemanticConventions.MCP_CLIENT_OPERATION_DURATION)
+                .tag(SemanticConventions.MCP_METHOD_NAME, method)
+                .tag(PlaygroundConventions.MCP_SERVER, server)
+                .tag(SemanticConventions.NETWORK_TRANSPORT, transport)
+                .tag(SemanticConventions.ERROR_TYPE, errorType)
+                .register(registry);
+    }
+
+    private static Timer mcpServerTimer(MeterRegistry registry, String method, String errorType) {
+        return Timer.builder(SemanticConventions.MCP_SERVER_OPERATION_DURATION)
+                .tag(SemanticConventions.MCP_METHOD_NAME, method)
+                .tag(SemanticConventions.ERROR_TYPE, errorType)
+                .register(registry);
+    }
+
+    private static Counter connection(MeterRegistry registry, String outcome, String server, String transport) {
+        return Counter.builder(PlaygroundConventions.MCP_CONNECTION)
+                .tag(PlaygroundConventions.MCP_CONNECTION_OUTCOME, outcome)
+                .tag(PlaygroundConventions.MCP_SERVER, server)
+                .tag(SemanticConventions.NETWORK_TRANSPORT, transport)
+                .register(registry);
+    }
+
+    private static Tags heapPool(String pool) {
+        return Tags.of("jvm.memory.type", "heap", "jvm.memory.pool.name", pool);
+    }
+
+    private static Tags threads(String state) {
+        return Tags.of("jvm.thread.state", state);
+    }
+
+    private static Timer toolTimer(MeterRegistry registry, String level, String hitlOutcome) {
+        return Timer.builder(SemanticConventions.GEN_AI_EXECUTE_TOOL_DURATION)
+                .tag(SemanticConventions.GEN_AI_TOOL_NAME, "weather")
+                .tag(PlaygroundConventions.TOOL_RISK_LEVEL, level)
+                .tag(PlaygroundConventions.HITL_OUTCOME, hitlOutcome)
+                .register(registry);
     }
 
     private static void gauge(MeterRegistry registry, String name, Tags tags, double value) {
