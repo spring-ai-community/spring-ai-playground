@@ -57,6 +57,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -379,6 +380,25 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
     public Optional<McpServerInfo> findByServerName(String serverName) {
         if (serverName == null) return Optional.empty();
         return read().stream().filter(info -> serverName.equals(info.serverName())).findFirst();
+    }
+
+    public Optional<McpServerInfo> findBySameConnection(McpServerInfo candidate) {
+        Optional<String> key = connectionKey(candidate);
+        if (key.isEmpty()) return Optional.empty();
+        return read().stream().filter(server -> key.equals(connectionKey(server))).findFirst();
+    }
+
+    private static Optional<String> connectionKey(McpServerInfo server) {
+        McpTransportType transport = server.mcpTransportType();
+        if (transport == null) return Optional.empty();
+        McpConnectionSpec spec = McpConnectionSpec.from(transport, server.connectionAsJson());
+        if (transport == McpTransportType.STDIO) {
+            if (spec.command() == null || spec.command().isBlank()) return Optional.empty();
+            return Optional.of(transport + " " + spec.command().strip() + " " + String.join(" ", spec.args()));
+        }
+        String address = McpEndpointPath.address(spec.url(), spec.endpoint());
+        if (address == null || address.isBlank()) return Optional.empty();
+        return Optional.of(transport + " " + address.strip().toLowerCase(Locale.ROOT).replaceAll("/+$", ""));
     }
 
     public Optional<String> deleteBlocker(String serverName) {

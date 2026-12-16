@@ -165,9 +165,9 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
             if ((boolean) event.getNewValue())
                 addNewChatContent();
         });
-        this.completeChatHistoryConsumer =
-                chatHistory -> chatHistoryChangeSupport.firePropertyChange(CHAT_HISTORY_CHANGE_EVENT, null,
-                        chatHistoryService.updateChatHistory(chatHistory));
+        this.completeChatHistoryConsumer = chatHistory -> chatHistoryService.updateUnlessDeleted(chatHistory)
+                .ifPresent(updated -> chatHistoryChangeSupport.firePropertyChange(CHAT_HISTORY_CHANGE_EVENT, null,
+                        updated));
 
         this.chatHistoryView =
                 new ChatHistoryView(persistentUiDataStorage, chatHistoryService, chatHistoryChangeSupport);
@@ -412,6 +412,12 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
             this.chatHistoryView.pinConversation(existing.conversationId());
             changeChatContent(existing);
         } else {
+            this.chatHistoryView.startFresh();
+            if (Objects.nonNull(this.chatContentView) && Objects.nonNull(
+                    this.chatHistoryService.getChatHistory(this.chatContentView.getConversationId())))
+                addNewChatContent();
+            else
+                syncLocationToCurrentConversation();
             Notification n = Notification.show(
                     "Conversation " + shortenId(convId) + " is not in active chat history - starting a fresh chat.",
                     6000, Notification.Position.TOP_CENTER);

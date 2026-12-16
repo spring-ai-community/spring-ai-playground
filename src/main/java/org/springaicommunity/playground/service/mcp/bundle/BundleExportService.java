@@ -144,8 +144,15 @@ public class BundleExportService {
         } else if (!SERVER_NAME_PATTERN.matcher(request.serverName()).matches()) {
             draft.block("Server name may only contain letters, digits, '.', '_' and '-', and must start with a "
                     + "letter or digit");
-        } else if (this.registryService.find(request.serverName()).isPresent()) {
-            draft.warn("Server '" + request.serverName() + "' already exists; shipping replaces its bundle");
+        } else {
+            String colliding = collidingServer(request.serverName());
+            if (colliding != null) {
+                draft.block("Server '" + request.serverName() + "' collides with existing server '" + colliding
+                        + "': names that differ only in letter case or '.' share one bundle folder, image and "
+                        + "compose project; pick another name");
+            } else if (this.registryService.find(request.serverName()).isPresent()) {
+                draft.warn("Server '" + request.serverName() + "' already exists; shipping replaces its bundle");
+            }
         }
         if (request.version() == null || !IMAGE_TAG_PATTERN.matcher(request.version()).matches()) {
             draft.block("Version must be a valid image tag: letters, digits, '_', '.' and '-', "
@@ -165,10 +172,17 @@ public class BundleExportService {
                     true));
         }
         if (!imageTagConfigured() && !isReleaseVersion()) {
-            draft.warn("App version '" + this.appVersion + "' is not a release or milestone; generated artifacts pin image tag '"
-                    + UNRELEASED_IMAGE_TAG + "'");
+            draft.warn("App version '" + this.appVersion + "' is not a release or milestone; generated artifacts "
+                    + "pin image tag '" + UNRELEASED_IMAGE_TAG + "'");
         }
         return draft;
+    }
+
+    private String collidingServer(String serverName) {
+        String key = ServerLocks.identityKey(serverName);
+        return this.registryService.list().stream().map(BundleRegistryService.BundleEntry::name)
+                .filter(existing -> !existing.equals(serverName) && ServerLocks.identityKey(existing).equals(key))
+                .findFirst().orElse(null);
     }
 
     private static void blockUnsafeModel(BundleManifest.ModelRef model, String label, ShipDraft draft) {
@@ -193,11 +207,11 @@ public class BundleExportService {
     }
 
     public ExportResult exportBundle(ShipRequest request) {
-        return export(request, validate(request));
+        return ServerLocks.call(request.serverName(), () -> export(request, validate(request)));
     }
 
     ExportResult exportConfigured(ShipRequest request) {
-        return export(request, validateContent(request));
+        return ServerLocks.call(request.serverName(), () -> export(request, validateContent(request)));
     }
 
     public Map<String, String> fingerprints(ShipRequest rawRequest) {

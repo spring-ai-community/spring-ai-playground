@@ -491,8 +491,10 @@ public class ServerPageView extends Div {
     }
 
     private Component publishPanel(BundleEntry entry, DeployTarget target) {
-        Span lead = new Span("Push the image you ran on " + target.name() + " under your registry name, then publish the starter "
-                + "server.json to the official MCP Registry. Replace OWNER with your GitHub username.");
+        Span lead = new Span("From the bundle folder, build the image on " + target.name() + " under your registry "
+                + "name with the ownership label the registry checks, push it, then publish the starter server.json "
+                + "to the official MCP Registry. Replace OWNER with your GitHub username in the commands and in "
+                + "server.json (its name and the package identifier) first.");
         lead.addClassNames(LumoUtility.Display.BLOCK);
         lead.getStyle().set("color", "var(--lumo-secondary-text-color)")
                 .set("font-size", "var(--lumo-font-size-s)");

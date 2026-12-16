@@ -122,12 +122,13 @@ public class ConfiguredKnowledgeLoader implements ApplicationListener<Applicatio
                 logger.info("Declared document '{}' is up to date", title);
                 return;
             }
-            existing.ifPresent(info -> {
+            VectorStoreDocumentInfo info;
+            if (existing.isPresent()) {
                 logger.info("Declared document '{}' changed since it was ingested; re-ingesting", title);
-                this.ingestService.delete(info.docInfoId());
-            });
-            VectorStoreDocumentInfo info = this.ingestService.commit(
-                    this.ingestService.prepare(spec, IngestProgress.NONE, source));
+                info = this.ingestService.replace(existing.get(), spec, source);
+            } else {
+                info = this.ingestService.commit(this.ingestService.prepare(spec, IngestProgress.NONE, source));
+            }
             logger.info("Loaded declared document '{}' from {} ({} chunks)", title, spec.source().describe(),
                     info.documentListSupplier().get().size());
         } catch (RuntimeException e) {

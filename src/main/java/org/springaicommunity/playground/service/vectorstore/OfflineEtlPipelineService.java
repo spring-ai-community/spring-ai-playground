@@ -59,6 +59,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -292,6 +293,11 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
         return documentInfo;
     }
 
+    public Optional<VectorStoreDocumentInfo> deleteDocumentIfIndexed(String docInfoId) {
+        if (!this.documentInfos.containsKey(docInfoId)) return Optional.empty();
+        return Optional.of(deleteDocument(docInfoId));
+    }
+
     public VectorStoreDocumentInfo promoteToKnowledgeBase(VectorStoreDocumentInfo vectorStoreDocumentInfo) {
         VectorStoreDocumentInfo promoted = vectorStoreDocumentInfo.promoted();
         this.documentInfos.put(promoted.docInfoId(), promoted);
@@ -512,6 +518,13 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
         if (!Boolean.TRUE.equals(this.skipPersist.get()))
             this.vectorStoreDocumentPersistenceServiceProvider.getObject().saveAsync(updateVectorStoreDocumentInfo);
         return updateVectorStoreDocumentInfo;
+    }
+
+    public Optional<VectorStoreDocumentInfo> updateIndexedDocumentInfo(String docInfoId, String title,
+            String description) {
+        VectorStoreDocumentInfo current = this.documentInfos.get(docInfoId);
+        if (current == null) return Optional.empty();
+        return Optional.of(updateDocumentInfo(current, title, description));
     }
 
     public void deleteDocumentInfo(VectorStoreDocumentInfo vectorStoreDocumentInfo) {

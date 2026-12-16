@@ -402,7 +402,7 @@ public class ToolPrimitive extends Div {
             text.append(match.pattern().name());
             first = false;
         }
-        text.append(". Publish blocked.");
+        text.append(". Read the description before you expose this tool.");
         Div warning = new Div();
         warning.setText(text.toString());
         warning.getStyle()

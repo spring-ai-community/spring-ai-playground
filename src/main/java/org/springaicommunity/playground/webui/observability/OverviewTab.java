@@ -293,7 +293,7 @@ public class OverviewTab extends BaseDashboardTab {
         costCard.setLabel("Cost (" + activeCurrency + ")");
         costCard.setValue(formatUsd(totalCost),
                 "Σ ModelPricingService.cost(model, in, out) · active currency (" + activeCurrency + ")");
-        costCard.setSparkline(DashboardData.toNumberList(s.calls()));
+        costCard.setSparkline(DashboardData.toNumberListD(queryService.costBreakdown(window).costPerBucket()));
 
         errorRateCard.setValue(String.format(Locale.ROOT, "%.1f%%", errPct),
                 "errors / total calls — error = TraceRecord.status == ERROR");

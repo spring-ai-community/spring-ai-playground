@@ -371,6 +371,7 @@ public class ToolListView extends WorkspaceSidebar implements BeforeEnterObserve
 
             Button deleteButton = new Button("Delete", e -> {
                 this.toolSpecService.deleteToolSpec(toolSpec.toolId());
+                clearSelectTool();
                 this.changeToolContent(null);
                 dialog.close();
             });

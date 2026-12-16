@@ -175,11 +175,14 @@ public class McpOAuthAutomaticRegistrationService implements ApplicationListener
 
     public void forget(String registrationId) {
         whileHoldingTheRegistrationLock(registrationId, lock -> {
-            this.registrationLocks.remove(registrationId, lock);
-            if (this.store.find(registrationId).isEmpty()) return false;
-            this.store.remove(registrationId);
-            removeAuthorizedClient(registrationId);
-            return true;
+            try {
+                if (this.store.find(registrationId).isEmpty()) return false;
+                this.store.remove(registrationId);
+                removeAuthorizedClient(registrationId);
+                return true;
+            } finally {
+                this.registrationLocks.remove(registrationId, lock);
+            }
         });
     }
 

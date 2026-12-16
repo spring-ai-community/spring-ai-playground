@@ -219,7 +219,8 @@ public class ToolsTab extends BaseDashboardTab {
         SystemMetricsSnapshot.Snapshot snap = systemMetrics.capture();
         long totalBlocks = snap.sandboxGuardBlocked.values().stream().mapToLong(Long::longValue).sum();
         guardBlocksCard.setValue(String.valueOf(totalBlocks),
-                "Sum of saip.tool_studio.sandbox.blocked counter - FetchPolicyException + FsPolicyException blocked attempts (since start)");
+                "Sum of saip.tool_studio.sandbox.blocked counter - FetchPolicyException + FsPolicyException blocked "
+                        + "attempts (since start)");
         guardBlocksBar.horizontalBarChart(snap.sandboxGuardBlocked, DashboardPalette.ERROR, 8);
         callersBar.horizontalBarChart(breakdown.callerCounts(), DashboardPalette.INFO, 8);
 

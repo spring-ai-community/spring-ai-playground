@@ -20,6 +20,7 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.textfield.TextField;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -130,6 +131,17 @@ class ElicitationRequestPrimitiveTest extends SpringBrowserlessTest {
 
         assertThat(texts(card)).anyMatch(text -> text.contains("This form asks for apiKey.")
                 && text.contains("must not ask for passwords"));
+    }
+
+    @Test
+    void aFormFieldIsLabelledWithTheTitleTheServerGave() {
+        ElicitationRequestPrimitive card = show(McpSchema.ElicitFormRequest.builder("Book a desk",
+                Map.of("type", "object", "properties", Map.of(
+                        "guestName", Map.of("type", "string", "title", "Guest name"),
+                        "floor", Map.of("type", "string")))).build());
+
+        assertThat($(TextField.class, card).all()).extracting(TextField::getLabel)
+                .containsExactlyInAnyOrder("Guest name", "floor");
     }
 
     @Test

@@ -282,6 +282,20 @@ class BundleExportServiceTest {
     }
 
     @Test
+    void aNameThatDiffersOnlyInCaseOrDotsFromAnExistingServerIsBlocked() {
+        bundleExportService.exportBundle(request(List.of("bx-1")));
+
+        for (String colliding : List.of("Bundle-Test-Server", "bundle-test-ser.ver")) {
+            ValidationReport report = bundleExportService.validate(new ShipRequest(colliding, "test bundle",
+                    "0.1.0", List.of("bx-1"), Transport.BOTH, null, null));
+            assertThat(report.blockers()).as(colliding)
+                    .anyMatch(blocker -> blocker.contains("collides with existing server 'bundle-test-server'"));
+        }
+        assertThat(bundleExportService.validate(request(List.of("bx-1"))).blockers())
+                .noneMatch(blocker -> blocker.contains("collides"));
+    }
+
+    @Test
     void proxiedToolsShipWithOnlyTheirOwnUpstreamConnection() throws Exception {
         String connection = "{\"url\":\"https://mcp.example.com\",\"endpoint\":\"/mcp\","
                 + "\"headers\":{\"Authorization\":\"Bearer ${BUNDLE_UPSTREAM_TOKEN}\"}}";

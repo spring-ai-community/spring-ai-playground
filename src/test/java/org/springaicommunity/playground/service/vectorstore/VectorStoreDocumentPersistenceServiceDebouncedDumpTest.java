@@ -27,6 +27,7 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
+import java.io.File;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -38,7 +39,9 @@ import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -169,5 +172,31 @@ class VectorStoreDocumentPersistenceServiceDebouncedDumpTest {
 
         Thread.sleep(TEST_DEBOUNCE.toMillis() * 2);
         assertThat(dumpFile()).doesNotExist();
+    }
+
+    @Test
+    void writeDumpAtomically_replacesTheDumpAndLeavesNoTempFile() throws IOException {
+        Files.createDirectories(dumpFile().getParent());
+        Files.writeString(dumpFile(), "{\"stale\":true}");
+        simpleVectorStore.add(List.of(new Document("id1", "hello", Map.of())));
+
+        VectorStoreDocumentPersistenceService.writeDumpAtomically(simpleVectorStore, dumpFile());
+
+        assertThat(Files.readString(dumpFile())).contains("id1");
+        assertThat(dumpFile().resolveSibling("simpleVectorStore.json.tmp")).doesNotExist();
+    }
+
+    @Test
+    void writeDumpAtomically_keepsThePreviousDumpWhenTheWriteFails() throws IOException {
+        Files.createDirectories(dumpFile().getParent());
+        Files.writeString(dumpFile(), "{\"previous\":true}");
+        SimpleVectorStore failing = mock(SimpleVectorStore.class);
+        doThrow(new IllegalStateException("disk full")).when(failing).save(any(File.class));
+
+        assertThatThrownBy(() -> VectorStoreDocumentPersistenceService.writeDumpAtomically(failing, dumpFile()))
+                .hasMessageContaining("disk full");
+
+        assertThat(Files.readString(dumpFile())).isEqualTo("{\"previous\":true}");
+        assertThat(dumpFile().resolveSibling("simpleVectorStore.json.tmp")).doesNotExist();
     }
 }

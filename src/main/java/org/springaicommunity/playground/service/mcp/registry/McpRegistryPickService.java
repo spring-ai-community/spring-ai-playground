@@ -27,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -69,7 +70,8 @@ public class McpRegistryPickService {
     }
 
     public synchronized PickResult add(McpServerInfo draft) {
-        Optional<McpServerInfo> active = this.serverInfoService.findByServerName(draft.serverName());
+        Optional<McpServerInfo> active = this.serverInfoService.findByServerName(draft.serverName())
+                .or(() -> this.serverInfoService.findBySameConnection(draft));
         if (active.isPresent()) return new PickResult(active.get(), Placement.ACTIVE);
         if (this.catalogService.findByServerName(draft.serverName()).isPresent()) {
             return new PickResult(draft, Placement.INACTIVE_CATALOG);
@@ -82,13 +84,25 @@ public class McpRegistryPickService {
         if (same.isPresent()) return new PickResult(same.get(), Placement.PICKED);
         McpServerInfo stored = withFreeName(draft);
         this.picks.add(stored);
-        save();
+        try {
+            save();
+        } catch (IOException | JacksonException exception) {
+            this.picks.remove(stored);
+            throw new IllegalStateException("Could not save the MCP Registry pick '" + stored.serverName() + "'.",
+                    exception);
+        }
         return new PickResult(stored, Placement.PICKED);
     }
 
     public synchronized boolean remove(String serverName) {
         boolean removed = this.picks.removeIf(pick -> pick.serverName().equals(serverName));
-        if (removed) save();
+        if (removed) {
+            try {
+                save();
+            } catch (IOException | JacksonException exception) {
+                logger.error("Failed to save MCP Registry picks to {}", this.filePath, exception);
+            }
+        }
         return removed;
     }
 
@@ -123,15 +137,15 @@ public class McpRegistryPickService {
         }
     }
 
-    private void save() {
+    private void save() throws IOException {
+        Files.createDirectories(this.filePath.getParent());
+        Path temporary = this.filePath.resolveSibling(FILE + ".tmp");
+        Files.write(temporary, this.objectMapper.writeValueAsBytes(this.picks));
         try {
-            Files.createDirectories(this.filePath.getParent());
-            Path temporary = this.filePath.resolveSibling(FILE + ".tmp");
-            Files.write(temporary, this.objectMapper.writeValueAsBytes(this.picks));
             Files.move(temporary, this.filePath, StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException | JacksonException exception) {
-            logger.error("Failed to save MCP Registry picks to {}", this.filePath, exception);
+        } catch (AtomicMoveNotSupportedException exception) {
+            Files.move(temporary, this.filePath, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 }

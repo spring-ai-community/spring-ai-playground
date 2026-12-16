@@ -32,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -159,11 +160,16 @@ public class KnowledgeIngestService {
     }
 
     Prepared prepare(DocumentSpec spec, IngestProgress progress, ResolvedSource source) {
+        return prepare(spec, progress, source, null);
+    }
+
+    private Prepared prepare(DocumentSpec spec, IngestProgress progress, ResolvedSource source,
+            String replacedDocInfoId) {
         EnrichOptions enrich = spec.enrich().toOptions();
         requireChatModelForEnrichment(spec);
         IngestProgress effectiveProgress = progress == null ? IngestProgress.NONE : progress;
         effectiveProgress.stage().accept(Stage.READING, 0);
-        stage(source);
+        stage(source, replacedDocInfoId);
         ExtractOptions extract = spec.extract().toOptions(source.recommendedReader());
         Map<String, List<Document>> chunks = this.etl.extractAndTransform(List.of(source.fileName()), extract,
                 this.etl.newTokenTextSplitter(spec.split().toInfo()));
@@ -246,6 +252,32 @@ public class KnowledgeIngestService {
                 .or(() -> documents.stream().filter(info -> wanted.equals(info.title())).findFirst());
     }
 
+    VectorStoreDocumentInfo replace(VectorStoreDocumentInfo previous, DocumentSpec spec, ResolvedSource source) {
+        Path previousFile = this.etl.buildUploadFilePath(previous.getDocumentFileName());
+        byte[] previousBytes = Files.isRegularFile(previousFile) ? readAll(previousFile) : null;
+        VectorStoreDocumentInfo replacement;
+        try {
+            replacement = commit(prepare(spec, IngestProgress.NONE, source, previous.docInfoId()));
+        } catch (RuntimeException e) {
+            awaitPersistence();
+            if (previousBytes != null) writeUploadFile(previousFile, previousBytes);
+            throw e;
+        }
+        this.etl.deleteDocument(previous.docInfoId());
+        awaitPersistence();
+        Path replacementFile = this.etl.buildUploadFilePath(source.fileName());
+        if (!Files.exists(replacementFile)) writeUploadFile(replacementFile, source.bytes());
+        return replacement;
+    }
+
+    private static void writeUploadFile(Path target, byte[] bytes) {
+        try {
+            Files.write(target, bytes);
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot write '" + target.getFileName() + "': " + e.getMessage(), e);
+        }
+    }
+
     public VectorStoreDocumentInfo delete(String titleOrId) {
         VectorStoreDocumentInfo info = find(titleOrId)
                 .orElseThrow(() -> new IllegalArgumentException("unknown document '" + titleOrId + "'"));
@@ -311,27 +343,37 @@ public class KnowledgeIngestService {
         if (!scheme.equals("http") && !scheme.equals("https")) {
             throw new IllegalArgumentException("url must use http or https: " + rawUrl);
         }
-        HttpResponse<byte[]> response;
+        HttpResponse<InputStream> response;
         try {
             response = this.httpClient.send(HttpRequest.newBuilder(uri).timeout(DOWNLOAD_TIMEOUT).GET().build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
+                    HttpResponse.BodyHandlers.ofInputStream());
         } catch (IOException e) {
             throw new UncheckedIOException("download failed for " + rawUrl + ": " + e.getMessage(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("download interrupted for " + rawUrl, e);
         }
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IllegalStateException("download failed for " + rawUrl + ": HTTP " + response.statusCode());
-        }
-        long limit = this.etl.getMaxUploadSize().toBytes();
-        if (response.body().length > limit) {
-            throw new IllegalArgumentException("download of " + rawUrl + " exceeds the upload limit of "
-                    + this.etl.getMaxUploadSize());
+        byte[] body;
+        try (InputStream stream = response.body()) {
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("download failed for " + rawUrl + ": HTTP " + response.statusCode());
+            }
+            long limit = this.etl.getMaxUploadSize().toBytes();
+            long declaredLength = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
+            if (declaredLength > limit) throw downloadTooLarge(rawUrl);
+            body = stream.readNBytes((int) Math.min(Integer.MAX_VALUE - 8L, limit + 1));
+            if (body.length > limit) throw downloadTooLarge(rawUrl);
+        } catch (IOException e) {
+            throw new UncheckedIOException("download failed for " + rawUrl + ": " + e.getMessage(), e);
         }
         String fileName = urlFileName(uri);
         String contentType = response.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
-        return new ResolvedSource(fileName, response.body(), readerFor(fileName, contentType), null);
+        return new ResolvedSource(fileName, body, readerFor(fileName, contentType), null);
+    }
+
+    private IllegalArgumentException downloadTooLarge(String rawUrl) {
+        return new IllegalArgumentException("download of " + rawUrl + " exceeds the upload limit of "
+                + this.etl.getMaxUploadSize());
     }
 
     private static ReaderType readerFor(String fileName, String contentType) {
@@ -357,11 +399,12 @@ public class KnowledgeIngestService {
         return "inline-" + Long.toHexString(System.currentTimeMillis()) + ".txt";
     }
 
-    private void stage(ResolvedSource source) {
+    private void stage(ResolvedSource source, String replacedDocInfoId) {
         Path target = this.etl.buildUploadFilePath(source.fileName());
         if (source.stagedPath() != null && source.stagedPath().equals(target.toAbsolutePath().normalize())) return;
         Optional<VectorStoreDocumentInfo> indexed = this.etl.getDocumentList().stream()
-                .filter(info -> source.fileName().equals(info.getDocumentFileName())).findFirst();
+                .filter(info -> source.fileName().equals(info.getDocumentFileName()))
+                .filter(info -> !info.docInfoId().equals(replacedDocInfoId)).findFirst();
         if (indexed.isPresent()) {
             throw new IllegalStateException("'" + source.fileName() + "' is already indexed as '"
                     + indexed.get().title() + "'; delete that document before ingesting it again");

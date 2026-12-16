@@ -135,6 +135,10 @@ public record RagPipeline(String id, String name, String description, List<Strin
                     ? DEFAULT_COMPRESSION_TEMPLATE : this.compressionPromptTemplate;
         }
 
+        public static String normalizeTranslationTemplate(String template) {
+            return template == null ? null : template.replace("{target}", "{targetLanguage}");
+        }
+
         public String effectiveTranslationPromptTemplate() {
             return this.translationPromptTemplate == null
                     ? DEFAULT_TRANSLATION_TEMPLATE : this.translationPromptTemplate;

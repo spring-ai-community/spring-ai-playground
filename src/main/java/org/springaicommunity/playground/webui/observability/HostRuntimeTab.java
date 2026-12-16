@@ -141,15 +141,18 @@ public class HostRuntimeTab extends BaseDashboardTab {
                         cpuTrendChart),
                 DashboardLayout.chartCard("Threads over time",
                         "live / daemon / peak",
-                        "jvm.thread.count (all states), jvm.threads.daemon (subset), jvm.threads.peak (max-since-start).",
+                        "jvm.thread.count (all states), jvm.threads.daemon (subset), jvm.threads.peak "
+                                + "(max-since-start).",
                         threadsTrendChart),
                 DashboardLayout.chartCard("GC activity over time",
                         "pause ms + GC count per bucket",
-                        "Δ jvm.gc.duration.totalTime (ms) and Δ jvm.gc.duration.count between consecutive samples in each bucket.",
+                        "Δ jvm.gc.duration.totalTime (ms) and Δ jvm.gc.duration.count between consecutive samples in "
+                                + "each bucket.",
                         gcTrendChart),
                 DashboardLayout.chartCard("Threads by state",
                         "from jvm.thread.count",
-                        "jvm.thread.count gauge grouped by jvm.thread.state (runnable / blocked / waiting / timed_waiting / new / terminated).",
+                        "jvm.thread.count gauge grouped by jvm.thread.state (runnable / blocked / waiting / "
+                                + "timed_waiting / new / terminated).",
                         threadsByStateDonut),
                 DashboardLayout.chartCard("Heap pool usage",
                         "per pool: Eden / Old Gen / Survivor / Metaspace",

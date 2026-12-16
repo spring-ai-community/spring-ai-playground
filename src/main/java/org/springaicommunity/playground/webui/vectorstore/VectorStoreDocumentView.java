@@ -174,7 +174,9 @@ public class VectorStoreDocumentView extends WorkspaceSidebar implements BeforeE
         Button saveButton = new Button("Save", e -> {
             String descValue = descriptionTextField.getValue();
             String description = descValue == null || descValue.isBlank() ? null : descValue.trim();
-            this.offlineEtlPipelineService.updateDocumentInfo(documentInfo, titleTextField.getValue(), description);
+            if (this.offlineEtlPipelineService.updateIndexedDocumentInfo(documentInfo.docInfoId(),
+                    titleTextField.getValue(), description).isEmpty())
+                VaadinUtils.showInfoNotification("This document was deleted elsewhere; nothing was saved");
             this.updateDocumentContent();
             dialog.close();
         });
@@ -215,7 +217,7 @@ public class VectorStoreDocumentView extends WorkspaceSidebar implements BeforeE
 
         Button deleteButton = new Button("Delete", e -> {
             for (VectorStoreDocumentInfo documentInfo : selectedItems)
-                this.offlineEtlPipelineService.deleteDocument(documentInfo.docInfoId());
+                this.offlineEtlPipelineService.deleteDocumentIfIndexed(documentInfo.docInfoId());
             this.updateDocumentContent();
             this.documentInfoChangeSupport.firePropertyChange(DOCUMENTS_DELETE_EVENT, null, selectedItems);
             dialog.close();

@@ -155,7 +155,8 @@ public class VectorStoreView extends ContentWorkspaceView {
         this.vectorStoreContentView.setMargin(false);
         this.vectorStoreContentView.setPadding(false);
 
-        this.vectorStorePipelineRunView = new VectorStorePipelineRunView(ragPipelineExecutor, !consoleIdentity.shipped());
+        this.vectorStorePipelineRunView =
+                new VectorStorePipelineRunView(ragPipelineExecutor, !consoleIdentity.shipped());
         this.vectorStorePipelineRunView.setOnEditRequest(this::onEditPipelineRequested);
 
         this.mainSplitLayout = new SplitLayout(SplitLayout.Orientation.VERTICAL);

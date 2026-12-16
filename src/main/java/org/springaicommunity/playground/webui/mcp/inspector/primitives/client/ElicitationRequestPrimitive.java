@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.webui.mcp.inspector.primitives.client;
 
 import com.vaadin.flow.component.AbstractField;
+import com.vaadin.flow.component.HasLabel;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Div;
@@ -42,6 +43,7 @@ import java.util.Set;
 public class ElicitationRequestPrimitive extends Div {
 
     private final Map<String, AbstractField<?, ?>> formFields = new LinkedHashMap<>();
+    private final Map<String, String> labels = new LinkedHashMap<>();
 
     @SuppressWarnings("unchecked")
     public ElicitationRequestPrimitive(McpNotificationStore.PendingElicitation pending,
@@ -85,6 +87,9 @@ public class ElicitationRequestPrimitive extends Div {
                 Map<String, Object> prop = entry.getValue() instanceof Map<?, ?> m
                         ? (Map<String, Object>) m : Map.of();
                 AbstractField<?, ?> field = InspectorHelpers.buildArgField(key, prop, required.contains(key));
+                String label = labelOf(key, prop);
+                if (field instanceof HasLabel labelled) labelled.setLabel(label);
+                labels.put(key, label);
                 formFields.put(key, field);
                 form.add(field);
             }
@@ -104,7 +109,7 @@ public class ElicitationRequestPrimitive extends Div {
             Map<String, Object> content = new LinkedHashMap<>();
             for (var entry : formFields.entrySet()) {
                 try {
-                    Object v = InspectorHelpers.readArgValue(entry.getKey(), entry.getValue(),
+                    Object v = InspectorHelpers.readArgValue(labels.get(entry.getKey()), entry.getValue(),
                             required.contains(entry.getKey()));
                     if (v != null) content.put(entry.getKey(), v);
                 } catch (IllegalArgumentException ex) {
@@ -180,6 +185,10 @@ public class ElicitationRequestPrimitive extends Div {
         decline.setVisible(!opened);
         actions.add(finished, decline, cancel);
         add(actions);
+    }
+
+    private static String labelOf(String key, Map<String, Object> fieldSchema) {
+        return fieldSchema.get("title") instanceof String title && !title.isBlank() ? title : key;
     }
 
     private static Span warningLine(String text) {

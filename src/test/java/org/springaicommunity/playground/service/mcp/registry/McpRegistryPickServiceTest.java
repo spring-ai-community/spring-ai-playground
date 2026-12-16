@@ -24,14 +24,18 @@ import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryPickService.Placement;
 import tools.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -50,6 +54,8 @@ class McpRegistryPickServiceTest {
     void installedServers() {
         when(this.serverInfoService.findByServerName(anyString()))
                 .thenAnswer(call -> Optional.ofNullable(this.installed.get(call.<String>getArgument(0))));
+        when(this.serverInfoService.read()).thenAnswer(call -> List.copyOf(this.installed.values()));
+        when(this.serverInfoService.findBySameConnection(any())).thenCallRealMethod();
     }
 
     @Test
@@ -96,6 +102,32 @@ class McpRegistryPickServiceTest {
         assertThat(picks.add(draft("weather", "https://other.example/mcp")).placement()).isEqualTo(Placement.ACTIVE);
         assertThat(picks.add(draft("Notion", "https://mcp.notion.com/mcp")).placement())
                 .isEqualTo(Placement.INACTIVE_CATALOG);
+        assertThat(picks.pending()).isEmpty();
+    }
+
+    @Test
+    void anEntryAlreadyActiveUnderAnotherNameIsNamedInsteadOfAddedAgain() {
+        McpRegistryPickService picks = newService();
+        McpServerInfo renamed = draft("qa-renamed-weather", "https://eu.mcp.acme.com/mcp/");
+        this.installed.put("qa-renamed-weather", renamed);
+
+        McpRegistryPickService.PickResult result = picks.add(draft("connect-weather", "https://EU.mcp.acme.com/mcp"));
+
+        assertThat(result.placement()).isEqualTo(Placement.ACTIVE);
+        assertThat(result.server().serverName()).isEqualTo("qa-renamed-weather");
+        assertThat(picks.add(draft("connect-weather", "https://us.mcp.acme.com/mcp")).placement())
+                .isEqualTo(Placement.PICKED);
+    }
+
+    @Test
+    void aPickThatCannotBeSavedIsReportedAndNotKept() throws Exception {
+        Path blocked = this.home.resolve("mcp").resolve("registry-picks.json");
+        Files.createDirectories(blocked);
+        Files.writeString(blocked.resolve("keep"), "x");
+        McpRegistryPickService picks = newService();
+
+        assertThatThrownBy(() -> picks.add(draft("weather", "https://eu.mcp.acme.com/mcp")))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("weather");
         assertThat(picks.pending()).isEmpty();
     }
 
