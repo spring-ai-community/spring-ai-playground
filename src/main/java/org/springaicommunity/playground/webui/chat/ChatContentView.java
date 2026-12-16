@@ -23,6 +23,7 @@ import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.KeyModifier;
 import com.vaadin.flow.component.ScrollIntoViewOption;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.UIDetachedException;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -610,6 +611,8 @@ public class ChatContentView extends VerticalLayout {
         applyDynamicToolsUi();
         registerClientActionBridge();
         UI ui = attachEvent.getUI();
+        if (this.serverQuestions == null && this.streamRegistry.isStreaming(this.chatHistory.conversationId()))
+            watchServerQuestions(ui);
         this.documentListener = attachment -> ui.access(this::refreshPendingDocsBar);
         this.documentIntakeService.addListener(this.chatHistory.conversationId(), this.documentListener);
         refreshPendingDocsBar();
@@ -812,11 +815,26 @@ public class ChatContentView extends VerticalLayout {
     private void refreshAfterBackgroundStream() {
         if (!isAttached()) return;
         ChatHistory latest = this.chatHistoryService.getChatHistory(this.chatHistory.conversationId());
+        stopServerQuestions();
         if (latest != null) {
             this.chatHistory = latest;
             renderPersistedMessages();
         }
         applyStreamingState(false);
+    }
+
+    private void watchServerQuestions(UI ui) {
+        stopServerQuestions();
+        this.serverQuestions = ChatServerQuestions.watch(ui, this.toolResolver.mcpClientService(),
+                this.toolResolver.turnServers(this.chatHistory.toolPreferences()));
+    }
+
+    private void completeAfterUiCommit(UI ui, ChatHistory completed) {
+        try {
+            ui.access(() -> this.completeChatHistoryConsumer.accept(completed));
+        } catch (UIDetachedException e) {
+            this.completeChatHistoryConsumer.accept(completed);
+        }
     }
 
     private Disposable inputEvent(String userPrompt) {
@@ -830,9 +848,7 @@ public class ChatContentView extends VerticalLayout {
                     .map(image -> thumbnailOf(image.mimeType(), image.bytes(), image.fileName())).toList()));
 
         UI ui = VaadinUtils.getUi(this);
-        stopServerQuestions();
-        this.serverQuestions = ChatServerQuestions.watch(ui, this.toolResolver.mcpClientService(),
-                externalMcpServerInfos());
+        watchServerQuestions(ui);
         ChatTurnService.ChatTurnListeners listeners = new ChatTurnService.ChatTurnListeners(
                 processMessage -> ui.access(() -> {
                     chatContentManager.appendMcpToolProcessMessage(processMessage);
@@ -856,7 +872,7 @@ public class ChatContentView extends VerticalLayout {
                         this.approvalWaitSeconds),
                 new ChatImageReferenceHandler(ui, this.imageStore, this.chatHistory.conversationId(),
                         this.approvalWaitSeconds),
-                this.completeChatHistoryConsumer);
+                completed -> completeAfterUiCommit(ui, completed));
         ChatTurnService.ChatTurn turn;
         try {
             turn = this.chatTurnService.send(

@@ -71,6 +71,7 @@ public class HomeInfoView extends Div {
     private final Div alertBannerSlot;
     private final HomeChecklist checklist;
     private final ReleaseCheckService releaseCheckService;
+    private final boolean shippedConsole;
 
     public HomeInfoView(ToolSpecService toolSpecService,
             McpServerInfoService mcpServerInfoService,
@@ -89,6 +90,7 @@ public class HomeInfoView extends Div {
             Environment environment, ConsoleIdentity identity, AddToAiService addToAiService) {
         setSizeFull();
         this.releaseCheckService = releaseCheckService;
+        this.shippedConsole = identity.shipped();
 
         VerticalLayout content = new VerticalLayout();
         content.setWidthFull();
@@ -152,6 +154,7 @@ public class HomeInfoView extends Div {
                         + "$0.$server.onClientEnvironment(checklistCollapsed);",
                 getElement());
 
+        if (this.shippedConsole) return;
         CompletableFuture.supplyAsync(this.releaseCheckService::availableUpdate)
                 .thenAccept(release -> release.ifPresent(update -> ui.access(() -> renderUpdateBanner(update))))
                 .exceptionally(ex -> {

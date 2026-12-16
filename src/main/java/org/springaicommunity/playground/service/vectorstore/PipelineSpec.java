@@ -75,8 +75,8 @@ public record PipelineSpec(
             @Nullable @JsonPropertyDescription("Translate the query, default false.") Boolean translation,
             @Nullable @JsonPropertyDescription("Target language of the translation, default english.")
             String translationTargetLanguage,
-            @Nullable @JsonPropertyDescription("Translation prompt with {query} and {target}; null = Spring AI "
-                    + "default.") String translationPromptTemplate,
+            @Nullable @JsonPropertyDescription("Translation prompt with {query} and {targetLanguage}; null = "
+                    + "Spring AI default.") String translationPromptTemplate,
             @Nullable @JsonPropertyDescription("Expand the query into several variants, default false.")
             Boolean multiQuery,
             @Nullable @JsonPropertyDescription("Number of variants, default 3.") Integer multiQueryCount,
@@ -103,7 +103,8 @@ public record PipelineSpec(
                     orDefault(compression, base.compression()), blankToNull(compressionPromptTemplate),
                     orDefault(translation, base.translation()),
                     orDefault(blankToNull(translationTargetLanguage), base.translationTargetLanguage()),
-                    blankToNull(translationPromptTemplate), orDefault(multiQuery, base.multiQuery()),
+                    PreRetrievalConfig.normalizeTranslationTemplate(blankToNull(translationPromptTemplate)),
+                    orDefault(multiQuery, base.multiQuery()),
                     orDefault(multiQueryCount, base.multiQueryCount()),
                     orDefault(multiQueryIncludeOriginal, base.multiQueryIncludeOriginal()),
                     blankToNull(multiQueryPromptTemplate), blankToNull(rewriteTargetSearchSystem));

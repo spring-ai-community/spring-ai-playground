@@ -361,7 +361,8 @@ public class McpServerConfigView extends VerticalLayout {
                     new McpRegistrationRiskPreview.RegistrationInput(serverNameField.getValue(),
                             transportRadioButtonGroup.getValue(), urlField.getValue(),
                             endpointOf(transportRadioButtonGroup.getValue()), rowHeaders(),
-                            Boolean.TRUE.equals(oauthEnabledCheckbox.getValue())));
+                            Boolean.TRUE.equals(oauthEnabledCheckbox.getValue()), oauthSubForm.scopes(),
+                            stdioConnection()));
             lastPreview = result;
             if (result.builtIn()) {
                 riskPreviewPanel.add(new McpRiskChip(result.level(), null, "Server")
@@ -1012,17 +1013,22 @@ public class McpServerConfigView extends VerticalLayout {
         return headers;
     }
 
+    private McpConnectionSpec stdioConnection() {
+        if (transportRadioButtonGroup.getValue() != McpTransportType.STDIO) return null;
+        Map<String, String> env = new LinkedHashMap<>();
+        for (StaticVariableForm row : envRows) {
+            String key = row.getKey();
+            if (key != null && !key.isBlank()) env.put(key, row.getValue() == null ? "" : row.getValue());
+        }
+        return McpConnectionSpec.stdio(commandField.getValue(), argRows.stream().map(ArgFormRow::getValue).toList(),
+                env);
+    }
+
     private String buildConnectionJson() {
         McpTransportType transport = transportRadioButtonGroup.getValue();
         McpConnectionSpec spec;
         if (transport == McpTransportType.STDIO) {
-            Map<String, String> env = new LinkedHashMap<>();
-            for (StaticVariableForm row : envRows) {
-                String key = row.getKey();
-                if (key != null && !key.isBlank()) env.put(key, row.getValue() == null ? "" : row.getValue());
-            }
-            spec = McpConnectionSpec.stdio(commandField.getValue(),
-                    argRows.stream().map(ArgFormRow::getValue).toList(), env);
+            spec = stdioConnection();
         } else {
             String endpoint = endpointOf(transport);
             HttpConnectionParametersWithExtras.OAuth oauth = Boolean.TRUE.equals(oauthEnabledCheckbox.getValue())

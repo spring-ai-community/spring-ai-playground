@@ -52,6 +52,9 @@ public class BundleArtifactWriter {
     static final String SOURCE_SHIPYARD_TARGET_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_SHIPYARDTARGET";
     static final String SOURCE_INSTANCE_ID_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_INSTANCEID";
     static final String SOURCE_ENVIRONMENT_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_ENVIRONMENT";
+    static final int REGISTRY_DESCRIPTION_LIMIT = 100;
+    private static final String DEFAULT_REGISTRY_DESCRIPTION = "MCP tool server exported from Spring AI Playground";
+    private static final String ELLIPSIS = "...";
     private static final String DOCKERIGNORE = """
             *
             !home
@@ -112,14 +115,22 @@ public class BundleArtifactWriter {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("$schema", REGISTRY_SERVER_SCHEMA);
         root.put("name", registryServerName(manifest));
-        root.put("description", manifest.server().description() == null
-                || manifest.server().description().isBlank()
-                ? "MCP tool server exported from Spring AI Playground"
-                : manifest.server().description());
+        root.put("description", registryDescription(manifest.server().description()));
         root.put("version", manifest.server().version());
         root.put("packages", List.of(ociPackage));
         return PersistenceServiceInterface.OBJECT_MAPPER.writerWithDefaultPrettyPrinter()
                 .writeValueAsString(root);
+    }
+
+    static String registryDescription(String description) {
+        if (description == null || description.isBlank()) return DEFAULT_REGISTRY_DESCRIPTION;
+        if (description.length() <= REGISTRY_DESCRIPTION_LIMIT) return description;
+        int limit = REGISTRY_DESCRIPTION_LIMIT - ELLIPSIS.length();
+        if (Character.isLowSurrogate(description.charAt(limit))) limit--;
+        int wordEnd = limit;
+        while (wordEnd > 0 && !Character.isWhitespace(description.charAt(wordEnd))) wordEnd--;
+        String cut = description.substring(0, wordEnd > 0 ? wordEnd : limit).stripTrailing();
+        return cut + ELLIPSIS;
     }
 
     private static Map<String, Object> fixedEnv(String name, String description, String value) {
@@ -365,7 +376,8 @@ public class BundleArtifactWriter {
                 .append("screens: open `http://<host>:<port>/` to inspect a running server in a browser. A server ")
                 .append("started with a bearer token locks them behind a token page at `/ui/login` that takes ")
                 .append("the same token; without a token they are open like `/mcp`. `").append(UI_ACCESS_ENV)
-                .append("=open` or `=token` overrides that choice. Set `").append(UI_ENABLED_ENV)
+                .append("=open` or `=token` overrides that choice; `=token` with no token set shows a page ")
+                .append("that says how to set one. Set `").append(UI_ENABLED_ENV)
                 .append("=false` in the container's environment to run it headless, with every path other than ")
                 .append("`/mcp` and the actuator endpoints answering `404`.\n");
 
@@ -408,7 +420,8 @@ public class BundleArtifactWriter {
         md.append("The bundle ships a starter `server.json` for the official MCP Registry ")
                 .append("(registry.modelcontextprotocol.io). To publish:\n\n");
         String registryImage = registryImage(manifest);
-        md.append("1. Build the image under your registry name with the label the registry checks for ")
+        md.append("1. In this folder, build the image under your registry name with the label the registry ")
+                .append("checks for ")
                 .append("ownership, then push it. Replace `OWNER` with your GitHub username in both places:")
                 .append("\n\n```bash\ndocker ").append(registryBuildArguments(manifest)).append(" .\n")
                 .append("docker push ").append(registryImage).append("\n```\n\n");

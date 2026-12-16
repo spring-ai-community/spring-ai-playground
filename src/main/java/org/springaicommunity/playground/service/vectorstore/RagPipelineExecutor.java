@@ -184,7 +184,8 @@ public class RagPipelineExecutor {
                 TranslationQueryTransformer.Builder transBuilder = TranslationQueryTransformer.builder()
                         .chatClientBuilder(builder)
                         .targetLanguage(Objects.requireNonNullElse(pre.translationTargetLanguage(), "english"));
-                PromptTemplate transTpl = toPromptTemplate(pre.translationPromptTemplate());
+                PromptTemplate transTpl = toPromptTemplate(
+                        RagPipeline.PreRetrievalConfig.normalizeTranslationTemplate(pre.translationPromptTemplate()));
                 if (transTpl != null) transBuilder.promptTemplate(transTpl);
                 Query translated = transBuilder.build().transform(new Query(currentQuery));
                 long ms = (System.nanoTime() - startNanos) / 1_000_000L;

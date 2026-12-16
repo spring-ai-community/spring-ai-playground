@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.webui.mcp;
 
 import tools.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.UI;
@@ -46,6 +47,7 @@ import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.catalog.McpCategoryService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.StatusEntry;
+import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryPickService;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryPickService.PickResult;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryService;
@@ -102,13 +104,22 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
     @Override
     public void beforeEnter(BeforeEnterEvent beforeEnterEvent) {
         this.persistentUiDataStorage.loadData(McpContentView.LAST_SELECTED_MCP_CONNECTION,
-                new TypeReference<McpServerInfo>() {},
+                new TypeReference<SavedSelection>() {},
                 savedInfo -> resolveInitialSelection(savedInfo).ifPresent(this::selectMcpConnectionContent));
     }
 
-    private Optional<McpServerInfo> resolveInitialSelection(McpServerInfo savedInfo) {
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record SavedSelection(McpTransportType mcpTransportType, String serverName) {
+
+        static SavedSelection of(McpServerInfo info) {
+            return new SavedSelection(info.mcpTransportType(), info.serverName());
+        }
+    }
+
+    private Optional<McpServerInfo> resolveInitialSelection(SavedSelection savedInfo) {
         Optional<McpServerInfo> fromSaved = Optional.ofNullable(savedInfo)
-                .map(info -> this.mcpServerInfoService.getMcpServerInfos().get(info.mcpTransportType()))
+                .filter(saved -> saved.mcpTransportType() != null && saved.serverName() != null)
+                .map(saved -> this.mcpServerInfoService.getMcpServerInfos().get(saved.mcpTransportType()))
                 .flatMap(list -> list.stream()
                         .filter(info -> info.serverName().equals(savedInfo.serverName()))
                         .findFirst());
@@ -219,7 +230,13 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
     }
 
     private void addRegistryPick(McpServerInfo draft) {
-        PickResult result = this.mcpRegistryPickService.add(draft);
+        PickResult result;
+        try {
+            result = this.mcpRegistryPickService.add(draft);
+        } catch (IllegalStateException e) {
+            VaadinUtils.showErrorNotification("Could not add '" + draft.serverName() + "'. Try again.");
+            return;
+        }
         this.filterBar.clear();
         updateMcpConnections();
         McpServerInfo target = result.server();
@@ -540,7 +557,7 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         if (lower(info.description()).contains(query)) return true;
         String vendor = this.mcpCatalogService.findByServerName(info.serverName()).map(McpCatalogEntry::vendor).orElse("");
         if (lower(vendor).contains(query)) return true;
-        return this.mcpClientService.getToolListAsOpt(info)
+        return this.mcpClientService.cachedToolList(info)
                 .map(tools -> tools.stream().anyMatch(t ->
                         lower(t.name()).contains(query)
                                 || lower(t.description()).contains(query)))
@@ -677,7 +694,8 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
                 .forEach(ListBox::clear);
         this.mcpServerInfoChangeSupport.firePropertyChange(MCP_CONNECTION_SELECT_EVENT, oldMcpServerInfo,
                 newMcpServerInfo);
-        this.persistentUiDataStorage.saveData(McpContentView.LAST_SELECTED_MCP_CONNECTION, newMcpServerInfo);
+        this.persistentUiDataStorage.saveData(McpContentView.LAST_SELECTED_MCP_CONNECTION,
+                SavedSelection.of(newMcpServerInfo));
     }
 
     public boolean isGhost(McpServerInfo info) {

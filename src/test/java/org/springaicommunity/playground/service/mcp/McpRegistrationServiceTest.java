@@ -163,6 +163,26 @@ class McpRegistrationServiceTest {
     }
 
     @Test
+    void aRegistryServerThatIsAlreadyRegisteredIsRefusedByTheNameItHas() {
+        McpRegistryServer weather = new McpRegistryServer("com.acme/weather", "Weather", "", "2.1.0",
+                List.of(new McpRegistryServer.Remote("streamable-http", "https://mcp.acme.com/mcp", List.of(),
+                        List.of())), List.of());
+        RegistryCard card = new RegistryCard(weather, McpRegistryConnectionPlanner.optionsOf(weather),
+                Optional.empty(), true);
+        McpServerInfo draft = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "weather-2", "", 0L, 0L,
+                card.options().getFirst().connectionJson());
+        McpServerInfo registered = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "weather", "", 0L, 0L,
+                "{\"url\":\"https://MCP.acme.com/mcp/\"}");
+        when(registryService.find("com.acme/weather")).thenReturn(Optional.of(card));
+        when(registryService.draft(weather, card.options().getFirst())).thenReturn(draft);
+        when(serverInfoService.read()).thenReturn(List.of(registered));
+        when(serverInfoService.findBySameConnection(any())).thenCallRealMethod();
+
+        assertThatThrownBy(() -> service.planRegistry("com.acme/weather"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("already registered as 'weather'");
+    }
+
+    @Test
     void aRegistryServerWithOnlyALocalPackageIsLeftToAPerson() {
         McpRegistryServer local = new McpRegistryServer("io.github.tools/files", null, "File tools", "3.2.1",
                 List.of(), List.of(new McpRegistryServer.Package("npm", "@tools/files-mcp", "3.2.1", "stdio",

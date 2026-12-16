@@ -362,7 +362,8 @@ public class SandboxCapabilitiesView extends Details {
     private void applyBasePathHelperText(String fileMode, String defaultBasePath) {
         String helper = "off".equals(fileMode)
                 ? "Filesystem mode is off - set a path now and toggle to read/read+write to enable safety.fs.* (default: " + defaultBasePath + ")"
-                : "Tools read/write inside this folder only. Default: " + defaultBasePath + ".";
+                : "A set path confines reads and writes to that folder. Left blank, tools can read anywhere in "
+                        + "your home folder and write only in " + defaultBasePath + ".";
         this.fsBasePathField.setHelperText(helper);
     }
 

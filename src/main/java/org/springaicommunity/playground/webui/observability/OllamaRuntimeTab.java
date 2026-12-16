@@ -85,13 +85,13 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
         pressureCard.setLabel(platform.unifiedMemory() ? "Unified memory used" : "VRAM loaded");
 
         Div intro = buildIntro(
-                "Local Ollama runtime — reachability, models loaded into memory with their VRAM "
+                "Local Ollama runtime: reachability, models loaded into memory with their VRAM "
                         + "footprint, GPU/CPU offload, idle-unload countdown (Ollama /api/ps), and the "
                         + "installed-model inventory (Ollama /api/tags). Shown when Ollama is the active "
                         + "chat provider. Detected platform: " + platform.label()
                         + (platform.unifiedMemory()
-                                ? " — VRAM is a slice of unified system memory."
-                                : " — VRAM is dedicated GPU memory, separate from system RAM."));
+                                ? ". VRAM is a slice of unified system memory."
+                                : ". VRAM is dedicated GPU memory, separate from system RAM."));
 
         Div cardRow = DashboardLayout.kpiGrid(platformCard, statusCard, runningCard, vramCard,
                 pressureCard, installedCard, diskCard);
@@ -99,22 +99,22 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
         Div runtimeCharts = DashboardLayout.chartGrid();
         runtimeCharts.add(
                 DashboardLayout.chartCard("Reachability over time",
-                        "% — Ollama server responding",
+                        "% of samples with the Ollama server responding",
                         "% of samples where the Ollama server answered /api/version while it was the "
-                                + "active provider — dips mark outages or restarts.",
+                                + "active provider; dips mark outages or restarts.",
                         reachabilityChart),
                 DashboardLayout.chartCard("VRAM in use over time",
-                        "MB — Σ VRAM across loaded models",
+                        "MB, Σ VRAM across loaded models",
                         "Time-series from OllamaMetricsTimeSeries: Σ size_vram across models in Ollama "
                                 + "/api/ps, sampled while Ollama is the active provider.",
                         vramTrendChart),
                 DashboardLayout.chartCard("Models loaded over time",
-                        "count — loaded in memory vs installed on disk",
+                        "count, loaded in memory vs installed on disk",
                         "Loaded = models in Ollama /api/ps (rises on first use, falls on idle-unload); "
                                 + "Installed = models pulled locally via /api/tags.",
                         modelsTrendChart),
                 DashboardLayout.chartCard("GPU / CPU offload (loaded now)",
-                        "MB — VRAM on GPU vs spilled to CPU/RAM",
+                        "MB, VRAM on GPU vs spilled to CPU/RAM",
                         "Per loaded model: size_vram on GPU vs (size − size_vram) offloaded to CPU. "
                                 + "Any CPU portion means the model did not fully fit in VRAM and runs slower.",
                         offloadChart));
@@ -122,7 +122,7 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
         Div inventoryCharts = DashboardLayout.chartGrid();
         inventoryCharts.add(
                 DashboardLayout.chartCard("Installed models by size",
-                        "MB on disk — largest first",
+                        "MB on disk, largest first",
                         "Per installed model size from Ollama /api/tags, top 10 by disk footprint.",
                         installedSizeChart),
                 DashboardLayout.chartCard("Installed by quantization",
@@ -135,7 +135,7 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
                         familyChart),
                 DashboardLayout.chartCard("Installed by capability",
                         "model count per capability",
-                        "capabilities from /api/tags — completion, tools, thinking, vision, embedding.",
+                        "capabilities from /api/tags: completion, tools, thinking, vision, embedding.",
                         capabilityChart));
 
         content.add(intro, cardRow,
@@ -171,13 +171,13 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
 
         if (!status.active()) {
             setUnavailableKpis("Inactive", "Ollama is not the active chat provider");
-            renderEmpty("Ollama is not the active chat provider — switch the chat model to Ollama to monitor it.");
+            renderEmpty("Ollama is not the active chat provider; switch the chat model to Ollama to monitor it.");
             setStatus("Ollama inactive");
             return;
         }
         if (!status.reachable()) {
             setUnavailableKpis("Unreachable", "No response from the Ollama server");
-            renderEmpty("Ollama server is not reachable — is `ollama serve` running?");
+            renderEmpty("Ollama server is not reachable. Is `ollama serve` running?");
             setStatus("Ollama unreachable");
             return;
         }
@@ -216,7 +216,7 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
         String value = pressureValue(platform.unifiedMemory(), vram, hostTotal, PRESSURE_WARN_PCT);
         if (!platform.unifiedMemory()) {
             pressureCard.setValue(value,
-                    "Dedicated GPU VRAM loaded — Ollama doesn't report total VRAM capacity, so no % is "
+                    "Dedicated GPU VRAM loaded. Ollama doesn't report total VRAM capacity, so no % is "
                             + "shown. System RAM (separate pool): " + FormatUtils.formatBytes(hostTotal));
         } else if (hostTotal <= 0) {
             pressureCard.setValue(value, "Host memory size unavailable");
@@ -303,7 +303,7 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
     private void renderRunning(OllamaStatus status) {
         runningList.removeAll();
         if (status.runningModels().isEmpty()) {
-            renderEmpty("No models loaded in memory right now — they load on first use and unload when idle.");
+            renderEmpty("No models loaded in memory right now; they load on first use and unload when idle.");
             return;
         }
         Map<String, InstalledModel> byName = new LinkedHashMap<>();

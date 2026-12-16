@@ -41,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -162,6 +163,23 @@ class ConfiguredKnowledgeLoaderTest {
 
         verify(this.vectorStoreService, times(3)).add(any(VectorStoreDocumentInfo.class));
         assertThat(this.etl.getVisibleDocumentList()).hasSize(1);
+    }
+
+    @Test
+    void aFailedReIngestKeepsThePreviousVersion() throws IOException {
+        loader(Map.of()).load();
+        String firstId = this.etl.getVisibleDocumentList().getFirst().docInfoId();
+        Files.writeString(this.inbox.resolve("handbook.txt"), HANDBOOK + " Amended in March.", StandardCharsets.UTF_8);
+        doThrow(new IllegalStateException("embedding model is down")).when(this.vectorStoreService)
+                .add(any(VectorStoreDocumentInfo.class));
+
+        ConfiguredKnowledgeLoader second = loader(Map.of());
+        second.load();
+
+        verify(this.vectorStoreService, never()).delete(anyList());
+        assertThat(this.etl.getVisibleDocumentList()).extracting(VectorStoreDocumentInfo::docInfoId)
+                .containsExactly(firstId);
+        assertThat(second.problems().get("Handbook")).contains("embedding model is down");
     }
 
     @Test

@@ -174,6 +174,10 @@ public class DeployTargetService {
     }
 
     public void run(BundleEntry entry, DeployTarget target, Map<String, String> env) {
+        ServerLocks.run(entry.name(), () -> start(entry, target, env));
+    }
+
+    private void start(BundleEntry entry, DeployTarget target, Map<String, String> env) {
         Optional<String> configured = configuredTargetName(entry.name());
         if (configured.isPresent() && !configured.get().equals(target.name())) {
             throw new IllegalArgumentException("'" + entry.name() + "' runs on target '" + configured.get()
@@ -209,7 +213,8 @@ public class DeployTargetService {
     }
 
     public void stop(BundleEntry entry) {
-        this.dockerCliService.down(targetOf(entry.name()), entry.dir(), entry.name());
+        ServerLocks.run(entry.name(),
+                () -> this.dockerCliService.down(targetOf(entry.name()), entry.dir(), entry.name()));
     }
 
     public ContainerStatus status(String serverName) {
@@ -234,6 +239,7 @@ public class DeployTargetService {
     }
 
     public synchronized void forget(String serverName) {
+        this.dockerCliService.forget(serverName);
         Map<String, String> deployments = readDeployments();
         if (deployments.remove(serverName) != null) {
             write(this.deploymentsFile, deployments);

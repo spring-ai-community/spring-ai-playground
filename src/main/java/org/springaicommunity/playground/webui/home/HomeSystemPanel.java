@@ -97,7 +97,8 @@ class HomeSystemPanel extends Div {
         this.providerStatus = new HomeProviderStatus(readinessService);
 
         setWidthFull();
-        addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.BorderRadius.LARGE);
+        addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.BorderRadius.LARGE,
+                LumoUtility.BoxSizing.BORDER, LumoUtility.MinWidth.NONE);
         getStyle().set("gap", "0.85rem")
                 .set("padding", "1.1rem 1.25rem")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
@@ -488,8 +489,8 @@ class HomeSystemPanel extends Div {
 
 
     private Component buildKpis() {
-        ObservabilityTimeSeries.Series s = observabilityTimeSeries.compute(Window.LAST_30M);
-        long toolCalls = Arrays.stream(s.toolCalls()).sum();
+        ObservabilityTimeSeries.Series series = observabilityTimeSeries.compute(Window.LAST_30M);
+        long toolCalls = Arrays.stream(series.toolCalls()).sum();
 
         Div grid = new Div();
         grid.getStyle()
@@ -497,10 +498,10 @@ class HomeSystemPanel extends Div {
                 .set("grid-template-columns", "repeat(auto-fit, minmax(110px, 1fr))")
                 .set("gap", "0.55rem");
         grid.add(
-                kpi("Calls", compact(s.totalCalls())),
-                kpi("Tokens", compact(s.totalTokens())),
+                kpi("Calls", compact(series.totalCalls())),
+                kpi("Tokens", compact(series.totalTokens())),
                 kpi("Tool calls", compact(toolCalls)),
-                kpi("p95 latency", latency(s.overallP95LatencyMs())));
+                kpi("p95 latency", latency(series.overallP95LatencyMs())));
         return grid;
     }
 
@@ -509,12 +510,13 @@ class HomeSystemPanel extends Div {
         tile.addClassNames(LumoUtility.BorderRadius.MEDIUM);
         tile.getStyle().set("background-color", "var(--lumo-contrast-5pct)")
                 .set("padding", "0.6rem 0.75rem");
-        Span l = new Span(label);
-        l.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
-        Span v = new Span(value);
-        v.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontWeight.SEMIBOLD);
-        v.getStyle().set("font-size", "var(--lumo-font-size-xl)");
-        tile.add(l, v);
+        Span labelSpan = new Span(label);
+        labelSpan.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY);
+        Span valueSpan = new Span(value);
+        valueSpan.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontWeight.SEMIBOLD);
+        valueSpan.getStyle().set("font-size", "var(--lumo-font-size-xl)");
+        tile.add(labelSpan, valueSpan);
         return tile;
     }
 
@@ -522,7 +524,7 @@ class HomeSystemPanel extends Div {
     private Component buildRisk() {
         SystemMetricsSnapshot.Snapshot snap = systemMetricsSnapshot.capture();
         Map<String, Long> byLevel = snap.mcpToolRiskByLevel;
-        long totalRisk = RISK_LEVELS.stream().mapToLong(r -> byLevel.getOrDefault(r.key(), 0L)).sum();
+        long totalRisk = RISK_LEVELS.stream().mapToLong(level -> byLevel.getOrDefault(level.key(), 0L)).sum();
 
         long signals = snap.mcpRiskSignalByType.values().stream().mapToLong(Long::longValue).sum();
         long tamper = snap.mcpRiskSignalByType.getOrDefault(McpRiskEvents.Types.HASH_LEDGER_MISMATCH, 0L);
@@ -634,10 +636,10 @@ class HomeSystemPanel extends Div {
         return pill;
     }
 
-    private static String compact(long n) {
-        if (n < 1000) return Long.toString(n);
-        if (n < 1_000_000) return String.format(Locale.ROOT, "%.1fk", n / 1000.0);
-        return String.format(Locale.ROOT, "%.1fM", n / 1_000_000.0);
+    private static String compact(long count) {
+        if (count < 1000) return Long.toString(count);
+        if (count < 1_000_000) return String.format(Locale.ROOT, "%.1fk", count / 1000.0);
+        return String.format(Locale.ROOT, "%.1fM", count / 1_000_000.0);
     }
 
     private static String latency(double ms) {

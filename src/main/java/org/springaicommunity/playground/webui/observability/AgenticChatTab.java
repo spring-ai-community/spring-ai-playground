@@ -218,10 +218,10 @@ public class AgenticChatTab extends BaseDashboardTab {
         durationHistogram.horizontalBarChart(stats.durationBins(), DashboardPalette.INFO, 5);
         topToolsBar.horizontalBarChart(stats.toolCounts(), DashboardPalette.SUCCESS, 8);
         modelsBar.horizontalBarChart(stats.modelCounts(), DashboardPalette.PRIMARY, 8);
-        Map<String, Long> costByConversation = new LinkedHashMap<>();
+        Map<String, Double> costByConversation = new LinkedHashMap<>();
         stats.topCostMicros().forEach((conversationId, micros) ->
-                costByConversation.merge(shortConversationId(conversationId), micros, Long::sum));
-        costPerConvBar.horizontalBarChart(costByConversation, DashboardPalette.WARN, 10);
+                costByConversation.merge(shortConversationId(conversationId), micros / 1_000_000d, Double::sum));
+        costPerConvBar.horizontalBarChartDecimal(costByConversation, DashboardPalette.WARN, 10, "$");
         statusDonut.donutChart(stats.statusCounts(), DashboardPalette.SERIES);
 
         conversationsGrid.setItems(conversations);

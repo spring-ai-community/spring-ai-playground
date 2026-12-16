@@ -178,4 +178,17 @@ class RagPipelineTest {
         assertEquals(RagPipeline.GenerationConfig.DEFAULT_EMPTY_CONTEXT_TEMPLATE,
                 gen.effectiveEmptyContextPromptTemplate());
     }
+
+    @Test
+    void translationTemplateWithLegacyTargetPlaceholderIsNormalized() {
+        assertEquals("To {targetLanguage}: {query}",
+                RagPipeline.PreRetrievalConfig.normalizeTranslationTemplate("To {target}: {query}"));
+        assertEquals("To {targetLanguage}: {query}",
+                RagPipeline.PreRetrievalConfig.normalizeTranslationTemplate("To {targetLanguage}: {query}"));
+        assertNull(RagPipeline.PreRetrievalConfig.normalizeTranslationTemplate(null));
+
+        PipelineSpec.PreRetrieval spec = new PipelineSpec.PreRetrieval(null, null, null, null, null, true, "korean",
+                "Translate to {target}: {query}", null, null, null, null);
+        assertEquals("Translate to {targetLanguage}: {query}", spec.toConfig().translationPromptTemplate());
+    }
 }

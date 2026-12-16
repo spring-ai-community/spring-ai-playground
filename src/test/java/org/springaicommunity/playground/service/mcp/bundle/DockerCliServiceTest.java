@@ -222,6 +222,62 @@ class DockerCliServiceTest {
     }
 
     @Test
+    void theStatusFilterMatchesOnlyTheExactContainerEvenWhenTheNameHasADot() {
+        service(new ProcResult(0, "", "")).status(LOCAL, "my.server");
+
+        assertThat(commands).anyMatch(command -> command.contains("ps")
+                && command.contains("name=^saip-mcp-my\\.server$"));
+        String filter = DockerCliService.exactNameFilter("saip-mcp-my.server");
+        assertThat("saip-mcp-my.server").matches(filter);
+        assertThat("saip-mcp-myXserver").doesNotMatch(filter);
+    }
+
+    @Test
+    void aFailedTokenInspectionIsRetriedOnTheNextStatus() {
+        List<Boolean> inspectFails = new ArrayList<>(List.of(true, false));
+        List<Optional<String>> tokens = new ArrayList<>();
+        DockerCliService service = new DockerCliService((command, extraEnv, timeout) -> {
+            commands.add(command);
+            if (command.contains("inspect")) {
+                return inspectFails.removeFirst() ? new ProcResult(1, "", "daemon busy")
+                        : new ProcResult(0, "SPRING_AI_PLAYGROUND_MCPSERVER_AUTHTOKEN=late-token\n", "");
+            }
+            return new ProcResult(0, "running|0.0.0.0:49200->8282/tcp\n", "");
+        }, new HealthProbe() {
+            @Override
+            public boolean serving(String baseUrl) {
+                return true;
+            }
+
+            @Override
+            public Optional<BundleDependencyMonitor.Status> bundleStatus(String baseUrl,
+                    Optional<String> authToken) {
+                tokens.add(authToken);
+                return Optional.empty();
+            }
+        }, "docker");
+
+        service.status(LOCAL, "my-server");
+        service.status(LOCAL, "my-server");
+        service.status(LOCAL, "my-server");
+
+        assertThat(tokens).containsExactly(Optional.empty(), Optional.of("late-token"), Optional.of("late-token"));
+        assertThat(commands.stream().filter(command -> command.contains("inspect")).count()).isEqualTo(2);
+    }
+
+    @Test
+    void stoppingOrForgettingAServerDropsItsRememberedToken() {
+        DockerCliService service = service(new ProcResult(0, "", ""));
+        service.up(LOCAL, Path.of("/tmp/bundle"), "my-server", Map.of(DockerCliService.AUTH_TOKEN_ENV, "tok-1"));
+        service.down(LOCAL, Path.of("/tmp/bundle"), "my-server");
+        assertThat(service.lastAuthToken("my-server")).isEmpty();
+
+        service.up(LOCAL, Path.of("/tmp/bundle"), "my-server", Map.of(DockerCliService.AUTH_TOKEN_ENV, "tok-2"));
+        service.forget("my-server");
+        assertThat(service.lastAuthToken("my-server")).isEmpty();
+    }
+
+    @Test
     void statusReportsAbsentOnEmptyOutput() {
         assertThat(service(new ProcResult(0, "", "")).status(LOCAL, "my-server").state())
                 .isEqualTo(ContainerState.ABSENT);

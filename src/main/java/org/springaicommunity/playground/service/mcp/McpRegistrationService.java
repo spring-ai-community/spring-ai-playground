@@ -202,7 +202,12 @@ public class McpRegistrationService {
                 .orElseThrow(() -> new IllegalArgumentException("'" + registryName + "' has no HTTP or SSE "
                         + "address to register. A package that runs a local command is added by a person on the "
                         + "MCP Server screen."));
-        return planOf(this.registryService.draft(card.server(), remote), true);
+        McpServerInfo draft = this.registryService.draft(card.server(), remote);
+        this.serverInfoService.findBySameConnection(draft).ifPresent(existing -> {
+            throw new IllegalStateException("'" + registryName + "' is already registered as '"
+                    + existing.serverName() + "'. Use that server instead of adding it again.");
+        });
+        return planOf(draft, true);
     }
 
     private RegistrationPlan planOf(McpServerInfo info, boolean registering) {
@@ -214,7 +219,9 @@ public class McpRegistrationService {
         }
         McpConnectionSpec spec = McpConnectionSpec.from(info.mcpTransportType(), info.connectionAsJson());
         RegistrationPreview risk = this.riskPreview.preview(new RegistrationInput(info.serverName(),
-                info.mcpTransportType(), spec.url(), spec.endpoint(), spec.headers(), spec.oauth() != null));
+                info.mcpTransportType(), spec.url(), spec.endpoint(), spec.headers(), spec.oauth() != null,
+                spec.oauthScopes(),
+                info.mcpTransportType() == McpTransportType.STDIO ? spec : null));
         String commandLine = info.mcpTransportType() == McpTransportType.STDIO
                 ? (spec.command() + " " + String.join(" ", spec.args())).trim() : null;
         return new RegistrationPlan(info, risk, commandLine);

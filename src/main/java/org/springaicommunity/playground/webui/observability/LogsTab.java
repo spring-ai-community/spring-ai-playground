@@ -88,7 +88,7 @@ public class LogsTab extends BaseDashboardTab {
 
         configureDynamicFilter(sessionFilter, "Session");
 
-        textFilter.setPlaceholder("Contains / Regex — filter visible lines");
+        textFilter.setPlaceholder("Contains / Regex: filter visible lines");
         textFilter.setClearButtonVisible(true);
         textFilter.setValueChangeMode(ValueChangeMode.LAZY);
         textFilter.setPrefixComponent(VaadinIcon.SEARCH.create());
@@ -98,7 +98,7 @@ public class LogsTab extends BaseDashboardTab {
         caseInsensitive.addValueChangeListener(e -> refresh(null));
 
         regexMode.getElement().setAttribute("title",
-                "Treat the search text as a Java regular expression — Pattern.matcher().find()");
+                "Treat the search text as a Java regular expression (Pattern.matcher().find())");
         regexMode.addValueChangeListener(e -> refresh(null));
 
         followTail.setValue(true);
@@ -119,9 +119,9 @@ public class LogsTab extends BaseDashboardTab {
         filterRow.setSpacing(true);
         filterRow.setPadding(false);
         filterRow.setAlignItems(FlexComponent.Alignment.CENTER);
-        filterRow.addClassNames(LumoUtility.Gap.MEDIUM);
-        filterRow.getStyle().set("flex-wrap", "nowrap");
+        filterRow.addClassNames(LumoUtility.Gap.MEDIUM, LumoUtility.FlexWrap.WRAP);
         filterRow.expand(textFilter);
+        textFilter.setMinWidth("220px");
 
         content.add(filterRow);
 
@@ -264,7 +264,7 @@ public class LogsTab extends BaseDashboardTab {
         d.setMaxWidth("90vw");
         d.setHeight("700px");
         d.setMaxHeight("85vh");
-        d.setHeaderTitle("Log line — " + line.level() + " · " + line.time());
+        d.setHeaderTitle("Log line: " + line.level() + " · " + line.time());
         d.setDraggable(true);
         d.setResizable(true);
 
@@ -411,7 +411,7 @@ public class LogsTab extends BaseDashboardTab {
 
     private void downloadVisibleLines() {
         if (currentFiltered.isEmpty()) {
-            VaadinUtils.showInfoNotification("Nothing to export — no visible lines.");
+            VaadinUtils.showInfoNotification("Nothing to export: no visible lines.");
             return;
         }
         StringBuilder buf = new StringBuilder(currentFiltered.size() * 200);

@@ -49,6 +49,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -435,6 +437,28 @@ class McpOAuthAutomaticRegistrationServiceTest {
 
         assertThat(this.homeDir.resolve("mcp").resolve("oauth-clients")).isEmptyDirectory();
         assertThat(service.registrationLockCount()).isZero();
+    }
+
+    @Test
+    void forgettingKeepsTheLockUntilTheClientIsGone() throws Exception {
+        AtomicReference<McpOAuthAutomaticRegistrationService> holder = new AtomicReference<>();
+        AtomicInteger locksWhileRemoving = new AtomicInteger(-1);
+        this.store = new McpOAuthAutomaticClientStore(this.homeDir, new SecretEncryptor(this.homeDir)) {
+            @Override
+            public void remove(String registrationId) {
+                locksWhileRemoving.set(holder.get().registrationLockCount());
+                super.remove(registrationId);
+            }
+        };
+        McpOAuthAutomaticRegistrationService service = service(8282);
+        holder.set(service);
+        service.ensureRegistered(REGISTRATION_ID, this.oauthServer.resourceUrl(), AUTOMATIC);
+
+        service.forget(REGISTRATION_ID);
+
+        assertThat(locksWhileRemoving).hasValue(1);
+        assertThat(service.registrationLockCount()).isZero();
+        assertThat(service.registeredClient(REGISTRATION_ID)).isEmpty();
     }
 
     @Test

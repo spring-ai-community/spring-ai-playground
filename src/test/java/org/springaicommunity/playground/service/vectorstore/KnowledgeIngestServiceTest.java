@@ -26,6 +26,9 @@ import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.util.unit.DataSize;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,6 +41,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.sun.net.httpserver.HttpServer;
 
 class KnowledgeIngestServiceTest {
 
@@ -68,6 +72,49 @@ class KnowledgeIngestServiceTest {
                 persistenceProvider, chatModelProvider, vectorStoreServiceProvider);
         this.service = new KnowledgeIngestService(this.homeDir, this.etl, chatModelProvider,
                 new PersistenceExecutor(), List.of(this.inbox.toString()));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aUrlDownloadIsCappedByTheDeclaredLengthAndWhileStreaming() throws IOException {
+        ObjectProvider<VectorStoreDocumentPersistenceService> persistenceProvider = mock(ObjectProvider.class);
+        OfflineEtlPipelineService smallEtl = new OfflineEtlPipelineService(this.homeDir, DataSize.ofBytes(100),
+                new DefaultResourceLoader(), persistenceProvider, mock(ObjectProvider.class),
+                mock(ObjectProvider.class));
+        KnowledgeIngestService smallService = new KnowledgeIngestService(this.homeDir, smallEtl,
+                mock(ObjectProvider.class), new PersistenceExecutor(), List.of(this.inbox.toString()));
+        byte[] large = "x".repeat(500).getBytes(StandardCharsets.UTF_8);
+        byte[] small = "small body".getBytes(StandardCharsets.UTF_8);
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/declared.txt", exchange -> {
+            exchange.sendResponseHeaders(200, large.length);
+            try (OutputStream body = exchange.getResponseBody()) {
+                body.write(large);
+            }
+        });
+        server.createContext("/chunked.txt", exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            try (OutputStream body = exchange.getResponseBody()) {
+                body.write(large);
+            }
+        });
+        server.createContext("/small.txt", exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            try (OutputStream body = exchange.getResponseBody()) {
+                body.write(small);
+            }
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            assertThatThrownBy(() -> smallService.resolve(DocumentSpec.Source.url(base + "/declared.txt")))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("exceeds the upload limit");
+            assertThatThrownBy(() -> smallService.resolve(DocumentSpec.Source.url(base + "/chunked.txt")))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("exceeds the upload limit");
+            assertThat(smallService.resolve(DocumentSpec.Source.url(base + "/small.txt")).bytes()).isEqualTo(small);
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test

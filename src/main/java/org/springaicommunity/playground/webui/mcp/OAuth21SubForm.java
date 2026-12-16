@@ -250,13 +250,17 @@ public class OAuth21SubForm extends VerticalLayout {
         updateAutomaticClientStatus();
     }
 
+    public List<String> scopes() {
+        return parseScopes(scopesField.getValue());
+    }
+
     public HttpConnectionParametersWithExtras.OAuth toRecord() {
         String issuer = trimToNull(issuerUriField.getValue());
         String authUri = trimToNull(authorizationUriField.getValue());
         String tokenUri = trimToNull(tokenUriField.getValue());
         String clientId = trimToNull(clientIdField.getValue());
         String clientSecret = trimToNull(clientSecretField.getValue());
-        List<String> scopes = parseScopes(scopesField.getValue());
+        List<String> scopes = scopes();
         return new HttpConnectionParametersWithExtras.OAuth(issuer, authUri, tokenUri, clientId, clientSecret, scopes,
                 authMethodRadio.getValue());
     }
