@@ -23,6 +23,7 @@ import com.vaadin.flow.component.upload.UploadI18N.Uploading;
 import com.vaadin.flow.server.streams.TransferContext;
 import com.vaadin.flow.server.streams.TransferProgressListener;
 import com.vaadin.flow.server.streams.UploadHandler;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.vectorstore.OfflineEtlPipelineService;
 import org.springaicommunity.playground.webui.VaadinUtils;
 
@@ -51,7 +52,7 @@ public class VectorStoreDocumentUpload extends VerticalLayout {
         Paragraph hint = new Paragraph(
                 "Please upload a single PDF, DOC/DOCX, PPT/PPTX, MD, HTML, JSON, or TXT file with a maximum size of " +
                         this.offlineEtlPipelineService.getMaxUploadSize().toMegabytes() + "MB");
-        hint.getStyle().set("color", "var(--lumo-secondary-text-color)");
+        hint.addClassNames(LumoUtility.TextColor.SECONDARY);
         add(hint);
 
         this.upload = createUpload();

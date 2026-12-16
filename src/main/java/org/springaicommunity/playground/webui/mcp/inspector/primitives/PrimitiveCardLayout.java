@@ -24,6 +24,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.webui.CountdownLabel;
 
 import java.time.Instant;
@@ -33,10 +34,8 @@ public final class PrimitiveCardLayout {
     private PrimitiveCardLayout() {}
 
     public static void applyCardStyle(HasStyle target) {
-        target.getStyle()
-                .set("box-sizing", "border-box")
-                .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
+        target.addClassNames(LumoUtility.BoxSizing.BORDER, LumoUtility.BorderRadius.MEDIUM);
+        target.getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
                 .set("padding", "0.9em 1.1em")
                 .set("margin-bottom", "0.7em")
                 .set("background-color", "var(--lumo-base-color)");
@@ -75,7 +74,8 @@ public final class PrimitiveCardLayout {
 
     public static CountdownLabel expiryLine(Instant deadline) {
         CountdownLabel countdown = new CountdownLabel(deadline, " left to answer before this request expires");
-        countdown.getStyle().set("display", "block").set("margin", "0.3em 0 0 2.4em");
+        countdown.addClassNames(LumoUtility.Display.BLOCK);
+        countdown.getStyle().set("margin", "0.3em 0 0 2.4em");
         return countdown;
     }
 
@@ -106,10 +106,8 @@ public final class PrimitiveCardLayout {
         if (text == null || text.isBlank()) return null;
         Div desc = new Div();
         desc.setText(text);
-        desc.getStyle()
-                .set("white-space", "pre-wrap")
-                .set("color", "var(--lumo-body-text-color)")
-                .set("font-size", "0.9em")
+        desc.addClassNames(LumoUtility.Whitespace.PRE_WRAP, LumoUtility.TextColor.BODY);
+        desc.getStyle().set("font-size", "0.9em")
                 .set("line-height", "1.5")
                 .set("padding", "0.6em 0.9em")
                 .set("background-color", "var(--lumo-contrast-5pct)")

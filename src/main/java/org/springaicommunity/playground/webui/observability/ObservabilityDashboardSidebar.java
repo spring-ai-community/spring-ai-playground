@@ -20,6 +20,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.webui.common.WorkspaceSidebar;
 
 import java.util.LinkedHashMap;
@@ -76,15 +77,14 @@ public class ObservabilityDashboardSidebar extends WorkspaceSidebar {
 
     private Span buildCategoryHeader(String label) {
         Span header = new Span(label);
+        header.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontSize.XXSMALL,
+                LumoUtility.TextTransform.UPPERCASE,
+                LumoUtility.TextColor.TERTIARY);
         header.getStyle()
-                .set("display", "block")
-                .set("padding",
-                        "var(--lumo-space-m) var(--lumo-space-m) var(--lumo-space-xs) var(--lumo-space-m)")
-                .set("font-size", "var(--lumo-font-size-xxs)")
+                .set("padding", "var(--lumo-space-m) var(--lumo-space-m) var(--lumo-space-xs) var(--lumo-space-m)")
                 .set("font-weight", "700")
-                .set("text-transform", "uppercase")
-                .set("letter-spacing", "0.07em")
-                .set("color", "var(--lumo-tertiary-text-color)");
+                .set("letter-spacing", "0.07em");
         return header;
     }
 
@@ -105,12 +105,12 @@ public class ObservabilityDashboardSidebar extends WorkspaceSidebar {
                 .set("overflow", "hidden")
                 .set("box-sizing", "border-box");
         Icon icon = entry.icon().create();
-        icon.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("flex", "0 0 auto")
+        icon.addClassNames(LumoUtility.TextColor.SECONDARY);
+        icon.getStyle().set("flex", "0 0 auto")
                 .set("width", "var(--lumo-icon-size-s)")
                 .set("height", "var(--lumo-icon-size-s)");
         Span label = listItemText(entry.label());
-        label.getStyle().set("font-size", "var(--lumo-font-size-s)");
+        label.addClassNames(LumoUtility.FontSize.SMALL);
         row.add(icon, label);
         row.getElement().addEventListener("click", e -> select(entry));
         row.getElement().addEventListener("mouseenter",

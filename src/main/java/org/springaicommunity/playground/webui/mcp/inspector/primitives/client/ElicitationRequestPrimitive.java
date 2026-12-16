@@ -23,6 +23,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.ApprovalConfirmation;
 import org.springaicommunity.playground.service.mcp.ElicitationWarnings;
@@ -71,8 +72,7 @@ public class ElicitationRequestPrimitive extends Div {
         if (approvalOnly || schema == null || schema.isEmpty()) {
             add(InspectorHelpers.simpleSectionLabel("Confirmation"));
             Span note = new Span("No additional input required - approve to allow this action.");
-            note.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                    .set("color", "var(--lumo-secondary-text-color)");
+            note.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY);
             add(note);
         } else if (propertiesObj instanceof Map<?, ?> propsMap) {
             add(InspectorHelpers.simpleSectionLabel("Form"));
@@ -138,15 +138,17 @@ public class ElicitationRequestPrimitive extends Div {
         add(InspectorHelpers.simpleSectionLabel("Link from " + serverInfo.serverName()));
         String host = ElicitationWarnings.hostOf(urlRequest.url());
         Span hostLabel = new Span(host == null ? "Unknown site" : host);
-        hostLabel.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-l)")
-                .set("font-weight", "600");
+        hostLabel.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontWeight.SEMIBOLD);
+        hostLabel.getStyle().set("font-size", "var(--lumo-font-size-l)");
         add(hostLabel);
         add(InspectorHelpers.codeBlock(String.valueOf(urlRequest.url()), false));
         for (String warning : ElicitationWarnings.linkWarnings(urlRequest.url())) add(warningLine(warning));
 
         HorizontalLayout actions = new HorizontalLayout();
         actions.setPadding(false);
-        actions.getStyle().set("margin-top", "0.6em").set("gap", "0.6em").set("flex-wrap", "wrap");
+        actions.addClassNames(LumoUtility.FlexWrap.WRAP);
+        actions.getStyle().set("margin-top", "0.6em")
+                .set("gap", "0.6em");
         Button finished = new Button("I've finished", VaadinIcon.CHECK.create(), click ->
                 clientService.completeElicitation(serverInfo, pending.id(),
                         new McpSchema.ElicitResult(McpSchema.ElicitResult.Action.ACCEPT, null)));
@@ -182,8 +184,8 @@ public class ElicitationRequestPrimitive extends Div {
 
     private static Span warningLine(String text) {
         Span warning = new Span(text);
-        warning.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-error-text-color)").set("margin-top", "0.3em");
+        warning.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontSize.SMALL, LumoUtility.TextColor.ERROR);
+        warning.getStyle().set("margin-top", "0.3em");
         return warning;
     }
 }

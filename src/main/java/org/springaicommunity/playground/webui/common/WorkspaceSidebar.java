@@ -45,16 +45,15 @@ public abstract class WorkspaceSidebar extends VerticalLayout {
         setMargin(false);
         setPadding(false);
         setHeightFull();
-        getStyle().set("overflow", "hidden");
+        addClassNames(LumoUtility.Overflow.HIDDEN);
 
         this.titleSpan = new Span(title);
         this.titleSpan.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.FontSize.LARGE);
         this.titleSpan.getElement().setAttribute("title", title);
-        this.titleSpan.getStyle()
-                .set("flex", "1 1 auto")
-                .set("min-width", "0")
-                .set("overflow", "hidden")
-                .set("text-overflow", "ellipsis");
+        this.titleSpan.addClassNames(LumoUtility.Flex.AUTO,
+                LumoUtility.MinWidth.NONE,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS);
 
         this.headerMenuBar = new MenuBar();
         this.headerMenuBar.addThemeVariants(MenuBarVariant.LUMO_END_ALIGNED,
@@ -62,24 +61,22 @@ public abstract class WorkspaceSidebar extends VerticalLayout {
         this.headerMenuBar.getStyle().set("flex", "0 0 auto").set("margin-left", "var(--lumo-space-s)");
 
         this.header = new Header(this.titleSpan, this.headerMenuBar);
-        this.header.getStyle()
-                .set("white-space", "nowrap")
-                .set("width", "100%")
-                .set("display", "flex")
-                .set("box-sizing", "border-box")
-                .set("align-items", "center")
-                .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
+        this.header.addClassNames(LumoUtility.Whitespace.NOWRAP,
+                LumoUtility.Width.FULL,
+                LumoUtility.Display.FLEX,
+                LumoUtility.BoxSizing.BORDER,
+                LumoUtility.AlignItems.CENTER);
+        this.header.getStyle().set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                 .set("flex", "0 0 auto");
 
         this.contentSlot = new Div();
         this.contentSlot.setWidthFull();
-        this.contentSlot.getStyle()
-                .set("flex", "1 1 auto")
-                .set("min-height", "0")
-                .set("overflow-y", "auto")
-                .set("overflow-x", "hidden")
-                .set("display", "flex")
-                .set("flex-direction", "column");
+        this.contentSlot.addClassNames(LumoUtility.Flex.AUTO,
+                LumoUtility.MinHeight.NONE,
+                LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN);
+        this.contentSlot.getStyle().set("overflow-y", "auto")
+                .set("overflow-x", "hidden");
 
         add(this.header, this.contentSlot);
     }
@@ -100,10 +97,9 @@ public abstract class WorkspaceSidebar extends VerticalLayout {
         if (this.collapseChevron != null) return;
         this.collapseChevron = new Icon(VaadinIcon.CHEVRON_DOWN);
         this.collapseChevron.setSize("0.85rem");
-        this.collapseChevron.getStyle()
-                .set("cursor", "pointer")
+        this.collapseChevron.addClassNames(LumoUtility.TextColor.SECONDARY);
+        this.collapseChevron.getStyle().set("cursor", "pointer")
                 .set("margin-right", "var(--lumo-space-s)")
-                .set("color", "var(--lumo-secondary-text-color)")
                 .set("flex", "0 0 auto");
         this.collapseChevron.addClickListener(e -> setCollapsed(!this.collapsed));
 
@@ -111,10 +107,9 @@ public abstract class WorkspaceSidebar extends VerticalLayout {
         this.titleSpan.addClickListener(e -> setCollapsed(!this.collapsed));
 
         this.header.getElement().insertChild(0, this.collapseChevron.getElement());
-        getStyle()
-                .set("flex", "0 1 auto")
-                .set("max-height", "50%")
-                .set("min-height", "0");
+        addClassNames(LumoUtility.MinHeight.NONE);
+        getStyle().set("flex", "0 1 auto")
+                .set("max-height", "50%");
         setHeight(null);
     }
 
@@ -152,12 +147,11 @@ public abstract class WorkspaceSidebar extends VerticalLayout {
 
     protected static Span listItemText(String text) {
         Span span = new Span(text);
-        span.getStyle()
-                .set("white-space", "nowrap")
-                .set("overflow", "hidden")
-                .set("text-overflow", "ellipsis")
-                .set("flex-grow", "1")
-                .set("min-width", "0");
+        span.addClassNames(LumoUtility.Whitespace.NOWRAP,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.MinWidth.NONE);
+        span.getStyle().set("flex-grow", "1");
         return span;
     }
 }

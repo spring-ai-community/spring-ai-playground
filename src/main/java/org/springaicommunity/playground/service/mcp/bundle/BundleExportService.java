@@ -53,6 +53,7 @@ public class BundleExportService {
     private static final String UNRELEASED_IMAGE_TAG = "latest";
     public static final String BUILD_CONFIG_FILE = "build-config.json";
     public static final int DEFAULT_HTTP_PORT = 18282;
+    public static final int CONTAINER_HTTP_PORT = 8282;
 
     public static final String CONFIGURED_SERVERS_PROPERTY = "spring.ai.playground.shipyard.servers";
     public static final String DEFAULT_VERSION = "0.1.0";

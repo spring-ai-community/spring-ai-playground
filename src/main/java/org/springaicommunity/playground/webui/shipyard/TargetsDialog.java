@@ -24,6 +24,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.bundle.DeployTarget;
 import org.springaicommunity.playground.service.mcp.bundle.DeployTarget.Origin;
 import org.springaicommunity.playground.service.mcp.bundle.DeployTargetService;
@@ -50,7 +51,7 @@ public class TargetsDialog extends Dialog {
         Span intro = new Span("Where Shipyard servers run. Each server remembers the target it last ran on; status, "
                 + "logs and connect snippets follow it. Remote Docker contexts are picked up automatically. This app "
                 + "stores no keys: ssh:// uses your ssh-agent and ~/.ssh/config, TLS lives in the docker context.");
-        intro.getStyle().set("font-size", "var(--lumo-font-size-s)").set("color", "var(--lumo-secondary-text-color)");
+        intro.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY);
 
         this.grid.addColumn(DeployTarget::name).setHeader("Name").setAutoWidth(true).setFlexGrow(0);
         this.grid.addColumn(DeployTarget::where).setHeader("Docker").setFlexGrow(2);
@@ -76,8 +77,7 @@ public class TargetsDialog extends Dialog {
 
         Span configured = new Span("Targets can also be set in configuration under "
                 + DeployTargetService.CONFIGURED_TARGETS_PROPERTY + "; those are read-only here.");
-        configured.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        configured.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
 
         VerticalLayout layout = new VerticalLayout(intro, this.grid, form, configured);
         layout.setPadding(false);
@@ -87,7 +87,7 @@ public class TargetsDialog extends Dialog {
 
     private HorizontalLayout actions(DeployTarget target) {
         Span result = new Span();
-        result.getStyle().set("font-size", "var(--lumo-font-size-s)");
+        result.addClassNames(LumoUtility.FontSize.SMALL);
         Button check = new Button("Check", e -> {
             DockerAvailability availability = this.deployTargetService.check(target);
             result.setText(availability.daemonUp() ? "Docker " + Objects.toString(availability.version(), "")

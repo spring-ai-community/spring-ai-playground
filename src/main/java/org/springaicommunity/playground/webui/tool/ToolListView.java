@@ -30,6 +30,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springaicommunity.playground.service.tool.ToolCategoryCatalog;
@@ -39,6 +40,7 @@ import org.springaicommunity.playground.service.tool.ToolActivationCalculator.St
 import org.springaicommunity.playground.webui.PersistentUiDataStorage;
 import org.springaicommunity.playground.webui.VaadinUtils;
 import org.springaicommunity.playground.webui.common.Pills;
+import org.springaicommunity.playground.webui.common.UiPalette;
 import org.springaicommunity.playground.webui.common.WorkspaceSidebar;
 import org.springaicommunity.playground.webui.common.sidebar.CategoryGroupDetails;
 import org.springaicommunity.playground.webui.common.sidebar.SidebarFilterBar;
@@ -127,18 +129,15 @@ public class ToolListView extends WorkspaceSidebar implements BeforeEnterObserve
         this.groupContainer.setPadding(false);
         this.groupContainer.setSpacing(false);
         this.groupContainer.setWidthFull();
-        this.groupContainer.getStyle()
-                .set("flex", "1 1 auto")
-                .set("min-height", "0")
-                .set("gap", "0");
+        this.groupContainer.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.MinHeight.NONE);
+        this.groupContainer.getStyle().set("gap", "0");
 
         VerticalLayout body = new VerticalLayout(this.filterBar, this.groupContainer);
         body.setPadding(false);
         body.setSpacing(false);
         body.setSizeFull();
-        body.getStyle()
-                .set("min-height", "0")
-                .set("gap", "0")
+        body.addClassNames(LumoUtility.MinHeight.NONE);
+        body.getStyle().set("gap", "0")
                 .set("overflow-x", "hidden");
         setSidebarContent(body);
     }
@@ -152,10 +151,9 @@ public class ToolListView extends WorkspaceSidebar implements BeforeEnterObserve
         updateHeaderCount(filtered.size(), all.size());
         if (filtered.isEmpty()) {
             Span empty = new Span(all.isEmpty() ? "No tools yet." : "No tools match the current filters.");
-            empty.getStyle()
-                    .set("padding", "var(--lumo-space-m)")
-                    .set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)");
+            empty.addClassNames(LumoUtility.Padding.MEDIUM,
+                    LumoUtility.TextColor.SECONDARY,
+                    LumoUtility.FontSize.SMALL);
             this.groupContainer.add(empty);
             return;
         }
@@ -169,36 +167,28 @@ public class ToolListView extends WorkspaceSidebar implements BeforeEnterObserve
 
         Details localPass = buildParentSection("Local Pass", published, false);
         Div localPassWrap = new Div(localPass);
-        localPassWrap.getStyle()
-                .set("padding-inline-start", "var(--lumo-space-s)")
-                .set("flex", "1 1 auto")
-                .set("min-height", "0")
+        localPassWrap.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.MinHeight.NONE, LumoUtility.Width.FULL);
+        localPassWrap.getStyle().set("padding-inline-start", "var(--lumo-space-s)")
                 .set("max-height", "50%")
-                .set("overflow-y", "auto")
-                .set("width", "100%");
+                .set("overflow-y", "auto");
         this.groupContainer.add(localPassWrap);
 
         Details draftsSection = buildParentSection("Drafts", drafts, true);
         Div draftsWrap = new Div(draftsSection);
-        draftsWrap.getStyle()
-                .set("padding-inline-start", "var(--lumo-space-s)")
-                .set("flex", "1 1 auto")
-                .set("min-height", "0")
+        draftsWrap.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.MinHeight.NONE, LumoUtility.Width.FULL);
+        draftsWrap.getStyle().set("padding-inline-start", "var(--lumo-space-s)")
                 .set("max-height", "50%")
-                .set("overflow-y", "auto")
-                .set("width", "100%");
+                .set("overflow-y", "auto");
         this.groupContainer.add(draftsWrap);
     }
 
     private Details buildParentSection(String label, List<ToolSpec> tools, boolean draftStyling) {
         Span header = new Span(label + " (" + tools.size() + ")");
-        header.getStyle()
-                .set("font-weight", "var(--lumo-font-weight-semibold)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("text-transform", "uppercase")
+        header.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextTransform.UPPERCASE);
+        header.getStyle().set("font-weight", "var(--lumo-font-weight-semibold)")
                 .set("letter-spacing", "0.06em");
         if (draftStyling) {
-            header.getStyle().set("color", "var(--lumo-secondary-text-color)");
+            header.addClassNames(LumoUtility.TextColor.SECONDARY);
         }
 
         VerticalLayout body = new VerticalLayout();
@@ -210,11 +200,8 @@ public class ToolListView extends WorkspaceSidebar implements BeforeEnterObserve
                 .set("padding-inline-start", "var(--lumo-space-s)");
         if (draftStyling && !tools.isEmpty()) {
             Span hint = new Span("Open a draft → Test in Builder → Publish to activate on MCP");
-            hint.getStyle()
-                    .set("display", "block")
-                    .set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
-                    .set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)")
+            hint.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+            hint.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
                     .set("font-style", "italic");
             body.add(hint);
         }
@@ -230,12 +217,10 @@ public class ToolListView extends WorkspaceSidebar implements BeforeEnterObserve
                 .set("--vaadin-details-summary-padding", "var(--lumo-space-xs) var(--lumo-space-m)");
         if (draftStyling) {
             details.addClassName("drafts-section");
-            details.getStyle()
-                    .set("margin-top", "var(--lumo-space-s)")
-                    .set("padding-top", "var(--lumo-space-xs)")
+            details.addClassNames(LumoUtility.Margin.Top.SMALL, LumoUtility.BorderRadius.SMALL);
+            details.getStyle().set("padding-top", "var(--lumo-space-xs)")
                     .set("border-top", "2px dashed var(--lumo-contrast-20pct)")
-                    .set("background", "var(--lumo-shade-5pct)")
-                    .set("border-radius", "var(--lumo-border-radius-s)");
+                    .set("background", "var(--lumo-shade-5pct)");
         }
         return details;
     }
@@ -349,7 +334,7 @@ public class ToolListView extends WorkspaceSidebar implements BeforeEnterObserve
         return switch (state) {
             case ACTIVE               -> "var(--lumo-success-color)";
             case TEST_FAILED          -> "var(--lumo-error-color)";
-            case MISSING_REQUIREMENTS -> "#f0a500";
+            case MISSING_REQUIREMENTS -> UiPalette.AMBER;
             case DRAFT                -> "var(--lumo-contrast-30pct)";
         };
     }

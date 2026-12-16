@@ -31,6 +31,7 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.Scroller;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.QueryParameters;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
@@ -51,6 +52,7 @@ import org.springaicommunity.playground.service.tool.ToolSpecPersistenceService;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springaicommunity.playground.service.vectorstore.OfflineEtlPipelineService;
 import org.springaicommunity.playground.webui.chat.ChatView;
+import org.springaicommunity.playground.webui.common.ExternalLinks;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.env.Environment;
@@ -64,8 +66,6 @@ public class HomeInfoView extends Div {
 
     private static final Logger logger = LoggerFactory.getLogger(HomeInfoView.class);
 
-    private static final String CONFIGURE_URL =
-            "https://spring-ai-community.github.io/spring-ai-playground/getting-started/";
 
     private final Div updateBannerSlot;
     private final Div alertBannerSlot;
@@ -169,57 +169,47 @@ public class HomeInfoView extends Div {
     private Component createHero(ObjectProvider<ChatModel> chatModelProvider,
             ChatHistoryService chatHistoryService, ConsoleIdentity identity) {
         Div hero = new Div();
-        hero.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.5rem");
+        hero.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        hero.getStyle().set("gap", "0.5rem");
 
         H1 title = new H1("Spring AI Playground");
-        title.getStyle()
-                .set("margin", "0")
-                .set("font-size", "2.25rem")
+        title.addClassNames(LumoUtility.Margin.NONE);
+        title.getStyle().set("font-size", "2.25rem")
                 .set("letter-spacing", "-0.02em");
 
         Paragraph tagline = new Paragraph(identity.shipped()
                 ? "Shipped from " + ConsoleIdentity.APP_NAME + " as the MCP server " + identity.serverName()
                         + (identity.target() == null ? "" : ", running on target " + identity.target())
                 : "Safe Local Execution Layer for AI Agent Tools");
-        tagline.getStyle()
-                .set("margin", "0")
-                .set("font-size", "var(--lumo-font-size-l)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        tagline.addClassNames(LumoUtility.Margin.NONE, LumoUtility.TextColor.SECONDARY);
+        tagline.getStyle().set("font-size", "var(--lumo-font-size-l)");
 
         Span motto = new Span("No pass, no run.");
-        motto.getStyle()
-                .set("display", "inline-block")
+        motto.addClassNames(LumoUtility.TextColor.PRIMARY,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.Flex.SHRINK_NONE,
+                LumoUtility.Whitespace.NOWRAP);
+        motto.getStyle().set("display", "inline-block")
                 .set("padding", "0.3rem 0.8rem")
                 .set("border-radius", "999px")
-                .set("background-color", "var(--lumo-primary-color-10pct)")
-                .set("color", "var(--lumo-primary-text-color)")
-                .set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("flex-shrink", "0")
-                .set("white-space", "nowrap");
+                .set("background-color", "var(--lumo-primary-color-10pct)");
 
         Div mottoHint = new Div();
-        mottoHint.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("line-height", "1.55")
-                .set("flex", "1 1 320px")
-                .set("min-width", "0");
+        mottoHint.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL, LumoUtility.MinWidth.NONE);
+        mottoHint.getStyle().set("line-height", "1.55")
+                .set("flex", "1 1 320px");
 
         Span hintBefore = new Span("Every tool earns a ");
         Span localPassBadge = new Span("Local Pass");
-        localPassBadge.getStyle()
-                .set("display", "inline-block")
+        localPassBadge.addClassNames(LumoUtility.BorderRadius.SMALL,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.XSMALL);
+        localPassBadge.getStyle().set("display", "inline-block")
                 .set("padding", "0.05rem 0.45rem")
                 .set("margin", "0 0.15rem")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("background-color", "var(--lumo-success-color-10pct)")
                 .set("color", "var(--lumo-success-text-color)")
-                .set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-xs)")
                 .set("letter-spacing", "0.02em")
                 .set("vertical-align", "baseline");
         Span hintAfter = new Span(
@@ -229,11 +219,8 @@ public class HomeInfoView extends Div {
         mottoHint.add(hintBefore, localPassBadge, hintAfter);
 
         Div principleRow = new Div();
-        principleRow.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("align-items", "center")
-                .set("gap", "1rem")
+        principleRow.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP, LumoUtility.AlignItems.CENTER);
+        principleRow.getStyle().set("gap", "1rem")
                 .set("margin-top", "0.5rem");
         principleRow.add(motto, mottoHint);
 
@@ -248,11 +235,8 @@ public class HomeInfoView extends Div {
     private Component createHeroCta(ObjectProvider<ChatModel> chatModelProvider,
             ChatHistoryService chatHistoryService) {
         Div row = new Div();
-        row.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("align-items", "center")
-                .set("gap", "0.75rem")
+        row.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP, LumoUtility.AlignItems.CENTER);
+        row.getStyle().set("gap", "0.75rem")
                 .set("margin-top", "0.75rem");
 
         if (chatModelProvider.getIfAvailable() == null) {
@@ -275,16 +259,15 @@ public class HomeInfoView extends Div {
     }
 
     private static void styleCtaAnchor(Anchor anchor) {
-        anchor.getStyle()
-                .set("display", "inline-flex")
-                .set("align-items", "center")
+        anchor.addClassNames(LumoUtility.AlignItems.CENTER,
+                LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.FontWeight.MEDIUM);
+        anchor.getStyle().set("display", "inline-flex")
                 .set("gap", "0.4rem")
                 .set("color", "var(--lumo-primary-contrast-color)")
                 .set("background-color", "var(--lumo-primary-color)")
                 .set("padding", "0.55rem 1rem")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("text-decoration", "none")
-                .set("font-weight", "500");
+                .set("text-decoration", "none");
     }
 
 
@@ -318,12 +301,10 @@ public class HomeInfoView extends Div {
                 .set("font-weight", "600")
                 .set("color", "var(--lumo-body-text-color)");
         Span detail = new Span("Configure Ollama or an OpenAI key to start chatting.");
-        detail.getStyle()
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        detail.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY);
         textBlock.add(headline, detail);
 
-        Anchor configure = new Anchor(CONFIGURE_URL, "Configure a provider");
+        Anchor configure = new Anchor(ExternalLinks.DOCS_GETTING_STARTED, "Configure a provider");
         configure.setTarget("_blank");
         configure.getElement().setAttribute("rel", "noopener");
         styleCtaAnchor(configure);
@@ -373,13 +354,12 @@ public class HomeInfoView extends Div {
                 .set("color", "var(--lumo-body-text-color)");
 
         Div detailLine = new Div();
-        detailLine.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("align-items", "center")
-                .set("gap", "0.4rem")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        detailLine.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexWrap.WRAP,
+                LumoUtility.AlignItems.CENTER,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY);
+        detailLine.getStyle().set("gap", "0.4rem");
 
         String releaseTitle = release.name();
         if (releaseTitle != null && !releaseTitle.isBlank()
@@ -402,22 +382,19 @@ public class HomeInfoView extends Div {
         Anchor downloadLink = new Anchor(ReleaseCheckService.DOWNLOAD_GUIDE, "Download");
         downloadLink.setTarget("_blank");
         downloadLink.getElement().setAttribute("rel", "noopener");
-        downloadLink.getStyle()
-                .set("color", "var(--lumo-primary-contrast-color)")
+        downloadLink.addClassNames(LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.FontWeight.MEDIUM,
+                LumoUtility.FontSize.SMALL);
+        downloadLink.getStyle().set("color", "var(--lumo-primary-contrast-color)")
                 .set("background-color", "var(--lumo-primary-color)")
                 .set("padding", "0.35rem 0.8rem")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("text-decoration", "none")
-                .set("font-weight", "500")
-                .set("font-size", "var(--lumo-font-size-s)");
+                .set("text-decoration", "none");
 
         Anchor notesLink = new Anchor(release.htmlUrl(), "Release notes");
         notesLink.setTarget("_blank");
         notesLink.getElement().setAttribute("rel", "noopener");
-        notesLink.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("text-decoration", "none")
-                .set("font-size", "var(--lumo-font-size-s)");
+        notesLink.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
+        notesLink.getStyle().set("text-decoration", "none");
 
         Button dismiss = new Button(VaadinIcon.CLOSE_SMALL.create(),
                 e -> updateBannerSlot.setVisible(false));

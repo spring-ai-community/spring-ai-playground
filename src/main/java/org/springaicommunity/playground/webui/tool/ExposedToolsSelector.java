@@ -21,7 +21,9 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.tool.ToolSpec;
+import org.springaicommunity.playground.webui.common.UiPalette;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -68,13 +70,14 @@ public final class ExposedToolsSelector {
             Function<ToolSpec, String> riskLevelFn, Function<ToolSpec, String> categoryFn) {
         return new ComponentRenderer<>(spec -> {
             Span name = new Span(spec.name());
-            name.getStyle().set("flex", "1 1 auto").set("overflow", "hidden").set("text-overflow", "ellipsis");
+            name.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.Overflow.HIDDEN, LumoUtility.TextOverflow.ELLIPSIS);
             HorizontalLayout row = new HorizontalLayout(name);
             if (categoryFn != null) {
                 Span category = new Span(categoryFn.apply(spec));
-                category.getStyle().set("font-size", "var(--lumo-font-size-xxs)")
-                        .set("color", "var(--lumo-secondary-text-color)").set("flex", "0 0 auto")
-                        .set("white-space", "nowrap");
+                category.addClassNames(LumoUtility.FontSize.XXSMALL,
+                        LumoUtility.TextColor.SECONDARY,
+                        LumoUtility.Whitespace.NOWRAP);
+                category.getStyle().set("flex", "0 0 auto");
                 row.add(category);
             }
             row.add(riskBadge(riskLevelFn.apply(spec)));
@@ -82,7 +85,7 @@ public final class ExposedToolsSelector {
             row.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
             row.setWidthFull();
             row.setSpacing(false);
-            row.getStyle().set("gap", "var(--lumo-space-s)");
+            row.addClassNames(LumoUtility.Gap.SMALL);
             VerticalLayout item = new VerticalLayout(row);
             item.setPadding(false);
             item.setSpacing(false);
@@ -91,10 +94,13 @@ public final class ExposedToolsSelector {
             String description = spec.description();
             if (description != null && !description.isBlank()) {
                 Span desc = new Span(description);
-                desc.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                        .set("color", "var(--lumo-secondary-text-color)").set("white-space", "nowrap")
-                        .set("overflow", "hidden").set("text-overflow", "ellipsis")
-                        .set("max-width", "32em").set("display", "block");
+                desc.addClassNames(LumoUtility.FontSize.XSMALL,
+                        LumoUtility.TextColor.SECONDARY,
+                        LumoUtility.Whitespace.NOWRAP,
+                        LumoUtility.Overflow.HIDDEN,
+                        LumoUtility.TextOverflow.ELLIPSIS,
+                        LumoUtility.Display.BLOCK);
+                desc.getStyle().set("max-width", "32em");
                 item.add(desc);
             }
             item.getElement().setAttribute("title",
@@ -105,19 +111,17 @@ public final class ExposedToolsSelector {
 
     private static Span riskBadge(String level) {
         Span badge = new Span(level == null ? "L0" : level);
-        badge.getStyle()
-                .set("font-size", "var(--lumo-font-size-xxs)")
-                .set("font-weight", "var(--lumo-font-weight-semibold)")
+        badge.addClassNames(LumoUtility.FontSize.XXSMALL, LumoUtility.BorderRadius.SMALL);
+        badge.getStyle().set("font-weight", "var(--lumo-font-weight-semibold)")
                 .set("padding", "1px 6px")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("font-family", "'SF Mono', 'Monaco', 'Cascadia Code', 'Consolas', monospace")
                 .set("flex", "0 0 auto");
         switch (level == null ? "L0" : level) {
-            case "L0", "L1" -> badge.getStyle().set("background", "rgba(31, 122, 90, 0.15)")
+            case "L0", "L1" -> badge.getStyle().set("background", UiPalette.RISK_BADGE_SAFE_BACKGROUND)
                     .set("color", "var(--lumo-success-text-color)");
-            case "L2", "L3" -> badge.getStyle().set("background", "rgba(210, 161, 71, 0.18)")
-                    .set("color", "#8a6519");
-            default -> badge.getStyle().set("background", "rgba(219, 80, 80, 0.16)")
+            case "L2", "L3" -> badge.getStyle().set("background", UiPalette.RISK_BADGE_CAUTION_BACKGROUND)
+                    .set("color", UiPalette.RISK_BADGE_CAUTION_TEXT);
+            default -> badge.getStyle().set("background", UiPalette.RISK_BADGE_DANGER_BACKGROUND)
                     .set("color", "var(--lumo-error-text-color)");
         }
         return badge;

@@ -30,6 +30,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.service.analytics.UsageAnalyticsService;
 import org.springaicommunity.playground.service.management.ApprovalLevel;
@@ -234,11 +235,11 @@ public class McpServerView extends ContentWorkspaceView {
                 VaadinUtils.browserOrigin(), VaadinUtils.isDirectLocalBrowser()));
         addToAiButton.addThemeVariants(ButtonVariant.LUMO_SMALL);
         Span endpoint = new Span(addToAiService.builtInServerUrl(VaadinUtils.browserOrigin()));
-        endpoint.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        endpoint.addClassNames(LumoUtility.FontSize.SMALL);
+        endpoint.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)");
         HorizontalLayout connectRow = new HorizontalLayout(endpoint, addToAiButton);
         connectRow.setAlignItems(FlexComponent.Alignment.CENTER);
-        connectRow.getStyle().set("flex-wrap", "wrap");
+        connectRow.addClassNames(LumoUtility.FlexWrap.WRAP);
         return connectRow;
     }
 

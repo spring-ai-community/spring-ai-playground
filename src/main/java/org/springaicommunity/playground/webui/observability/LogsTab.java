@@ -32,6 +32,7 @@ import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.virtuallist.VirtualList;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.logs.LogQueryService;
 import org.springaicommunity.playground.observability.logs.LogQueryService.LogFilter;
@@ -39,6 +40,7 @@ import org.springaicommunity.playground.observability.logs.LogQueryService.LogLi
 import org.springaicommunity.playground.observability.logs.LogQueryService.LogQueryResult;
 import org.springaicommunity.playground.webui.VaadinUtils;
 import org.springaicommunity.playground.webui.observability.components.BaseDashboardTab;
+import org.springaicommunity.playground.webui.observability.components.DashboardPalette;
 import org.springaicommunity.playground.webui.observability.components.ObservabilityGlobalSettings;
 import org.springaicommunity.playground.webui.observability.components.ObservabilityNavLinks;
 
@@ -70,13 +72,13 @@ public class LogsTab extends BaseDashboardTab {
         this.logQueryService = logQueryService;
         this.globalSettings = globalSettings;
 
-        matchCountChip.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("font-weight", "600")
-                .set("padding", "4px 10px")
+        matchCountChip.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextColor.PRIMARY,
+                LumoUtility.Whitespace.NOWRAP);
+        matchCountChip.getStyle().set("padding", "4px 10px")
                 .set("border-radius", "999px")
-                .set("background", "var(--lumo-primary-color-10pct)")
-                .set("color", "var(--lumo-primary-text-color)")
-                .set("white-space", "nowrap");
+                .set("background", "var(--lumo-primary-color-10pct)");
 
         levelFilter.setItems("ALL", "ERROR", "WARN", "INFO", "DEBUG", "TRACE");
         levelFilter.setValue("ALL");
@@ -117,25 +119,24 @@ public class LogsTab extends BaseDashboardTab {
         filterRow.setSpacing(true);
         filterRow.setPadding(false);
         filterRow.setAlignItems(FlexComponent.Alignment.CENTER);
-        filterRow.getStyle().set("gap", "var(--lumo-space-m)")
-                .set("flex-wrap", "nowrap");
+        filterRow.addClassNames(LumoUtility.Gap.MEDIUM);
+        filterRow.getStyle().set("flex-wrap", "nowrap");
         filterRow.expand(textFilter);
 
         content.add(filterRow);
 
         Span rowHint = new Span("Drag to select text · double-click a line for details");
-        rowHint.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)");
+        rowHint.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
         HorizontalLayout filterRow2 = new HorizontalLayout(sessionFilter, rowHint);
         filterRow2.setWidthFull();
         filterRow2.setPadding(false);
         filterRow2.setAlignItems(FlexComponent.Alignment.CENTER);
-        filterRow2.getStyle().set("gap", "var(--lumo-space-m)").set("flex-wrap", "wrap");
+        filterRow2.addClassNames(LumoUtility.Gap.MEDIUM, LumoUtility.FlexWrap.WRAP);
         content.add(filterRow2);
 
         list.setSizeFull();
-        list.getStyle().set("background", "#1e1f24")
-                .set("color", "#e3e6eb")
+        list.getStyle().set("background", DashboardPalette.LOG_BACKGROUND)
+                .set("color", DashboardPalette.LOG_TEXT)
                 .set("font-family", "var(--lumo-font-family-monospace, ui-monospace, SFMono-Regular, Menlo, monospace)")
                 .set("font-size", "12px")
                 .set("border-radius", "var(--lumo-border-radius-m)")
@@ -181,23 +182,21 @@ public class LogsTab extends BaseDashboardTab {
 
     private Div renderRow(LogLine line) {
         Div row = new Div();
-        row.getStyle().set("display", "flex")
-                .set("align-items", "baseline")
+        row.addClassNames(LumoUtility.Display.FLEX, LumoUtility.Whitespace.PRE_WRAP, LumoUtility.MinWidth.NONE);
+        row.getStyle().set("align-items", "baseline")
                 .set("gap", "8px")
                 .set("padding", "2px 12px")
-                .set("white-space", "pre-wrap")
                 .set("word-break", "break-word")
                 .set("overflow-wrap", "anywhere")
-                .set("min-width", "0")
                 .set("cursor", "text")
                 .set("user-select", "text")
                 .set("-webkit-user-select", "text");
         String lv = line.level() == null ? "" : line.level();
-        if ("ERROR".equals(lv)) row.getStyle().set("background", "rgba(239,83,80,0.10)");
-        else if ("WARN".equals(lv)) row.getStyle().set("background", "rgba(255,167,38,0.07)");
+        if ("ERROR".equals(lv)) row.getStyle().set("background", DashboardPalette.LOG_ERROR_ROW);
+        else if ("WARN".equals(lv)) row.getStyle().set("background", DashboardPalette.LOG_WARN_ROW);
 
         Span time = new Span(line.time() == null ? "" : line.time());
-        time.getStyle().set("color", "#8a8f99").set("flex", "0 0 auto");
+        time.getStyle().set("color", DashboardPalette.LOG_TIME).set("flex", "0 0 auto");
 
         Span levelChip = new Span(lv);
         levelChip.getStyle().set("flex", "0 0 50px")
@@ -206,36 +205,36 @@ public class LogsTab extends BaseDashboardTab {
                 .set("color", levelColor(lv));
 
         Span logger = new Span(shortenLogger(line.logger()));
-        logger.getStyle().set("color", "#9aa5ad").set("flex", "0 0 auto");
+        logger.getStyle().set("color", DashboardPalette.CHART_SUBTLE).set("flex", "0 0 auto");
 
         Span trace = new Span(line.traceId() == null || line.traceId().isEmpty() ? ""
                 : ("trace=" + abbrev(line.traceId(), 8)));
-        trace.getStyle().set("color", "#7e57c2").set("flex", "0 0 auto");
+        trace.getStyle().set("color", DashboardPalette.PRIMARY).set("flex", "0 0 auto");
 
         Span msg = new Span(line.message() == null ? line.raw() : line.message());
-        msg.getStyle().set("color", "#e3e6eb").set("flex", "1 1 auto");
+        msg.getStyle().set("color", DashboardPalette.LOG_TEXT).set("flex", "1 1 auto");
 
         row.add(time, levelChip, logger, trace, msg);
         row.getElement().addEventListener("dblclick", e -> openDetail(line));
         row.getElement().getStyle().set("transition", "background 80ms");
         row.getElement().addEventListener("mouseenter",
-                e -> row.getElement().executeJs("this.style.background='rgba(255,255,255,0.05)'"));
+                e -> row.getElement().executeJs("this.style.background=$0", DashboardPalette.LOG_HOVER_ROW));
         row.getElement().addEventListener("mouseleave",
                 e -> row.getElement().executeJs(
                         "this.style.background=$0",
-                        "ERROR".equals(lv) ? "rgba(239,83,80,0.10)"
-                                : "WARN".equals(lv) ? "rgba(255,167,38,0.07)" : "transparent"));
+                        "ERROR".equals(lv) ? DashboardPalette.LOG_ERROR_ROW
+                                : "WARN".equals(lv) ? DashboardPalette.LOG_WARN_ROW : "transparent"));
         return row;
     }
 
     private static String levelColor(String lv) {
         return switch (lv) {
-            case "ERROR" -> "#ff6b6b";
-            case "WARN" -> "#ffb74d";
-            case "INFO" -> "#64b5f6";
-            case "DEBUG" -> "#90a4ae";
-            case "TRACE" -> "#78909c";
-            default -> "#cfd8dc";
+            case "ERROR" -> DashboardPalette.LOG_ERROR;
+            case "WARN" -> DashboardPalette.LOG_WARN;
+            case "INFO" -> DashboardPalette.LOG_INFO;
+            case "DEBUG" -> DashboardPalette.MUTED;
+            case "TRACE" -> DashboardPalette.NEUTRAL;
+            default -> DashboardPalette.TRACK;
         };
     }
 
@@ -281,11 +280,12 @@ public class LogsTab extends BaseDashboardTab {
         body.add(detailLine("SpanId", line.spanId()));
 
         Pre pre = new Pre(line.raw());
-        pre.getStyle().set("white-space", "pre-wrap").set("word-break", "break-word")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("padding", "var(--lumo-space-m)")
+        pre.addClassNames(LumoUtility.Whitespace.PRE_WRAP,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.Padding.MEDIUM,
+                LumoUtility.BorderRadius.SMALL);
+        pre.getStyle().set("word-break", "break-word")
                 .set("background", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("max-height", "55vh")
                 .set("overflow", "auto");
         body.add(pre);
@@ -316,11 +316,11 @@ public class LogsTab extends BaseDashboardTab {
 
     private HorizontalLayout detailLine(String label, String value) {
         Span k = new Span(label);
-        k.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("min-width", "8rem").set("font-size", "var(--lumo-font-size-xs)");
+        k.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
+        k.getStyle().set("min-width", "8rem");
         Span v = new Span(value == null || value.isEmpty() ? "—" : value);
-        v.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        v.addClassNames(LumoUtility.FontSize.SMALL);
+        v.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)");
         HorizontalLayout row = new HorizontalLayout(k, v);
         row.setSpacing(true);
         row.setPadding(false);

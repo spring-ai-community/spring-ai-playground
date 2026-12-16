@@ -22,6 +22,7 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ToolChoices;
 import org.springaicommunity.playground.service.tool.ToolCategoryCatalog;
 import org.springaicommunity.playground.service.tool.ToolCategoryCatalog.CategoryDef;
@@ -67,8 +68,7 @@ public class BundleToolSelectionList extends Div {
         this.config = config;
 
         Span narrative = new Span(config.narrative());
-        narrative.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)").set("display", "block");
+        narrative.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY, LumoUtility.Display.BLOCK);
 
         this.filterBar = new SidebarFilterBar(new SidebarFilterBar.Config(
                 "Search tools…", "Category", "Tag", 200));
@@ -79,9 +79,11 @@ public class BundleToolSelectionList extends Div {
         this.groupContainer.setWidthFull();
         this.groupContainer.getStyle().set("gap", "0");
 
-        this.excludedSummary.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("font-style", "italic")
-                .set("display", "block").set("padding-top", "var(--lumo-space-xs)");
+        this.excludedSummary.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Display.BLOCK);
+        this.excludedSummary.getStyle().set("font-style", "italic")
+                .set("padding-top", "var(--lumo-space-xs)");
 
         add(narrative);
         if (config.filters()) {
@@ -129,9 +131,9 @@ public class BundleToolSelectionList extends Div {
             Span empty = new Span(active.isEmpty()
                     ? this.config.emptyMessage()
                     : "No tools match the current filters.");
-            empty.getStyle().set("padding", "var(--lumo-space-m)")
-                    .set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)");
+            empty.addClassNames(LumoUtility.Padding.MEDIUM,
+                    LumoUtility.TextColor.SECONDARY,
+                    LumoUtility.FontSize.SMALL);
             this.groupContainer.add(empty);
         } else {
             for (Component child : buildCategoryChildren(filtered)) {
@@ -203,7 +205,7 @@ public class BundleToolSelectionList extends Div {
         dot.getElement().setAttribute("title", "Local Pass");
 
         Span title = new Span(tool.name());
-        title.getStyle().set("font-size", "var(--lumo-font-size-s)");
+        title.addClassNames(LumoUtility.FontSize.SMALL);
         title.getElement().setAttribute("title", Objects.toString(tool.description(), ""));
 
         List<Span> pills = new ArrayList<>();

@@ -18,6 +18,7 @@ package org.springaicommunity.playground.webui.mcp;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ApprovalMode;
 import org.springaicommunity.playground.service.management.ManagementStatus;
 import org.springaicommunity.playground.service.management.ManagementToolRegistrar;
@@ -40,10 +41,10 @@ public class McpManagementStatusPanel {
         state.getStyle().set("font-weight", "600")
                 .set("color", unsafe ? "var(--lumo-error-text-color)" : "var(--lumo-body-text-color)");
         Span hint = new Span(hint(status));
-        hint.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        hint.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
         Div root = new Div(state, hint);
-        root.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "4px");
+        root.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        root.getStyle().set("gap", "4px");
         return root;
     }
 

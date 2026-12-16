@@ -26,6 +26,7 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
@@ -134,28 +135,22 @@ public class NotificationsTab extends VerticalLayout {
                 .set("white-space", "nowrap");
 
         Span ts = new Span(ev.timestamp().format(InspectorHelpers.TIME_FMT));
-        ts.getStyle()
-                .set("font-family", "var(--lumo-font-family-monospace)")
+        ts.addClassNames(LumoUtility.TextColor.SECONDARY);
+        ts.getStyle().set("font-family", "var(--lumo-font-family-monospace)")
                 .set("font-size", "0.8em")
-                .set("color", "var(--lumo-secondary-text-color)")
                 .set("margin-left", "auto");
 
         Span summary = new Span(ev.summary() == null ? "" : ev.summary());
         summary.getStyle().set("font-size", "0.9em").set("word-break", "break-word");
 
         Div headerRow = new Div(kind, summary, ts);
-        headerRow.getStyle()
-                .set("display", "flex")
-                .set("align-items", "center")
-                .set("gap", "0.6em")
-                .set("flex-wrap", "wrap");
+        headerRow.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER, LumoUtility.FlexWrap.WRAP);
+        headerRow.getStyle().set("gap", "0.6em");
 
         Div card = new Div(headerRow);
         card.setWidthFull();
-        card.getStyle()
-                .set("box-sizing", "border-box")
-                .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
+        card.addClassNames(LumoUtility.BoxSizing.BORDER, LumoUtility.BorderRadius.SMALL);
+        card.getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
                 .set("padding", "0.5em 0.8em")
                 .set("background-color", "var(--lumo-base-color)");
         return card;

@@ -25,6 +25,7 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.McpRegistrationService;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
@@ -79,7 +80,8 @@ public class McpContentView extends VerticalLayout {
 
     private Component createDisconnectedInspectorView() {
         H4 logo = new H4("MCP Inspector");
-        logo.getStyle().set("font-size", "var(--lumo-font-size-l)").set("margin", "0");
+        logo.addClassNames(LumoUtility.Margin.NONE);
+        logo.getStyle().set("font-size", "var(--lumo-font-size-l)");
         HorizontalLayout headerLayout = new HorizontalLayout(logo);
         headerLayout.setWidthFull();
         headerLayout.setPadding(true);
@@ -92,7 +94,7 @@ public class McpContentView extends VerticalLayout {
 
         Span prefix = new Span("Click ");
         Span highlight = new Span("\"Save & Connect\"");
-        highlight.getStyle().set("font-weight", "600").set("color", "var(--lumo-primary-text-color)");
+        highlight.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.TextColor.PRIMARY);
         Span suffix = new Span(" above to enable the Tool Inspector.");
 
         HorizontalLayout hintContent = new HorizontalLayout(infoIcon, new Span(prefix, highlight, suffix));
@@ -100,14 +102,11 @@ public class McpContentView extends VerticalLayout {
         hintContent.setAlignItems(FlexComponent.Alignment.CENTER);
 
         Div hintBox = new Div(hintContent);
-        hintBox.getStyle()
-                .set("padding", "var(--lumo-space-l)")
+        hintBox.addClassNames(LumoUtility.BorderRadius.MEDIUM, LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        hintBox.getStyle().set("padding", "var(--lumo-space-l)")
                 .set("border", "1px dashed var(--lumo-contrast-20pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("margin", "0 var(--lumo-space-m) var(--lumo-space-m)")
                 .set("background-color", "var(--lumo-contrast-5pct)")
-                .set("display", "flex")
-                .set("align-items", "center")
                 .set("justify-content", "center");
 
         VerticalLayout layout = new VerticalLayout(headerLayout, hintBox);

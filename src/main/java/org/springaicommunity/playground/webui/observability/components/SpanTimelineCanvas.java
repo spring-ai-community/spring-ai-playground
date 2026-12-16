@@ -18,6 +18,7 @@ package org.springaicommunity.playground.webui.observability.components;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.shared.Tooltip;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
 import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
@@ -37,12 +38,12 @@ public class SpanTimelineCanvas extends Div {
     private static final int INDENT_PX = 14;
 
     public SpanTimelineCanvas(TraceRecord trace) {
-        getStyle().set("width", "100%")
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "2px")
-                .set("font-family", "var(--lumo-font-family-monospace, ui-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-xs)");
+        addClassNames(LumoUtility.Width.FULL,
+                LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.FontSize.XSMALL);
+        getStyle().set("gap", "2px")
+                .set("font-family", "var(--lumo-font-family-monospace, ui-monospace, monospace)");
         render(trace);
     }
 
@@ -52,8 +53,8 @@ public class SpanTimelineCanvas extends Div {
         List<SpanRecord> spans = trace.spans();
         if (spans == null || spans.isEmpty()) {
             Span empty = new Span("No spans recorded for this trace.");
-            empty.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-style", "italic");
+            empty.addClassNames(LumoUtility.TextColor.SECONDARY);
+            empty.getStyle().set("font-style", "italic");
             add(empty);
             return;
         }
@@ -74,11 +75,9 @@ public class SpanTimelineCanvas extends Div {
 
     private Div buildAxis(long totalMs) {
         Div axis = new Div();
-        axis.getStyle().set("display", "flex")
-                .set("align-items", "center")
-                .set("padding-bottom", "var(--lumo-space-xs)")
-                .set("border-bottom", "1px solid var(--lumo-contrast-10pct)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        axis.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER, LumoUtility.TextColor.SECONDARY);
+        axis.getStyle().set("padding-bottom", "var(--lumo-space-xs)")
+                .set("border-bottom", "1px solid var(--lumo-contrast-10pct)");
 
         Span label = new Span("Span");
         label.getStyle().set("width", LABEL_COL_PX + "px")
@@ -87,13 +86,12 @@ public class SpanTimelineCanvas extends Div {
         axis.add(label);
 
         Div ticks = new Div();
-        ticks.getStyle().set("flex", "1 1 auto")
-                .set("display", "flex")
-                .set("justify-content", "space-between");
+        ticks.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.Display.FLEX);
+        ticks.getStyle().set("justify-content", "space-between");
         for (int i = 0; i <= 4; i++) {
             long ms = totalMs * i / 4;
             Span t = new Span(FormatUtils.formatDurationMs(ms));
-            t.getStyle().set("font-size", "var(--lumo-font-size-xs)");
+            t.addClassNames(LumoUtility.FontSize.XSMALL);
             ticks.add(t);
         }
         axis.add(ticks);
@@ -129,9 +127,9 @@ public class SpanTimelineCanvas extends Div {
                 .set("background", colorFor(s))
                 .set("flex", "0 0 8px");
         Span nameLabel = new Span(s.name() == null ? "(unnamed)" : s.name());
-        nameLabel.getStyle().set("overflow", "hidden").set("text-overflow", "ellipsis");
+        nameLabel.addClassNames(LumoUtility.Overflow.HIDDEN, LumoUtility.TextOverflow.ELLIPSIS);
         if ("ERROR".equals(s.status())) {
-            nameLabel.getStyle().set("color", "var(--lumo-error-text-color)");
+            nameLabel.addClassNames(LumoUtility.TextColor.ERROR);
         }
         Tooltip.forComponent(nameLabel).withText(buildTooltip(s))
                 .withPosition(Tooltip.TooltipPosition.END);
@@ -158,9 +156,8 @@ public class SpanTimelineCanvas extends Div {
         barTrack.add(bar);
 
         Span durLabel = new Span(FormatUtils.formatDurationMs(s.durationMs()));
+        durLabel.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.Whitespace.NOWRAP);
         durLabel.getStyle().set("margin-left", "var(--lumo-space-s)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("white-space", "nowrap")
                 .set("flex", "0 0 auto");
 
         row.add(labelCell, barTrack, durLabel);
@@ -170,12 +167,12 @@ public class SpanTimelineCanvas extends Div {
     private static String colorFor(SpanRecord s) {
         if ("ERROR".equals(s.status())) return "var(--lumo-error-color)";
         return switch (s.name() == null ? "" : s.name()) {
-            case SpringObservationNames.CHAT_CLIENT -> "#7e57c2";
-            case SpringObservationNames.MODEL_OPERATION -> "#42a5f5";
-            case SpringObservationNames.TOOL -> "#26a69a";
-            case SpringObservationNames.ADVISOR -> "#ffa726";
-            case SpringObservationNames.VECTOR_STORE_OPERATION -> "#66bb6a";
-            default -> "#90a4ae";
+            case SpringObservationNames.CHAT_CLIENT -> DashboardPalette.PRIMARY;
+            case SpringObservationNames.MODEL_OPERATION -> DashboardPalette.INFO;
+            case SpringObservationNames.TOOL -> DashboardPalette.SUCCESS;
+            case SpringObservationNames.ADVISOR -> DashboardPalette.WARN;
+            case SpringObservationNames.VECTOR_STORE_OPERATION -> DashboardPalette.SUCCESS_ALT;
+            default -> DashboardPalette.MUTED;
         };
     }
 

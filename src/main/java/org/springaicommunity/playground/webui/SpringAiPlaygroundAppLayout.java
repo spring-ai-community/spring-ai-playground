@@ -43,6 +43,7 @@ import com.vaadin.flow.router.RouterLink;
 import com.vaadin.flow.server.VaadinRequest;
 import com.vaadin.flow.server.VaadinServletRequest;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.console.ConsoleAccessService;
 import org.springaicommunity.playground.service.console.ConsoleAccessService.Mode;
 import org.springaicommunity.playground.service.console.ConsoleAccessService.ReturnLink;
@@ -105,9 +106,10 @@ public class SpringAiPlaygroundAppLayout extends AppLayout
         Image springImg = new Image("icons/icon.png", ConsoleIdentity.APP_NAME);
         springImg.getStyle().set("width", "var(--lumo-icon-size-l)").set("height", "var(--lumo-icon-size-l)");
         Div springImgDiv = new Div(springImg);
-        springImgDiv.getStyle().set("display", "flex").set("justify-content", "center").set("align-items", "center");
+        springImgDiv.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        springImgDiv.getStyle().set("justify-content", "center");
         H3 title = new H3(identity.title());
-        title.getStyle().set("margin", "0").set("white-space", "nowrap");
+        title.addClassNames(LumoUtility.Margin.NONE, LumoUtility.Whitespace.NOWRAP);
         titleLayout.add(springImgDiv, identity.shipped() ? shippedTitleBlock(title, accessService) : title);
         if (!identity.shipped()) {
             titleLayout.add(instanceSwitcher());
@@ -161,19 +163,23 @@ public class SpringAiPlaygroundAppLayout extends AppLayout
 
     private Component shippedTitleBlock(H3 title, ConsoleAccessService accessService) {
         Span subtitle = new Span(subtitle(this.identity));
-        subtitle.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("white-space", "nowrap");
+        subtitle.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Whitespace.NOWRAP);
         Div lines = new Div(title, subtitle);
-        lines.getStyle().set("display", "flex").set("flex-direction", "column").set("line-height", "1.2");
+        lines.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        lines.getStyle().set("line-height", "1.2");
         HorizontalLayout block = new HorizontalLayout(lines);
         block.setAlignItems(FlexComponent.Alignment.CENTER);
         block.setPadding(false);
         ReturnLink back = returnLink(accessService);
         if (back.present()) {
             Span backLabel = new Span(VaadinIcon.ARROW_LEFT.create(), new Span(BACK_LABEL));
-            backLabel.getStyle().set("display", "inline-flex").set("align-items", "center")
-                    .set("gap", "var(--lumo-space-xs)").set("font-size", "var(--lumo-font-size-s)")
-                    .set("white-space", "nowrap");
+            backLabel.addClassNames(LumoUtility.AlignItems.CENTER,
+                    LumoUtility.Gap.XSMALL,
+                    LumoUtility.FontSize.SMALL,
+                    LumoUtility.Whitespace.NOWRAP);
+            backLabel.getStyle().set("display", "inline-flex");
             block.add(ConsoleLinks.back(back.url(), backLabel));
         }
         if (accessService.mode() == Mode.TOKEN) {
@@ -199,8 +205,8 @@ public class SpringAiPlaygroundAppLayout extends AppLayout
         this.instanceSwitcher.setTooltipText("This app and the Shipyard servers it runs; pick one to open its "
                 + "console");
         Div rows = new Div();
-        rows.getStyle().set("display", "flex").set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)").set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
+        rows.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.Gap.XSMALL);
+        rows.getStyle().set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                 .set("min-width", "18rem");
         Popover popover = new Popover(rows);
         popover.setTarget(this.instanceSwitcher);
@@ -219,9 +225,11 @@ public class SpringAiPlaygroundAppLayout extends AppLayout
         this.instanceRows.clear();
         Span thisApp = new Span(VaadinIcon.CHECK.create(), new Span(THIS_APP_LABEL + " · "
                 + ConsoleIdentity.APP_NAME));
-        thisApp.getStyle().set("display", "inline-flex").set("align-items", "center")
-                .set("gap", "var(--lumo-space-xs)").set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        thisApp.addClassNames(LumoUtility.AlignItems.CENTER,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.SMALL);
+        thisApp.getStyle().set("display", "inline-flex");
         rows.add(thisApp);
         ShipyardService shipyardService = this.shipyardServiceProvider.getIfAvailable();
         List<String> serverNames = shipyardService == null ? List.of() : shipyardService.serverNames();
@@ -229,7 +237,7 @@ public class SpringAiPlaygroundAppLayout extends AppLayout
             rows.add(instanceRow(serverName));
         }
         RouterLink manage = new RouterLink("Manage in Shipyard", ShipyardView.class);
-        manage.getStyle().set("font-size", "var(--lumo-font-size-s)").set("margin-top", "var(--lumo-space-xs)");
+        manage.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.Margin.Top.XSMALL);
         rows.add(manage);
         Optional<UI> ui = getUI();
         if (shipyardService == null || ui.isEmpty() || serverNames.isEmpty()) return;
@@ -244,20 +252,19 @@ public class SpringAiPlaygroundAppLayout extends AppLayout
 
     private Component instanceRow(String serverName) {
         Span name = new Span(serverName);
-        name.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-s)");
+        name.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.FontSize.SMALL);
         Icon openIcon = VaadinIcon.EXTERNAL_LINK.create();
         openIcon.setSize("var(--lumo-icon-size-s)");
         Anchor link = ConsoleLinks.launch(serverName, name, openIcon);
-        link.getStyle().set("display", "inline-flex").set("align-items", "center")
-                .set("gap", "var(--lumo-space-xs)");
+        link.addClassNames(LumoUtility.AlignItems.CENTER, LumoUtility.Gap.XSMALL);
+        link.getStyle().set("display", "inline-flex");
         Span state = new Span(CHECKING_LABEL);
-        state.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        state.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
         this.instanceRows.put(serverName, new InstanceRow(link, state));
         HorizontalLayout row = new HorizontalLayout(link, state);
         row.setAlignItems(FlexComponent.Alignment.CENTER);
         row.setPadding(false);
-        row.getStyle().set("gap", "var(--lumo-space-s)");
+        row.addClassNames(LumoUtility.Gap.SMALL);
         return row;
     }
 

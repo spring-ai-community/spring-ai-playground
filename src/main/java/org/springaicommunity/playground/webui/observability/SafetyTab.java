@@ -17,6 +17,7 @@ package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer.RiskEvent;
 import org.springaicommunity.playground.observability.Window;
@@ -44,6 +45,7 @@ import java.util.Objects;
 
 public class SafetyTab extends BaseDashboardTab {
 
+    private static final int MAX_ROWS = 50;
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
 
     private final SystemMetricsSnapshot systemMetrics;
@@ -122,10 +124,13 @@ public class SafetyTab extends BaseDashboardTab {
         title.setText("Recent risk events");
         title.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-m)")
                 .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
-        timeline.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "4px")
-                .set("max-height", "320px").set("overflow-y", "auto")
+        timeline.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.BorderRadius.MEDIUM);
+        timeline.getStyle().set("gap", "4px")
+                .set("max-height", "320px")
+                .set("overflow-y", "auto")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("padding", "var(--lumo-space-s)");
         Div section = new Div(title, timeline);
         section.setWidthFull();
@@ -137,12 +142,14 @@ public class SafetyTab extends BaseDashboardTab {
         title.setText("Management tool calls");
         title.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-m)")
                 .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
-        managementStatusLine.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
-        managementLog.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "4px")
-                .set("max-height", "320px").set("overflow-y", "auto")
+        managementStatusLine.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
+        managementLog.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.BorderRadius.MEDIUM);
+        managementLog.getStyle().set("gap", "4px")
+                .set("max-height", "320px")
+                .set("overflow-y", "auto")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("padding", "var(--lumo-space-s)");
         managementLog.getElement().setAttribute("data-testid", "management-log");
         Div section = new Div(title, managementStatusLine, managementLog);
@@ -210,7 +217,7 @@ public class SafetyTab extends BaseDashboardTab {
             return;
         }
         events.reversed().stream()
-                .limit(50)
+                .limit(MAX_ROWS)
                 .forEach(e -> timeline.add(buildEventRow(e)));
     }
 
@@ -238,7 +245,7 @@ public class SafetyTab extends BaseDashboardTab {
             managementLog.add(empty);
             return;
         }
-        entries.reversed().stream().limit(50).forEach(entry -> managementLog.add(buildAuditRow(entry)));
+        entries.reversed().stream().limit(MAX_ROWS).forEach(entry -> managementLog.add(buildAuditRow(entry)));
     }
 
     private Div buildAuditRow(ManagementAuditLog.Entry entry) {
@@ -256,12 +263,16 @@ public class SafetyTab extends BaseDashboardTab {
                 .set("background", problem ? "var(--lumo-error-color-10pct)" : "var(--lumo-primary-color-10pct)")
                 .set("color", problem ? "var(--lumo-error-text-color)" : "var(--lumo-primary-text-color)");
         Span tool = new Span(entry.tool() + " (" + entry.level().name().toLowerCase(Locale.ROOT) + ")");
-        tool.getStyle().set("font-weight", "500").set("flex", "0 0 auto");
+        tool.addClassNames(LumoUtility.FontWeight.MEDIUM);
+        tool.getStyle().set("flex", "0 0 auto");
         boolean person = ManagementAuditLog.PERSON.equals(entry.client());
         Span client = new Span(entry.client() + " · "
                 + (person ? entry.summary() : entry.durationMs() + " ms"));
-        client.getStyle().set("color", "var(--lumo-secondary-text-color)").set("flex", "1 1 auto")
-                .set("overflow", "hidden").set("text-overflow", "ellipsis").set("white-space", "nowrap");
+        client.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Flex.AUTO,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP);
         row.add(time, badge, tool, client);
         if (entry.summary() != null && !entry.summary().isBlank()) {
             row.getElement().setAttribute("title", entry.summary());
@@ -288,8 +299,10 @@ public class SafetyTab extends BaseDashboardTab {
                 .set("color", warn ? "var(--lumo-error-text-color)" : "var(--lumo-primary-text-color)");
 
         Span summary = new Span(e.summary());
-        summary.getStyle().set("flex", "1 1 auto").set("overflow", "hidden")
-                .set("text-overflow", "ellipsis").set("white-space", "nowrap");
+        summary.addClassNames(LumoUtility.Flex.AUTO,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP);
 
         row.add(time, badge, summary);
         return row;

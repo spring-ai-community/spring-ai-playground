@@ -28,6 +28,7 @@ import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.UserChoiceAnswer;
 import org.springaicommunity.playground.service.tool.UserChoiceQuestion;
@@ -80,7 +81,7 @@ final class ChatUserChoiceDialog {
         submit.setEnabled(false);
 
         Span text = new Span(question.question());
-        text.getStyle().set("font-size", "var(--lumo-font-size-s)").set("white-space", "pre-wrap");
+        text.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.Whitespace.PRE_WRAP);
         VerticalLayout body = new VerticalLayout(text);
         body.setPadding(false);
         body.setSpacing(true);
@@ -165,14 +166,14 @@ final class ChatUserChoiceDialog {
     private static Component choiceLabel(Choice choice) {
         Div label = new Div();
         Span title = new Span(choice.label());
-        title.getStyle().set("font-weight", "500");
+        title.addClassNames(LumoUtility.FontWeight.MEDIUM);
         label.add(title);
         String description = choice.description();
         if (description != null && !description.isBlank()) {
             Span detail = new Span(description);
-            detail.getStyle().set("display", "block")
-                    .set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)");
+            detail.addClassNames(LumoUtility.Display.BLOCK,
+                    LumoUtility.FontSize.XSMALL,
+                    LumoUtility.TextColor.SECONDARY);
             label.add(detail);
         }
         return label;

@@ -160,10 +160,8 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         this.groupContainer.setPadding(false);
         this.groupContainer.setSpacing(false);
         this.groupContainer.setWidthFull();
-        this.groupContainer.getStyle()
-                .set("flex", "1 1 auto")
-                .set("min-height", "0")
-                .set("gap", "0");
+        this.groupContainer.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.MinHeight.NONE);
+        this.groupContainer.getStyle().set("gap", "0");
 
         VerticalLayout body = new VerticalLayout(this.filterBar);
         if (this.mcpRegistryService.enabled()) body.add(buildRegistrySearch());
@@ -171,7 +169,9 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         body.setPadding(false);
         body.setSpacing(false);
         body.setSizeFull();
-        body.getStyle().set("min-height", "0").set("gap", "0").set("overflow-x", "hidden");
+        body.addClassNames(LumoUtility.MinHeight.NONE);
+        body.getStyle().set("gap", "0")
+                .set("overflow-x", "hidden");
         return body;
     }
 
@@ -349,9 +349,8 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         this.mcpServerInfoListBoxMap.put(BUILTIN_KEY, builtinBox);
 
         Span header = new Span("Built-in MCP");
-        header.getStyle()
-                .set("display", "block")
-                .set("font-weight", "var(--lumo-font-weight-semibold)")
+        header.addClassNames(LumoUtility.Display.BLOCK);
+        header.getStyle().set("font-weight", "var(--lumo-font-weight-semibold)")
                 .set("font-size", "var(--lumo-font-size-s)")
                 .set("text-transform", "uppercase")
                 .set("letter-spacing", "0.06em")
@@ -389,11 +388,9 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
 
         if (sectionCount == 0) {
             Span empty = new Span("No active MCP yet - activate one from the Inactive MCP list below.");
-            empty.getStyle()
-                    .set("display", "block")
+            empty.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+            empty.getStyle().set("display", "block")
                     .set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
-                    .set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)")
                     .set("font-style", "italic");
             body.add(empty);
         }
@@ -420,9 +417,8 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         VerticalLayout body = parentSectionBody();
 
         Span hint = new Span("Catalog and registry entries - click an item to activate.");
-        hint.getStyle()
-                .set("display", "block")
-                .set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
+        hint.addClassNames(LumoUtility.Display.BLOCK);
+        hint.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
                 .set("font-size", "var(--lumo-font-size-xs)")
                 .set("color", "var(--lumo-secondary-text-color)")
                 .set("font-style", "italic");
@@ -481,12 +477,10 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
                 .set("--vaadin-details-summary-padding", "var(--lumo-space-xs) var(--lumo-space-m)");
         if (dimmed) {
             details.addClassName("catalog-section");
-            details.getStyle()
-                    .set("margin-top", "var(--lumo-space-s)")
-                    .set("padding-top", "var(--lumo-space-xs)")
+            details.addClassNames(LumoUtility.Margin.Top.SMALL, LumoUtility.BorderRadius.SMALL);
+            details.getStyle().set("padding-top", "var(--lumo-space-xs)")
                     .set("border-top", "2px dashed var(--lumo-contrast-20pct)")
-                    .set("background", "var(--lumo-shade-5pct)")
-                    .set("border-radius", "var(--lumo-border-radius-s)");
+                    .set("background", "var(--lumo-shade-5pct)");
         }
         return details;
     }
@@ -511,7 +505,7 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
 
     private Div buildEmptyState() {
         Span title = new Span("No servers match your filters");
-        title.getStyle().set("font-weight", "500");
+        title.addClassNames(LumoUtility.FontWeight.MEDIUM);
         Paragraph hint = new Paragraph(
                 "Try a broader keyword, fewer categories or tags. Tool-name search needs the server to be activated first.");
         hint.getStyle()
@@ -521,10 +515,9 @@ public class McpServerConnectionView extends WorkspaceSidebar implements BeforeE
         Button clear = new Button("Clear filters", VaadinIcon.CLOSE_SMALL.create(), e -> this.filterBar.clear());
         clear.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
         Div empty = new Div(title, hint, clear);
-        empty.getStyle()
-                .set("padding", "var(--lumo-space-m)")
+        empty.addClassNames(LumoUtility.FlexDirection.COLUMN);
+        empty.getStyle().set("padding", "var(--lumo-space-m)")
                 .set("display", "flex")
-                .set("flex-direction", "column")
                 .set("align-items", "flex-start");
         return empty;
     }

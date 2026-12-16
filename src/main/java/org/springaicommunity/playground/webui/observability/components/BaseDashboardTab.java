@@ -23,6 +23,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.Window;
 
 public abstract class BaseDashboardTab extends VerticalLayout {
@@ -36,19 +37,20 @@ public abstract class BaseDashboardTab extends VerticalLayout {
         setSizeFull();
 
         content.setWidthFull();
-        content.getStyle().set("display", "flex").set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-m)").set("flex", "1 1 auto")
-                .set("overflow-y", "auto").set("overflow-x", "hidden")
-                .set("min-height", "0");
+        content.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.MEDIUM,
+                LumoUtility.Flex.AUTO,
+                LumoUtility.MinHeight.NONE);
+        content.getStyle().set("overflow-y", "auto")
+                .set("overflow-x", "hidden");
 
         footer.setWidthFull();
-        footer.getStyle().set("color", "var(--lumo-body-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
+        footer.addClassNames(LumoUtility.TextColor.BODY, LumoUtility.FontSize.SMALL, LumoUtility.BoxSizing.BORDER);
+        footer.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
                 .set("border-top", "1px solid var(--lumo-contrast-20pct)")
                 .set("background", "var(--lumo-contrast-5pct)")
                 .set("word-break", "break-all")
-                .set("box-sizing", "border-box")
                 .set("flex", "0 0 auto");
 
         add(content, footer);
@@ -58,12 +60,10 @@ public abstract class BaseDashboardTab extends VerticalLayout {
     protected static Div buildIntro(String text) {
         Div intro = new Div();
         intro.setText(text);
+        intro.addClassNames(LumoUtility.BorderRadius.SMALL, LumoUtility.FontSize.SMALL, LumoUtility.TextColor.BODY);
         intro.getStyle().set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                 .set("background", "var(--lumo-primary-color-10pct)")
                 .set("border-left", "3px solid var(--lumo-primary-color)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-body-text-color)")
                 .set("line-height", "1.5");
         return intro;
     }
@@ -73,7 +73,7 @@ public abstract class BaseDashboardTab extends VerticalLayout {
         panel.setPadding(false);
         panel.setSpacing(false);
         panel.setWidthFull();
-        panel.getStyle().set("gap", "var(--lumo-space-s)");
+        panel.addClassNames(LumoUtility.Gap.SMALL);
         panel.add(headerRow(VaadinIcon.GRID_BIG, "Layout"));
         Button restoreWidgets = new Button("Restore hidden widgets",
                 VaadinIcon.PLUS_SQUARE_O.create());
@@ -98,11 +98,11 @@ public abstract class BaseDashboardTab extends VerticalLayout {
 
     private HorizontalLayout headerRow(VaadinIcon icon, String text) {
         Span lbl = new Span(text);
-        lbl.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-s)");
+        lbl.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.FontSize.SMALL);
         HorizontalLayout row = new HorizontalLayout(icon.create(), lbl);
         row.setSpacing(true);
         row.setPadding(false);
-        row.getStyle().set("color", "var(--lumo-secondary-text-color)");
+        row.addClassNames(LumoUtility.TextColor.SECONDARY);
         return row;
     }
 

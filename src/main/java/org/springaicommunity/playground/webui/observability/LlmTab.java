@@ -125,7 +125,7 @@ public class LlmTab extends BaseDashboardTab {
                 "gen_ai.client.operation.duration (image and other operations)");
 
         List<LineSeries> callsSeries = new ArrayList<>();
-        String[] palette = ChartCanvas.DEFAULT_PALETTE;
+        String[] palette = DashboardPalette.SERIES;
         int idx = 0;
         List<Map.Entry<String, long[]>> entries = new ArrayList<>(s.callsByModelBuckets().entrySet());
         entries.sort((a, b) -> Long.compare(
@@ -148,7 +148,7 @@ public class LlmTab extends BaseDashboardTab {
                 "Output", DashboardData.toDouble(s.outTokens()), DashboardPalette.SUCCESS);
 
         tokensByModelChart.horizontalBarChart(new LinkedHashMap<>(s.totalTokensByModel()), DashboardPalette.PRIMARY, 8);
-        providerDonut.donutChart(new LinkedHashMap<>(s.totalCallsByProvider()), ChartCanvas.DEFAULT_PALETTE);
+        providerDonut.donutChart(new LinkedHashMap<>(s.totalCallsByProvider()), DashboardPalette.SERIES);
 
         Map<String, Long> httpByHost = new LinkedHashMap<>();
         sys.httpClientByHost.forEach((host, hs) -> httpByHost.put(host, hs.count));

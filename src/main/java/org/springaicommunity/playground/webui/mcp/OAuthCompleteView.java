@@ -28,6 +28,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.util.List;
 import java.util.regex.Pattern;
@@ -52,10 +53,9 @@ public class OAuthCompleteView extends VerticalLayout implements BeforeEnterObse
         getStyle().set("background-color", "var(--lumo-shade-5pct)");
 
         Div card = new Div();
-        card.getStyle()
-                .set("padding", "var(--lumo-space-l) var(--lumo-space-xl)")
+        card.addClassNames(LumoUtility.BorderRadius.LARGE);
+        card.getStyle().set("padding", "var(--lumo-space-l) var(--lumo-space-xl)")
                 .set("background-color", "var(--lumo-base-color)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("box-shadow", "var(--lumo-box-shadow-s)")
                 .set("text-align", "center")
                 .set("max-width", "420px");
@@ -69,10 +69,8 @@ public class OAuthCompleteView extends VerticalLayout implements BeforeEnterObse
         body.getStyle().set("margin", "var(--lumo-space-xs) 0");
 
         Paragraph note = new Paragraph("Returning to the app shortly…");
-        note.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("margin", "var(--lumo-space-m) 0 0");
+        note.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
+        note.getStyle().set("margin", "var(--lumo-space-m) 0 0");
 
         card.add(title, body, note);
         add(card);

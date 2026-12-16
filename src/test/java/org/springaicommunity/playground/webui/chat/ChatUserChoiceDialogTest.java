@@ -26,6 +26,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.server.VaadinSession;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.UserChoiceAnswer;
@@ -264,7 +265,7 @@ class ChatUserChoiceDialogTest extends SpringBrowserlessTest {
                 List.of("Line chart"),
                 List.of(ChatUserChoiceDialog.OTHER_LABEL, "Type your own answer"));
         Span description = $(Span.class, labels.getFirst()).all().getLast();
-        assertThat(description.getStyle().get("display")).isEqualTo("block");
+        assertThat(description.getClassNames()).contains(LumoUtility.Display.BLOCK);
         test(button(dialog, ChatUserChoiceDialog.SKIP_LABEL)).click();
 
         assertThat(answer.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(UserChoiceAnswer.Outcome.DISMISSED);

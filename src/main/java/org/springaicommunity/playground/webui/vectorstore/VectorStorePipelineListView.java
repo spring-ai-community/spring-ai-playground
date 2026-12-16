@@ -26,6 +26,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.vectorstore.ConfiguredKnowledgeLoader;
 import org.springaicommunity.playground.service.vectorstore.RagPipeline;
 import org.springaicommunity.playground.service.vectorstore.RagPipelineService;
@@ -69,7 +70,8 @@ public class VectorStorePipelineListView extends WorkspaceSidebar implements Bef
         this.pipelineListBox = new ListBox<>();
         this.pipelineListBox.addClassName("custom-list-box");
         this.pipelineListBox.setWidthFull();
-        this.pipelineListBox.getStyle().set("overflow-x", "hidden").set("white-space", "nowrap");
+        this.pipelineListBox.addClassNames(LumoUtility.Whitespace.NOWRAP);
+        this.pipelineListBox.getStyle().set("overflow-x", "hidden");
         this.pipelineListBox.setRenderer(new ComponentRenderer<>(pipeline -> {
             HorizontalLayout row = new HorizontalLayout();
             row.setAlignItems(Alignment.CENTER);
@@ -78,9 +80,11 @@ public class VectorStorePipelineListView extends WorkspaceSidebar implements Bef
                     .ofInstant(Instant.ofEpochMilli(pipeline.updatedAt()), ZoneId.systemDefault())
                     .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
             Span ago = new Span(formatRelative(pipeline.updatedAt()));
-            ago.getStyle().set("font-size", "var(--lumo-font-size-xxs)")
-                    .set("color", "var(--lumo-secondary-text-color)").set("margin-left", "auto")
-                    .set("white-space", "nowrap").set("flex", "none");
+            ago.addClassNames(LumoUtility.FontSize.XXSMALL,
+                    LumoUtility.TextColor.SECONDARY,
+                    LumoUtility.Whitespace.NOWRAP);
+            ago.getStyle().set("margin-left", "auto")
+                    .set("flex", "none");
             row.add(name, ago);
             if (this.knowledgeLoader.managesPipeline(pipeline.name())) {
                 ago.getStyle().remove("margin-left");

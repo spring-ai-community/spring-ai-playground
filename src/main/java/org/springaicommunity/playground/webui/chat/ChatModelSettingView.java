@@ -38,6 +38,7 @@ import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.chat.ChatExtraOptions;
 import org.springaicommunity.playground.service.chat.ChatProvider;
 import org.springaicommunity.playground.service.chat.ChatSystemPromptPresetCatalog.Preset;
@@ -105,7 +106,7 @@ public class ChatModelSettingView extends VerticalLayout {
         setPadding(false);
         setWidthFull();
         setAlignItems(FlexComponent.Alignment.STRETCH);
-        getStyle().set("gap", "var(--lumo-space-m)");
+        addClassNames(LumoUtility.Gap.MEDIUM);
 
         VerticalLayout modelSection = section("Model - " + provider.displayName());
         String model = chatOption.getModel();
@@ -135,9 +136,9 @@ public class ChatModelSettingView extends VerticalLayout {
                 row.setAlignItems(FlexComponent.Alignment.CENTER);
                 if (!modelDownloadService.isDownloaded(name)) {
                     Icon downloadIcon = VaadinIcon.DOWNLOAD.create();
+                    downloadIcon.addClassNames(LumoUtility.TextColor.SECONDARY);
                     downloadIcon.getStyle().set("width", "var(--lumo-icon-size-s)")
-                            .set("height", "var(--lumo-icon-size-s)")
-                            .set("color", "var(--lumo-secondary-text-color)");
+                            .set("height", "var(--lumo-icon-size-s)");
                     downloadIcon.getElement().setAttribute("title", "Not downloaded - downloads when applied");
                     row.add(downloadIcon);
                 }
@@ -160,8 +161,9 @@ public class ChatModelSettingView extends VerticalLayout {
             this.memoryWindowInput.setValue(extraOptions.memoryWindow());
 
         Span systemPromptLabel = new Span("System prompt");
-        systemPromptLabel.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)").set("margin-top", "var(--lumo-space-s)");
+        systemPromptLabel.addClassNames(LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Margin.Top.SMALL);
         this.systemPromptTextArea = new TextArea();
         this.systemPromptTextArea.setWidthFull();
         this.systemPromptTextArea.setMinHeight("7em");
@@ -219,8 +221,7 @@ public class ChatModelSettingView extends VerticalLayout {
 
         Span overrideCaption = new Span("Provider options (JSON) - applied last, overrides every field above. "
                 + "Example: " + provider.jsonPlaceholder());
-        overrideCaption.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)");
+        overrideCaption.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
         String existingJson = extraOptions != null ? extraOptions.providerOptionsJson() : null;
         this.providerOptionsJsonEditor = new JsonEditorWrapper();
         this.providerOptionsJsonEditor.setWidthFull();
@@ -231,7 +232,7 @@ public class ChatModelSettingView extends VerticalLayout {
                 this.providerOptionsJsonEditor);
         advancedContent.setPadding(false);
         advancedContent.setSpacing(false);
-        advancedContent.getStyle().set("gap", "var(--lumo-space-s)");
+        advancedContent.addClassNames(LumoUtility.Gap.SMALL);
         Details advanced = new Details("Advanced", advancedContent);
         advanced.addThemeVariants(DetailsVariant.FILLED);
         advanced.setWidthFull();
@@ -241,14 +242,15 @@ public class ChatModelSettingView extends VerticalLayout {
 
     private static VerticalLayout section(String title) {
         Span label = new Span(title);
-        label.getStyle().set("font-size", "var(--lumo-font-size-xxs)").set("font-weight", "600")
-                .set("text-transform", "uppercase").set("letter-spacing", "0.05em")
+        label.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.TextTransform.UPPERCASE);
+        label.getStyle().set("font-size", "var(--lumo-font-size-xxs)")
+                .set("letter-spacing", "0.05em")
                 .set("color", "var(--lumo-secondary-text-color)");
         VerticalLayout box = new VerticalLayout(label);
         box.setPadding(false);
         box.setSpacing(false);
         box.setWidthFull();
-        box.getStyle().set("gap", "var(--lumo-space-xs)");
+        box.addClassNames(LumoUtility.Gap.XSMALL);
         return box;
     }
 
@@ -313,9 +315,8 @@ public class ChatModelSettingView extends VerticalLayout {
         this.presetToolGapPanel.setSpacing(false);
         this.presetToolGapPanel.setWidthFull();
         this.presetToolGapPanel.setVisible(false);
-        this.presetToolGapPanel.getStyle().set("gap", "var(--lumo-space-xs)")
-                .set("border", "1px solid var(--lumo-error-color-50pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
+        this.presetToolGapPanel.addClassNames(LumoUtility.Gap.XSMALL, LumoUtility.BorderRadius.MEDIUM);
+        this.presetToolGapPanel.getStyle().set("border", "1px solid var(--lumo-error-color-50pct)")
                 .set("background", "var(--lumo-error-color-10pct)")
                 .set("padding", "var(--lumo-space-s)");
     }
@@ -324,7 +325,7 @@ public class ChatModelSettingView extends VerticalLayout {
         this.presetToolChips.setFlexWrap(FlexLayout.FlexWrap.WRAP);
         this.presetToolChips.setWidthFull();
         this.presetToolChips.setVisible(false);
-        this.presetToolChips.getStyle().set("gap", "var(--lumo-space-xs)").set("align-items", "center");
+        this.presetToolChips.addClassNames(LumoUtility.Gap.XSMALL, LumoUtility.AlignItems.CENTER);
     }
 
     private void refreshPresetToolChips() {
@@ -332,7 +333,8 @@ public class ChatModelSettingView extends VerticalLayout {
         this.presetToolChips.setVisible(!this.activePresetTools.isEmpty());
         if (this.activePresetTools.isEmpty()) return;
         Span label = new Span("Activates tools");
-        label.getStyle().set("width", "100%").set("font-size", "var(--lumo-font-size-xs)")
+        label.addClassNames(LumoUtility.Width.FULL);
+        label.getStyle().set("font-size", "var(--lumo-font-size-xs)")
                 .set("color", "var(--lumo-secondary-text-color)");
         this.presetToolChips.add(label);
         for (String tool : this.activePresetTools) {
@@ -343,8 +345,9 @@ public class ChatModelSettingView extends VerticalLayout {
 
     private static Span presetToolChip(String tool, boolean needsKey) {
         Span chip = new Span(needsKey ? tool + " (key)" : tool);
-        chip.getStyle().set("font-size", "var(--lumo-font-size-xs)").set("border-radius", "999px")
-                .set("padding", "0.1em 0.7em").set("white-space", "nowrap");
+        chip.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.Whitespace.NOWRAP);
+        chip.getStyle().set("border-radius", "999px")
+                .set("padding", "0.1em 0.7em");
         if (needsKey)
             chip.getStyle().set("background", "var(--lumo-warning-color-10pct)")
                     .set("color", "var(--lumo-warning-text-color)");
@@ -376,20 +379,19 @@ public class ChatModelSettingView extends VerticalLayout {
 
     private static Span presetGapHeading() {
         Span heading = new Span("These tools need an API key and can't be set up - Apply is blocked:");
-        heading.getStyle().set("color", "var(--lumo-error-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)").set("font-weight", "600");
+        heading.addClassNames(LumoUtility.TextColor.ERROR, LumoUtility.FontSize.SMALL, LumoUtility.FontWeight.SEMIBOLD);
         return heading;
     }
 
     private static Span presetGapLine(String tool, List<String> keys) {
         Span line = new Span(tool + " - missing " + String.join(", ", keys));
-        line.getStyle().set("color", "var(--lumo-error-text-color)").set("font-size", "var(--lumo-font-size-s)");
+        line.addClassNames(LumoUtility.TextColor.ERROR, LumoUtility.FontSize.SMALL);
         return line;
     }
 
     private static HorizontalLayout presetGapHint() {
         Span hint = new Span("Add the key(s) in Tool Studio, or pick a preset that doesn't need them.");
-        hint.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-xs)");
+        hint.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
         Button open = new Button("Open Tool Studio", VaadinIcon.EXTERNAL_LINK.create(),
                 event -> UI.getCurrent().navigate("tool-studio"));
         open.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
@@ -496,7 +498,7 @@ public class ChatModelSettingView extends VerticalLayout {
 
     private Component presetItem(Preset preset) {
         Span name = new Span(preset.displayName());
-        name.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-s)");
+        name.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.FontSize.SMALL);
         VerticalLayout item = new VerticalLayout(name);
         item.setPadding(false);
         item.setSpacing(false);
@@ -505,10 +507,13 @@ public class ChatModelSettingView extends VerticalLayout {
         String description = preset.description();
         if (description != null && !description.isBlank()) {
             Span desc = new Span(description);
-            desc.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)").set("white-space", "nowrap")
-                    .set("overflow", "hidden").set("text-overflow", "ellipsis")
-                    .set("max-width", "32em").set("display", "block");
+            desc.addClassNames(LumoUtility.FontSize.XSMALL,
+                    LumoUtility.TextColor.SECONDARY,
+                    LumoUtility.Whitespace.NOWRAP,
+                    LumoUtility.Overflow.HIDDEN,
+                    LumoUtility.TextOverflow.ELLIPSIS,
+                    LumoUtility.Display.BLOCK);
+            desc.getStyle().set("max-width", "32em");
             item.add(desc);
         }
         item.getElement().setAttribute("title",

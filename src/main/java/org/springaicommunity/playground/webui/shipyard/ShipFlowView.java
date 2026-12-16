@@ -35,6 +35,7 @@ import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.chat.ChatService.RagSource;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService.ExportResult;
@@ -218,8 +219,9 @@ public class ShipFlowView extends Div {
         suggest.addThemeVariants(ButtonVariant.LUMO_SMALL);
         suggest.setAriaLabel("Suggest knowledge");
         suggest.setTooltipText("Pick one search tool per pipeline, plus the documents no pipeline covers");
-        this.suggestionNote.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)").set("white-space", "pre-wrap");
+        this.suggestionNote.addClassNames(LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Whitespace.PRE_WRAP);
         HorizontalLayout knowledgeActions = new HorizontalLayout(suggest, openVectorDatabase);
         knowledgeActions.setAlignItems(HorizontalLayout.Alignment.CENTER);
         this.knowledgeDialog.add(this.knowledgeGroup, knowledgeActions, this.suggestionNote);
@@ -287,12 +289,12 @@ public class ShipFlowView extends Div {
         this.shipButton.addClickListener(e -> ship());
         this.advanced.setWidthFull();
         this.advanced.add(advancedBody());
+        this.pathPreview.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Display.BLOCK);
         this.pathPreview.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("display", "block")
                 .set("margin-bottom", "var(--lumo-space-s)");
-        this.toolCount.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        this.toolCount.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
     }
 
     private void applyPrefill(ShipRequest prefill) {
@@ -335,17 +337,18 @@ public class ShipFlowView extends Div {
         topBar.getStyle().set("margin-bottom", "var(--lumo-space-m)");
 
         Span whatGoesInLead = new Span("Everything this server exposes, exactly as MCP clients will see it.");
-        whatGoesInLead.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)").set("display", "block")
-                .set("margin-bottom", "var(--lumo-space-s)");
+        whatGoesInLead.addClassNames(LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Display.BLOCK);
+        whatGoesInLead.getStyle().set("margin-bottom", "var(--lumo-space-s)");
         HorizontalLayout addButtons = new HorizontalLayout(addButton("Your tools", this.customDialog),
                 addButton("Built-in", this.builtInDialog), addButton("Proxied", this.proxiedDialog),
                 addButton("Knowledge", this.knowledgeDialog));
-        addButtons.getStyle().set("gap", "var(--lumo-space-xs)").set("flex-wrap", "wrap")
-                .set("margin-bottom", "var(--lumo-space-s)");
+        addButtons.addClassNames(LumoUtility.Gap.XSMALL, LumoUtility.FlexWrap.WRAP);
+        addButtons.getStyle().set("margin-bottom", "var(--lumo-space-s)");
         this.shippedToolRows.setWidthFull();
-        this.shippedToolRows.getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)").set("overflow", "hidden");
+        this.shippedToolRows.addClassNames(LumoUtility.BorderRadius.LARGE, LumoUtility.Overflow.HIDDEN);
+        this.shippedToolRows.getStyle().set("border", "1px solid var(--lumo-contrast-10pct)");
         VerticalLayout form = new VerticalLayout(
                 sectionHeader("What goes in"), whatGoesInLead, addButtons, this.shippedToolRows, this.toolCount,
                 sectionHeader("Name it"), this.nameField, this.pathPreview, this.versionField,
@@ -373,10 +376,13 @@ public class ShipFlowView extends Div {
 
     private Component sectionHeader(String label) {
         Span span = new Span(label);
-        span.getStyle().set("font-size", "var(--lumo-font-size-xs)").set("font-weight", "700")
-                .set("text-transform", "uppercase").set("letter-spacing", "0.05em")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs)").set("display", "block");
+        span.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextTransform.UPPERCASE,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Display.BLOCK);
+        span.getStyle().set("font-weight", "700")
+                .set("letter-spacing", "0.05em")
+                .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs)");
         return span;
     }
 
@@ -409,9 +415,8 @@ public class ShipFlowView extends Div {
         report.warnings().forEach(warning -> this.issueSlot.add(issueLine(warning, false)));
         if (blockers.isEmpty()) {
             Span ready = new Span("Ready to ship");
-            ready.getStyle().set("color", "var(--lumo-success-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)").set("display", "block")
-                    .set("margin-top", "var(--lumo-space-s)");
+            ready.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.Display.BLOCK, LumoUtility.Margin.Top.SMALL);
+            ready.getStyle().set("color", "var(--lumo-success-text-color)");
             this.issueSlot.add(ready);
         }
     }
@@ -449,8 +454,10 @@ public class ShipFlowView extends Div {
         if (tools.isEmpty()) {
             Span empty = new Span("Nothing added yet. Add your Local Pass tools, built-in tools, proxied "
                     + "external tools or knowledge.");
-            empty.getStyle().set("display", "block").set("padding", "var(--lumo-space-m)")
-                    .set("font-size", "var(--lumo-font-size-s)").set("color", "var(--lumo-secondary-text-color)");
+            empty.addClassNames(LumoUtility.Display.BLOCK,
+                    LumoUtility.Padding.MEDIUM,
+                    LumoUtility.FontSize.SMALL,
+                    LumoUtility.TextColor.SECONDARY);
             this.shippedToolRows.add(empty);
             return;
         }
@@ -461,15 +468,19 @@ public class ShipFlowView extends Div {
         Span kind = ShipyardVisuals.kindBadge(tool.kind().name());
         kind.setWidth("5.5em");
         Span name = new Span(tool.name());
+        name.addClassNames(LumoUtility.FontSize.SMALL);
         name.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)").set("flex", "none");
+                .set("flex", "none");
         Span description = new Span(Objects.requireNonNullElse(tool.description(), ""));
-        description.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)").set("overflow", "hidden")
-                .set("text-overflow", "ellipsis").set("white-space", "nowrap").set("min-width", "0");
+        description.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP,
+                LumoUtility.MinWidth.NONE);
         Span risk = new Span(tool.riskLabel());
-        risk.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("flex", "none");
+        risk.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+        risk.getStyle().set("flex", "none");
         Button remove = new Button(VaadinIcon.CLOSE_SMALL.create(), e -> remove(tool));
         remove.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
         remove.setAriaLabel("Remove " + tool.name());
@@ -492,8 +503,8 @@ public class ShipFlowView extends Div {
         row.setWidthFull();
         row.setAlignItems(HorizontalLayout.Alignment.CENTER);
         row.expand(description);
-        row.getStyle().set("gap", "var(--lumo-space-s)").set("padding", "var(--lumo-space-xs) var(--lumo-space-m)")
-                .set("box-sizing", "border-box");
+        row.addClassNames(LumoUtility.Gap.SMALL, LumoUtility.BoxSizing.BORDER);
+        row.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-m)");
         Div block = new Div(row);
         if (expanded) block.add(knowledgePanel(knowledge.get(), tool.name()));
         block.getStyle().set("border-bottom", "1px solid var(--lumo-contrast-5pct)");
@@ -529,8 +540,9 @@ public class ShipFlowView extends Div {
         queryField.setValueChangeMode(ValueChangeMode.EAGER);
         queryField.addValueChangeListener(e -> this.tryQueries.put(current.sourceId(), e.getValue()));
         Div results = new Div();
-        results.getStyle().set("font-size", "var(--lumo-font-size-s)").set("white-space", "pre-wrap")
-                .set("max-height", "320px").set("overflow-y", "auto");
+        results.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.Whitespace.PRE_WRAP);
+        results.getStyle().set("max-height", "320px")
+                .set("overflow-y", "auto");
         renderTryResults(results, current.sourceId());
         Button run = new Button("Run", VaadinIcon.PLAY.create(), e -> {
             this.tryResults.put(current.sourceId(), trySearch(current, queryField.getValue()));
@@ -614,7 +626,8 @@ public class ShipFlowView extends Div {
         if (lines == null) return;
         lines.forEach(line -> {
             Span excerpt = new Span(line);
-            excerpt.getStyle().set("display", "block").set("padding", "var(--lumo-space-xs) 0")
+            excerpt.addClassNames(LumoUtility.Display.BLOCK);
+            excerpt.getStyle().set("padding", "var(--lumo-space-xs) 0")
                     .set("border-top", "1px solid var(--lumo-contrast-10pct)");
             results.add(excerpt);
         });
@@ -707,7 +720,7 @@ public class ShipFlowView extends Div {
 
     private static Component needLine(String label, String value) {
         Span strong = new Span(label);
-        strong.getStyle().set("font-weight", "600");
+        strong.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         Span line = new Span(strong, new Span(" · " + value));
         line.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-s)")
                 .set("padding", "1px 0");
@@ -720,11 +733,11 @@ public class ShipFlowView extends Div {
 
         Div avatar = ShipyardVisuals.serverAvatar(name, ShipyardVisuals.AvatarSize.PREVIEW);
         Span title = new Span(name);
-        title.getStyle().set("font-weight", "700").set("font-size", "var(--lumo-font-size-l)")
-                .set("display", "block");
+        title.addClassNames(LumoUtility.Display.BLOCK);
+        title.getStyle().set("font-weight", "700")
+                .set("font-size", "var(--lumo-font-size-l)");
         Span subtitle = new Span("v" + request.version() + " · not shipped yet");
-        subtitle.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)").set("display", "block");
+        subtitle.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL, LumoUtility.Display.BLOCK);
         HorizontalLayout top = new HorizontalLayout(avatar, new Div(title, subtitle));
         top.setAlignItems(HorizontalLayout.Alignment.CENTER);
 
@@ -732,8 +745,8 @@ public class ShipFlowView extends Div {
                 ShipyardVisuals.badge(ShipyardVisuals.toolCount(report.tools().size())),
                 ShipyardVisuals.badge(ShipyardVisuals.modelBadge(request.models())),
                 ShipyardVisuals.badge(transportBadge(request)));
-        chips.getStyle().set("gap", "var(--lumo-space-xs)").set("flex-wrap", "wrap")
-                .set("margin", "var(--lumo-space-s) 0");
+        chips.addClassNames(LumoUtility.Gap.XSMALL, LumoUtility.FlexWrap.WRAP);
+        chips.getStyle().set("margin", "var(--lumo-space-s) 0");
 
         Div tools = new Div();
         for (ShippedTool tool : report.tools()) {
@@ -744,9 +757,10 @@ public class ShipFlowView extends Div {
         }
 
         Span endpointLabel = new Span("Will listen on");
-        endpointLabel.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("display", "block")
-                .set("margin-top", "var(--lumo-space-s)");
+        endpointLabel.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Display.BLOCK,
+                LumoUtility.Margin.Top.SMALL);
         Span endpoint = new Span("port " + request.effectiveHttpPort() + " at /mcp");
         endpoint.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
                 .set("font-size", "var(--lumo-font-size-xs)").set("display", "block");
@@ -755,8 +769,8 @@ public class ShipFlowView extends Div {
                 endpoint);
         card.setPadding(true);
         card.setSpacing(false);
+        card.addClassNames(LumoUtility.BorderRadius.LARGE);
         card.getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("background", "var(--lumo-base-color)");
 
         Span caption = new Span("Server preview");
@@ -835,13 +849,13 @@ public class ShipFlowView extends Div {
         heading.getStyle().set("margin", "var(--lumo-space-s) 0 var(--lumo-space-xs)");
         Span lead = new Span("The bundle is in " + bundleDir + ". Run it on this machine or a remote Docker "
                 + "target to get a live endpoint and connect commands.");
-        lead.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)").set("display", "block")
-                .set("max-width", "62ch");
+        lead.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL, LumoUtility.Display.BLOCK);
+        lead.getStyle().set("max-width", "62ch");
         Span endpoint = new Span("Will listen on port " + hostPort + " at /mcp");
+        endpoint.addClassNames(LumoUtility.Margin.Top.SMALL);
         endpoint.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)").set("display", "block")
-                .set("margin-top", "var(--lumo-space-s)");
+                .set("font-size", "var(--lumo-font-size-s)")
+                .set("display", "block");
 
         Button run = new Button("Run", VaadinIcon.PLAY.create(), e -> onRun.run());
         run.addThemeVariants(ButtonVariant.LUMO_PRIMARY);

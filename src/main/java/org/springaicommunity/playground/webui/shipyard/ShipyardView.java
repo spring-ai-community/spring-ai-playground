@@ -35,6 +35,7 @@ import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.ConnectionSnippetService;
@@ -216,8 +217,7 @@ public class ShipyardView extends ContentWorkspaceView {
 
     private Div declaredCard(String name, String problem) {
         Span title = new Span(name);
-        title.getStyle().set("font-weight", "600").set("display", "block")
-                .set("font-size", "var(--lumo-font-size-s)");
+        title.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.Display.BLOCK, LumoUtility.FontSize.SMALL);
         Span summary = new Span("Declared in configuration, " + problem);
         summary.getStyle().set("font-size", "var(--lumo-font-size-xs)")
                 .set("color", "var(--lumo-error-text-color)").set("display", "block");
@@ -237,8 +237,7 @@ public class ShipyardView extends ContentWorkspaceView {
                 ShipyardVisuals.AvatarSize.SIDEBAR);
 
         Span name = new Span(entry.name());
-        name.getStyle().set("font-weight", "600").set("display", "block")
-                .set("font-size", "var(--lumo-font-size-s)");
+        name.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.Display.BLOCK, LumoUtility.FontSize.SMALL);
         Span summary = new Span(ShipyardVisuals.toolCount(entry.manifest().contents().toolCount()) + " · v"
                 + entry.manifest().server().version()
                 + (outOfDate ? " · out of date" : ""));
@@ -247,8 +246,7 @@ public class ShipyardView extends ContentWorkspaceView {
         Div text = new Div(name, summary);
         if (problem != null) {
             Span warning = new Span(problem);
-            warning.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-error-text-color)").set("display", "block");
+            warning.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.ERROR, LumoUtility.Display.BLOCK);
             text.add(warning);
         }
 
@@ -259,7 +257,7 @@ public class ShipyardView extends ContentWorkspaceView {
         Icon openIcon = VaadinIcon.EXTERNAL_LINK.create();
         openIcon.setSize("var(--lumo-icon-size-s)");
         Anchor openConsole = ConsoleLinks.launch(entry.name(), openIcon);
-        openConsole.getStyle().set("display", "flex").set("color", "var(--lumo-primary-text-color)");
+        openConsole.addClassNames(LumoUtility.Display.FLEX, LumoUtility.TextColor.PRIMARY);
         openConsole.setTitle(ConsoleLinks.OPEN_LABEL);
         this.consoleControls.put(entry.name(), new ConsoleControl(stateDot, openConsole));
         HorizontalLayout row = new HorizontalLayout(avatar, text, stateDot, openConsole);
@@ -302,7 +300,7 @@ public class ShipyardView extends ContentWorkspaceView {
     private ServerPageView serverPage(BundleEntry entry) {
         ShipyardService.ServerState state = this.shipyardService.state(entry.name());
         Span testResult = new Span();
-        testResult.getStyle().set("font-size", "var(--lumo-font-size-s)");
+        testResult.addClassNames(LumoUtility.FontSize.SMALL);
 
         ServerPageView.Actions actions = new ServerPageView.Actions(
                 () -> openRunPlan(entry),

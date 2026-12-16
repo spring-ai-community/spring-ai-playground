@@ -24,6 +24,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
@@ -103,10 +104,9 @@ public class RootsTab extends VerticalLayout {
         row.getStyle().set("gap", "0.6em");
         Div card = new Div(InspectorHelpers.simpleSectionLabel("Add Root"), row);
         card.setWidthFull();
-        card.getStyle()
-                .set("padding", "0.8em 1em")
+        card.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+        card.getStyle().set("padding", "0.8em 1em")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("background-color", "var(--lumo-base-color)");
         return card;
     }

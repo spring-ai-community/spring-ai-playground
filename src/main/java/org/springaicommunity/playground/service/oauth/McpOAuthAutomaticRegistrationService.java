@@ -187,7 +187,7 @@ public class McpOAuthAutomaticRegistrationService implements ApplicationListener
         return this.registrationLocks.size();
     }
 
-    List<String> redirectUris(String registrationId) {
+    public List<String> redirectUris(String registrationId) {
         List<String> hosts = new ArrayList<>(LOOPBACK_REDIRECT_HOSTS);
         if (StringUtils.hasText(this.serverAddress) && !WILDCARD_ADDRESSES.contains(this.serverAddress)
                 && !hosts.contains(this.serverAddress)) {

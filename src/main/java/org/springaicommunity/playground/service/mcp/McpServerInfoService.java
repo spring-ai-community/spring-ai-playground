@@ -408,6 +408,10 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         return this.automaticOAuthRegistration.registeredClient(OAuthClientRegistrations.registrationId(server));
     }
 
+    public List<String> oauthRedirectUris(String registrationId) {
+        return this.automaticOAuthRegistration.redirectUris(registrationId);
+    }
+
     public Optional<McpOAuthAutomaticClient> registerOAuthClientAgain(McpServerInfo server) {
         this.automaticOAuthRegistration.forget(OAuthClientRegistrations.registrationId(server));
         syncOAuthRegistration(server);

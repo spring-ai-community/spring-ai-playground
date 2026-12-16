@@ -48,7 +48,8 @@ import java.util.regex.Pattern;
 public class DockerCliService {
 
     private static final Logger logger = LoggerFactory.getLogger(DockerCliService.class);
-    private static final Pattern HOST_PORT_PATTERN = Pattern.compile(":(\\d+)->8282/tcp");
+    private static final Pattern HOST_PORT_PATTERN =
+            Pattern.compile(":(\\d+)->" + BundleExportService.CONTAINER_HTTP_PORT + "/tcp");
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration COMPOSE_TIMEOUT = Duration.ofMinutes(10);

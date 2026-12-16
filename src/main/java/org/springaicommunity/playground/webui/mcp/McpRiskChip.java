@@ -19,6 +19,7 @@ import com.vaadin.flow.component.HtmlContainer;
 import com.vaadin.flow.component.Tag;
 import com.vaadin.flow.component.shared.Tooltip;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
+import org.springaicommunity.playground.webui.common.UiPalette;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -112,12 +113,12 @@ public class McpRiskChip extends HtmlContainer {
 
     private static Map<RiskLevel, ChipStyle> buildStyles() {
         Map<RiskLevel, ChipStyle> styles = new LinkedHashMap<>();
-        styles.put(RiskLevel.L0, new ChipStyle("#1b5e20", "#ffffff"));
-        styles.put(RiskLevel.L1, new ChipStyle("#2e7d32", "#ffffff"));
-        styles.put(RiskLevel.L2, new ChipStyle("#9ccc65", "#1b1b1b"));
-        styles.put(RiskLevel.L3, new ChipStyle("#fdd835", "#1b1b1b"));
-        styles.put(RiskLevel.L4, new ChipStyle("#fb8c00", "#ffffff"));
-        styles.put(RiskLevel.L5, new ChipStyle("#e53935", "#ffffff"));
+        styles.put(RiskLevel.L0, new ChipStyle(UiPalette.RISK_CHIP_L0, UiPalette.RISK_CHIP_TEXT_LIGHT));
+        styles.put(RiskLevel.L1, new ChipStyle(UiPalette.RISK_CHIP_L1, UiPalette.RISK_CHIP_TEXT_LIGHT));
+        styles.put(RiskLevel.L2, new ChipStyle(UiPalette.RISK_CHIP_L2, UiPalette.RISK_CHIP_TEXT_DARK));
+        styles.put(RiskLevel.L3, new ChipStyle(UiPalette.RISK_CHIP_L3, UiPalette.RISK_CHIP_TEXT_DARK));
+        styles.put(RiskLevel.L4, new ChipStyle(UiPalette.RISK_CHIP_L4, UiPalette.RISK_CHIP_TEXT_LIGHT));
+        styles.put(RiskLevel.L5, new ChipStyle(UiPalette.RISK_CHIP_L5, UiPalette.RISK_CHIP_TEXT_LIGHT));
         return styles;
     }
 }

@@ -185,9 +185,9 @@ public class TokensAndCostTab extends BaseDashboardTab {
         cost.providerCost().forEach((provider, providerTotal) -> providerCostDouble.put(provider,
                 currencyService.convertFromUsd(providerTotal).doubleValue()));
         if (providerCostDouble.values().stream().allMatch(providerTotal -> providerTotal == 0.0)) {
-            costByProvider.donutChart(s.totalCallsByProvider(), ChartCanvas.DEFAULT_PALETTE);
+            costByProvider.donutChart(s.totalCallsByProvider(), DashboardPalette.SERIES);
         } else {
-            costByProvider.donutChartDecimal(providerCostDouble, ChartCanvas.DEFAULT_PALETTE, activeSymbol);
+            costByProvider.donutChartDecimal(providerCostDouble, DashboardPalette.SERIES, activeSymbol);
         }
 
         Map<String, Double> costByModelDouble = new LinkedHashMap<>();

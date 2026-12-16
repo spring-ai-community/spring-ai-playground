@@ -39,6 +39,7 @@ import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.chat.ChatSystemPromptPresetCatalog.Preset;
 import org.springaicommunity.playground.service.chat.ChatSystemPromptPresetCatalog.PresetKind;
 import org.springaicommunity.playground.service.chat.ChatSystemPromptPresetService;
@@ -164,16 +165,16 @@ public class PromptLibraryDialog extends Dialog {
         Span title = new Span(label);
         title.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-s)");
         Span count = new Span(String.valueOf(presets.size()));
-        count.getStyle().set("font-size", "var(--lumo-font-size-xxs)")
-                .set("background", "var(--lumo-contrast-10pct)").set("border-radius", "999px")
-                .set("padding", "0 0.6em").set("color", "var(--lumo-secondary-text-color)");
+        count.addClassNames(LumoUtility.FontSize.XXSMALL, LumoUtility.TextColor.SECONDARY);
+        count.getStyle().set("background", "var(--lumo-contrast-10pct)")
+                .set("border-radius", "999px")
+                .set("padding", "0 0.6em");
         Span hintSpan = new Span(hint);
-        hintSpan.getStyle().set("font-size", "var(--lumo-font-size-xxs)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        hintSpan.addClassNames(LumoUtility.FontSize.XXSMALL, LumoUtility.TextColor.SECONDARY);
         HorizontalLayout summary = new HorizontalLayout(title, count, hintSpan);
         summary.setAlignItems(FlexComponent.Alignment.CENTER);
         summary.setSpacing(false);
-        summary.getStyle().set("gap", "var(--lumo-space-s)");
+        summary.addClassNames(LumoUtility.Gap.SMALL);
 
         VerticalLayout items = new VerticalLayout();
         items.setPadding(false);
@@ -189,14 +190,16 @@ public class PromptLibraryDialog extends Dialog {
 
     private Component listItem(Preset preset) {
         Span name = new Span(preset.displayName());
-        name.getStyle().set("overflow", "hidden").set("text-overflow", "ellipsis").set("white-space", "nowrap");
+        name.addClassNames(LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP);
         HorizontalLayout item = new HorizontalLayout(name);
         item.setWidthFull();
         item.setAlignItems(FlexComponent.Alignment.CENTER);
         item.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
-        item.getStyle().set("padding", "0.35em 0.7em").set("cursor", "pointer")
-                .set("font-size", "var(--lumo-font-size-s)").set("box-sizing", "border-box")
-                .set("border-radius", "var(--lumo-border-radius-m)");
+        item.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.BoxSizing.BORDER, LumoUtility.BorderRadius.MEDIUM);
+        item.getStyle().set("padding", "0.35em 0.7em")
+                .set("cursor", "pointer");
         if (preset.isTemplate()) item.add(badge("{{ }}"));
         if (StringUtils.hasText(preset.description()))
             item.getElement().setAttribute("title", preset.description());
@@ -278,19 +281,24 @@ public class PromptLibraryDialog extends Dialog {
 
     private Component highlightedTemplateText(String prompt) {
         Div box = new Div();
+        box.addClassNames(LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.Whitespace.PRE_WRAP,
+                LumoUtility.Width.FULL,
+                LumoUtility.BoxSizing.BORDER);
         box.getStyle().set("background", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)").set("padding", "0.7em 0.9em")
-                .set("font-size", "var(--lumo-font-size-s)").set("white-space", "pre-wrap")
-                .set("line-height", "1.55").set("width", "100%").set("box-sizing", "border-box");
+                .set("padding", "0.7em 0.9em")
+                .set("line-height", "1.55");
         Matcher matcher = VARIABLE_TOKEN_PATTERN.matcher(prompt);
         int last = 0;
         while (matcher.find()) {
             if (matcher.start() > last) box.add(new Span(prompt.substring(last, matcher.start())));
             Span token = new Span(matcher.group());
+            token.addClassNames(LumoUtility.TextColor.PRIMARY,
+                    LumoUtility.BorderRadius.SMALL,
+                    LumoUtility.FontWeight.SEMIBOLD);
             token.getStyle().set("background", "var(--lumo-primary-color-10pct)")
-                    .set("color", "var(--lumo-primary-text-color)")
-                    .set("border-radius", "var(--lumo-border-radius-s)").set("padding", "0 0.25em")
-                    .set("font-weight", "600");
+                    .set("padding", "0 0.25em");
             box.add(token);
             last = matcher.end();
         }
@@ -515,7 +523,7 @@ public class PromptLibraryDialog extends Dialog {
 
         FlexLayout tags = new FlexLayout();
         tags.setFlexWrap(FlexLayout.FlexWrap.WRAP);
-        tags.getStyle().set("gap", "var(--lumo-space-xs)");
+        tags.addClassNames(LumoUtility.Gap.XSMALL);
         Runnable updateTags = () -> {
             tags.removeAll();
             for (VariableSpec spec : this.templateRenderer.variableSpecs(promptArea.getValue()))
@@ -626,7 +634,8 @@ public class PromptLibraryDialog extends Dialog {
 
     private HorizontalLayout titleRow(Preset preset, Span kindBadge) {
         Span name = new Span(preset.displayName());
-        name.getStyle().set("font-size", "var(--lumo-font-size-l)").set("font-weight", "600");
+        name.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+        name.getStyle().set("font-size", "var(--lumo-font-size-l)");
         HorizontalLayout row = new HorizontalLayout(name);
         row.setAlignItems(FlexComponent.Alignment.CENTER);
         row.setWidthFull();
@@ -638,8 +647,7 @@ public class PromptLibraryDialog extends Dialog {
     private void addDescription(Preset preset) {
         if (!StringUtils.hasText(preset.description())) return;
         Span description = new Span(preset.description());
-        description.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        description.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
         this.detailPanel.add(description);
     }
 
@@ -647,7 +655,7 @@ public class PromptLibraryDialog extends Dialog {
         if (preset.tools().isEmpty()) return;
         FlexLayout chips = new FlexLayout();
         chips.setFlexWrap(FlexLayout.FlexWrap.WRAP);
-        chips.getStyle().set("gap", "var(--lumo-space-xs)");
+        chips.addClassNames(LumoUtility.Gap.XSMALL);
         boolean allReady = true;
         for (String tool : preset.tools()) {
             ToolReadiness readiness = this.toolReadiness.apply(tool);
@@ -657,8 +665,8 @@ public class PromptLibraryDialog extends Dialog {
         this.detailPanel.add(sectionLabel("Required tools"), chips);
         if (!allReady) {
             Span hint = new Span("Some tools are not ready - activate, expose, or add their API keys in Tool Studio.");
-            hint.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-xs)");
+            hint.addClassNames(LumoUtility.FontSize.XSMALL);
+            hint.getStyle().set("color", "var(--lumo-secondary-text-color)");
             Button open = new Button("Open Tool Studio", VaadinIcon.EXTERNAL_LINK.create(), event -> {
                 close();
                 UI.getCurrent().navigate("tool-studio");
@@ -673,8 +681,7 @@ public class PromptLibraryDialog extends Dialog {
                     + " inside the working directory (default ~/spring-ai-playground/workspace). Call"
                     + " listAllowedDirectories to see the exact roots, or change the working directory via"
                     + " spring.ai.playground.tool-studio.fs.base-path.");
-            fsNote.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-xs)");
+            fsNote.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
             this.detailPanel.add(fsNote);
         }
     }
@@ -686,8 +693,9 @@ public class PromptLibraryDialog extends Dialog {
             case NEEDS_SETUP -> tool + " (key)";
             case NOT_ENABLED -> tool + " (off)";
         });
-        chip.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("border-radius", "999px").set("padding", "0.1em 0.7em").set("white-space", "nowrap");
+        chip.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.Whitespace.NOWRAP);
+        chip.getStyle().set("border-radius", "999px")
+                .set("padding", "0.1em 0.7em");
         switch (readiness) {
             case READY -> chip.getStyle().set("background", "var(--lumo-success-color-10pct)")
                     .set("color", "var(--lumo-success-text-color)");
@@ -727,10 +735,12 @@ public class PromptLibraryDialog extends Dialog {
 
     private Span badge(String text) {
         Span badge = new Span(text);
-        badge.getStyle().set("font-size", "var(--lumo-font-size-xxs)")
-                .set("border", "1px solid var(--lumo-primary-color)").set("color", "var(--lumo-primary-color)")
-                .set("border-radius", "var(--lumo-border-radius-s)").set("padding", "0 0.4em")
-                .set("white-space", "nowrap");
+        badge.addClassNames(LumoUtility.FontSize.XXSMALL,
+                LumoUtility.BorderRadius.SMALL,
+                LumoUtility.Whitespace.NOWRAP);
+        badge.getStyle().set("border", "1px solid var(--lumo-primary-color)")
+                .set("color", "var(--lumo-primary-color)")
+                .set("padding", "0 0.4em");
         return badge;
     }
 
@@ -741,9 +751,11 @@ public class PromptLibraryDialog extends Dialog {
 
     private Span sectionLabel(String text) {
         Span label = new Span(text);
-        label.getStyle().set("font-size", "var(--lumo-font-size-xxs)").set("font-weight", "600")
-                .set("text-transform", "uppercase").set("letter-spacing", "0.05em")
-                .set("color", "var(--lumo-secondary-text-color)");
+        label.addClassNames(LumoUtility.FontSize.XXSMALL,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextTransform.UPPERCASE,
+                LumoUtility.TextColor.SECONDARY);
+        label.getStyle().set("letter-spacing", "0.05em");
         return label;
     }
 

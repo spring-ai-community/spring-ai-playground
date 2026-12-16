@@ -21,6 +21,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.secret.SecretValues;
 
 import java.util.Map;
@@ -47,7 +48,8 @@ public class StaticVariableForm extends HorizontalLayout {
         setSpacing(true);
 
         this.indexLabel.setWidth("30px");
-        this.indexLabel.getStyle().set("text-align", "right").set("font-weight", "500");
+        this.indexLabel.addClassNames(LumoUtility.FontWeight.MEDIUM);
+        this.indexLabel.getStyle().set("text-align", "right");
         updateIndex(index);
 
         this.keyField.setPlaceholder("variableName");

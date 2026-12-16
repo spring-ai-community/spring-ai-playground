@@ -27,6 +27,7 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.shared.Tooltip;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 public final class DashboardLayout {
 
@@ -55,13 +56,13 @@ public final class DashboardLayout {
 
     public static Span kpiGroupHeader(String text) {
         Span s = new Span(text);
-        s.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("font-weight", "600")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("text-transform", "uppercase")
-                .set("letter-spacing", "0.04em")
-                .set("margin", "var(--lumo-space-s) 0 var(--lumo-space-xs) 0")
-                .set("display", "block");
+        s.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.TextTransform.UPPERCASE,
+                LumoUtility.Display.BLOCK);
+        s.getStyle().set("letter-spacing", "0.04em")
+                .set("margin", "var(--lumo-space-s) 0 var(--lumo-space-xs) 0");
         return s;
     }
 
@@ -81,34 +82,35 @@ public final class DashboardLayout {
             Runnable expandTo) {
         Div card = new Div();
         card.addClassName("observability-widget-card");
+        card.addClassNames(LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.Padding.MEDIUM,
+                LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.Overflow.HIDDEN);
         card.getStyle().set("background", "var(--lumo-base-color)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("padding", "var(--lumo-space-m)")
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)")
                 .set("resize", "vertical")
-                .set("overflow", "hidden")
                 .set("min-height", "360px")
                 .set("height", "400px");
 
         H4 h = new H4(title);
-        h.getStyle().set("margin", "0").set("font-size", "var(--lumo-font-size-m)")
-                .set("font-weight", "600").set("flex", "0 0 auto");
+        h.addClassNames(LumoUtility.Margin.NONE, LumoUtility.FontWeight.SEMIBOLD);
+        h.getStyle().set("font-size", "var(--lumo-font-size-m)")
+                .set("flex", "0 0 auto");
         if (infoText != null && !infoText.isBlank()) {
             Tooltip.forComponent(h).withText(infoText).withPosition(Tooltip.TooltipPosition.TOP);
         }
 
         Span sub = new Span(subtitle == null ? "" : subtitle);
-        sub.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("margin-inline-start", "var(--lumo-space-s)")
-                .set("flex", "1 1 auto")
-                .set("min-width", "0")
-                .set("overflow", "hidden")
-                .set("text-overflow", "ellipsis")
-                .set("white-space", "nowrap");
+        sub.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.Flex.AUTO,
+                LumoUtility.MinWidth.NONE,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP);
+        sub.getStyle().set("margin-inline-start", "var(--lumo-space-s)");
 
         Button hideBtn = new Button(VaadinIcon.CLOSE_SMALL.create());
         hideBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY,
@@ -154,7 +156,7 @@ public final class DashboardLayout {
         titleRow.setPadding(false);
 
         Div bodyHolder = new Div(body);
-        bodyHolder.getStyle().set("flex", "1 1 auto").set("min-height", "0").set("display", "flex");
+        bodyHolder.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.MinHeight.NONE, LumoUtility.Display.FLEX);
         if (body instanceof ChartCanvas cc) {
             cc.setHeight("100%");
             cc.setWidth("100%");

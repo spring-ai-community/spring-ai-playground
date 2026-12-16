@@ -21,6 +21,7 @@ import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.McpBreakdown;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.OAuthSummary;
@@ -90,26 +91,24 @@ public class McpTab extends BaseDashboardTab {
         Div oauthKpis = DashboardLayout.kpiGrid(oauthAuthorizedCard, oauthAwaitingCard,
                 oauthErroredCard, oauthExpiringCard);
         Div cardRow = new Div();
-        cardRow.getStyle().set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("width", "100%");
+        cardRow.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.Width.FULL);
         cardRow.add(DashboardLayout.kpiGroupHeader("Servers - volume"), serverKpis);
         cardRow.add(DashboardLayout.kpiGroupHeader("Calls - routing & outcome"), outcomeKpis);
         cardRow.add(DashboardLayout.kpiGroupHeader("OAuth state"), oauthKpis);
 
         configureOAuthGrid();
         Div oauthGridCard = new Div(oauthGrid);
-        oauthGridCard.getStyle()
-                .set("background", "var(--lumo-base-color)")
+        oauthGridCard.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+        oauthGridCard.getStyle().set("background", "var(--lumo-base-color)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("padding", "var(--lumo-space-s)");
         H3 oauthHeader = new H3("OAuth state");
+        oauthHeader.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontWeight.SEMIBOLD);
         oauthHeader.getStyle().set("margin", "var(--lumo-space-l) 0 var(--lumo-space-xs) 0")
-                .set("font-size", "var(--lumo-font-size-l)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-weight", "600");
+                .set("font-size", "var(--lumo-font-size-l)");
 
         Div grid = DashboardLayout.chartGrid();
         grid.add(
@@ -235,7 +234,7 @@ public class McpTab extends BaseDashboardTab {
         }
 
         List<LineSeries> stackedSeries = new ArrayList<>();
-        String[] palette = ChartCanvas.DEFAULT_PALETTE;
+        String[] palette = DashboardPalette.SERIES;
         int idx = 0;
         List<Map.Entry<String, long[]>> transportEntries = new ArrayList<>(breakdown.callsByTransportPerBucket().entrySet());
         transportEntries.sort((a, e) -> Long.compare(
@@ -261,7 +260,7 @@ public class McpTab extends BaseDashboardTab {
 
         topServersBar.horizontalBarChart(breakdown.serverCounts(), DashboardPalette.PRIMARY, 8);
         topToolsBar.horizontalBarChart(breakdown.toolCounts(), DashboardPalette.SUCCESS, 8);
-        transportDonut.donutChart(breakdown.transportCounts(), ChartCanvas.DEFAULT_PALETTE);
+        transportDonut.donutChart(breakdown.transportCounts(), DashboardPalette.SERIES);
         callersBar.horizontalBarChart(breakdown.callerCounts(), DashboardPalette.INFO, 8);
 
         ServerStatusSummary servers = queryService.serverStatusSummary();

@@ -23,6 +23,7 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.conversation.ConversationMessageExtractor;
 import org.springaicommunity.playground.observability.conversation.ConversationMessageExtractor.TraceMessageView;
 import org.springaicommunity.playground.observability.conversation.ConversationMessageExtractor.ToolCallView;
@@ -63,22 +64,20 @@ public class ConversationThreadDialog extends Dialog {
         body.setSizeFull();
         body.setPadding(false);
         body.setSpacing(false);
-        body.getStyle().set("gap", "var(--lumo-space-m)");
+        body.addClassNames(LumoUtility.Gap.MEDIUM);
 
         body.add(buildSummary(traces, conversationId));
 
         if (traces.isEmpty()) {
             Span empty = new Span("No traces found for this conversation.");
-            empty.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-style", "italic")
+            empty.addClassNames(LumoUtility.TextColor.SECONDARY);
+            empty.getStyle().set("font-style", "italic")
                     .set("padding", "var(--lumo-space-l)");
             body.add(empty);
         } else {
             Div thread = new Div();
-            thread.getStyle().set("display", "flex")
-                    .set("flex-direction", "column")
-                    .set("gap", "var(--lumo-space-m)")
-                    .set("padding", "var(--lumo-space-s)");
+            thread.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.Gap.MEDIUM);
+            thread.getStyle().set("padding", "var(--lumo-space-s)");
             String lastSystem = null;
             for (int i = 0; i < traces.size(); i++) {
                 TraceRecord t = traces.get(i);
@@ -108,13 +107,13 @@ public class ConversationThreadDialog extends Dialog {
 
     private Div buildSummary(List<TraceRecord> traces, String conversationId) {
         Div summary = new Div();
+        summary.addClassNames(LumoUtility.Gap.SMALL,
+                LumoUtility.Padding.MEDIUM,
+                LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.FontSize.SMALL);
         summary.getStyle().set("display", "grid")
                 .set("grid-template-columns", "repeat(4, minmax(0, 1fr))")
-                .set("gap", "var(--lumo-space-s)")
-                .set("padding", "var(--lumo-space-m)")
-                .set("background", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("font-size", "var(--lumo-font-size-s)");
+                .set("background", "var(--lumo-contrast-5pct)");
 
         long inTokens = 0;
         long outTokens = 0;
@@ -141,31 +140,28 @@ public class ConversationThreadDialog extends Dialog {
     private Div stat(String label, String value) {
         Div cell = new Div();
         Span k = new Span(label);
-        k.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("display", "block");
+        k.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL, LumoUtility.Display.BLOCK);
         Span v = new Span(value);
-        v.getStyle().set("font-weight", "600");
+        v.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         cell.add(k, v);
         return cell;
     }
 
     private Div buildSystemBlock(String text) {
         Div block = new Div();
+        block.addClassNames(LumoUtility.BorderRadius.SMALL,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.Whitespace.PRE_WRAP,
+                LumoUtility.TextColor.SECONDARY);
         block.getStyle().set("background", "var(--lumo-contrast-5pct)")
                 .set("border-left", "3px solid var(--lumo-contrast-40pct)")
                 .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
-                .set("font-family", "var(--lumo-font-family-monospace, ui-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("white-space", "pre-wrap")
-                .set("color", "var(--lumo-secondary-text-color)");
+                .set("font-family", "var(--lumo-font-family-monospace, ui-monospace, monospace)");
         Span label = new Span("SYSTEM");
+        label.addClassNames(LumoUtility.FontSize.XXSMALL, LumoUtility.Display.BLOCK);
         label.getStyle().set("color", "var(--lumo-contrast-60pct)")
-                .set("font-size", "var(--lumo-font-size-xxs)")
                 .set("font-weight", "700")
                 .set("letter-spacing", "0.05em")
-                .set("display", "block")
                 .set("margin-bottom", "var(--lumo-space-xs)");
         Div content = new Div();
         content.setText(text);
@@ -175,13 +171,11 @@ public class ConversationThreadDialog extends Dialog {
 
     private Div buildTurnBlock(TraceRecord trace, TraceMessageView view, String focusTraceId) {
         Div turn = new Div();
-        turn.getStyle().set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-s)");
+        turn.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.Gap.SMALL);
         boolean focus = trace.traceId() != null && trace.traceId().equals(focusTraceId);
         if (focus) {
+            turn.addClassNames(LumoUtility.BorderRadius.MEDIUM);
             turn.getStyle().set("background", "var(--lumo-primary-color-10pct)")
-                    .set("border-radius", "var(--lumo-border-radius-m)")
                     .set("padding", "var(--lumo-space-s)");
         }
 
@@ -227,11 +221,10 @@ public class ConversationThreadDialog extends Dialog {
                 .set("font-size", "var(--lumo-font-size-s)");
 
         Span tag = new Span(label);
+        tag.addClassNames(LumoUtility.FontSize.XXSMALL, LumoUtility.Display.BLOCK);
         tag.getStyle().set("color", "var(--lumo-contrast-60pct)")
-                .set("font-size", "var(--lumo-font-size-xxs)")
                 .set("font-weight", "700")
                 .set("letter-spacing", "0.05em")
-                .set("display", "block")
                 .set("margin-bottom", "var(--lumo-space-xs)");
         Div content = new Div();
         content.setText(text);
@@ -264,14 +257,14 @@ public class ConversationThreadDialog extends Dialog {
 
         Span head = new Span("🛠 " + tc.name() + " · " + tc.durationMs() + " ms"
                 + (error ? " · ERROR" : ""));
-        head.getStyle().set("font-weight", "600").set("display", "block");
+        head.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.Display.BLOCK);
         chip.add(head);
         if (tc.arguments() != null && !tc.arguments().isBlank()) {
             Div args = new Div();
             args.setText(truncate(tc.arguments(), 240));
-            args.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("margin-top", "var(--lumo-space-xs)")
-                    .set("white-space", "pre-wrap");
+            args.addClassNames(LumoUtility.TextColor.SECONDARY,
+                    LumoUtility.Margin.Top.XSMALL,
+                    LumoUtility.Whitespace.PRE_WRAP);
             chip.add(args);
         }
         wrap.add(chip);
@@ -280,11 +273,11 @@ public class ConversationThreadDialog extends Dialog {
 
     private Div buildTurnFooter(TraceRecord trace) {
         Div footer = new Div();
-        footer.getStyle().set("display", "flex")
-                .set("justify-content", "flex-end")
-                .set("gap", "var(--lumo-space-s)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)")
+        footer.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.Gap.SMALL,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY);
+        footer.getStyle().set("justify-content", "flex-end")
                 .set("padding-right", "var(--lumo-space-s)");
 
         Span meta = new Span(TIME_FMT.format(Instant.ofEpochMilli(trace.startEpochMs()))

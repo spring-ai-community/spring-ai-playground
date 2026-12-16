@@ -22,6 +22,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.agent.AgentTurnMessages;
@@ -194,8 +195,10 @@ public final class ChatImageReferenceHandler implements ImageReferenceHandler {
             return this.store.load(this.conversationId, ref.hash()).map(loaded -> {
                 Image thumbnail = new Image("data:" + loaded.mimeType() + ";base64,"
                         + Base64.getEncoder().encodeToString(loaded.bytes()), ref.fileName());
-                thumbnail.getStyle().set("height", "48px").set("width", "48px").set("object-fit", "cover")
-                        .set("border-radius", "var(--lumo-border-radius-m)");
+                thumbnail.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+                thumbnail.getStyle().set("height", "48px")
+                        .set("width", "48px")
+                        .set("object-fit", "cover");
                 return thumbnail;
             });
         } catch (IOException e) {
@@ -227,7 +230,7 @@ public final class ChatImageReferenceHandler implements ImageReferenceHandler {
 
     private static Span hint(String text) {
         Span span = new Span(text);
-        span.getStyle().set("font-size", "var(--lumo-font-size-s)");
+        span.addClassNames(LumoUtility.FontSize.SMALL);
         return span;
     }
 

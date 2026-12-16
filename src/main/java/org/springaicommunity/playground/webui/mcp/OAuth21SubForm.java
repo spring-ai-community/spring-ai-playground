@@ -27,6 +27,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
 import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticClient;
 import org.springaicommunity.playground.webui.VaadinUtils;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -66,14 +68,17 @@ public class OAuth21SubForm extends VerticalLayout {
     private final Runnable onChange;
     private final Supplier<String> registrationIdSupplier;
     private final Supplier<Optional<McpOAuthAutomaticClient>> automaticClientSupplier;
+    private final Function<String, List<String>> redirectUris;
     private final CompletableFuture<ZoneId> clientZone = new CompletableFuture<>();
     private boolean clientZoneRequested;
 
     public OAuth21SubForm(Runnable onChange, Supplier<String> registrationIdSupplier,
-            Supplier<Optional<McpOAuthAutomaticClient>> automaticClientSupplier, Runnable onRegisterAgain) {
+            Supplier<Optional<McpOAuthAutomaticClient>> automaticClientSupplier, Runnable onRegisterAgain,
+            Function<String, List<String>> redirectUris) {
         this.onChange = onChange;
         this.registrationIdSupplier = registrationIdSupplier;
         this.automaticClientSupplier = automaticClientSupplier;
+        this.redirectUris = redirectUris;
         buildLayout();
         wireChangeListeners();
         registerAgainButton.addClickListener(e -> onRegisterAgain.run());
@@ -89,9 +94,8 @@ public class OAuth21SubForm extends VerticalLayout {
         Span helpText = new Span("Leave Client ID blank and Save & Connect registers this app with the server "
                 + "automatically, for servers that support it. Then click Authorize to grant access in your browser. "
                 + "Use ${ENV_VAR} in any value.");
+        helpText.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.Display.BLOCK);
         helpText.getStyle().set("font-size", "0.85em")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("display", "block")
                 .set("margin-bottom", "var(--lumo-space-s)");
 
         clientIdField.setPlaceholder("blank = register automatically");
@@ -124,13 +128,12 @@ public class OAuth21SubForm extends VerticalLayout {
                 ? "PKCE (no secret)" : "client_secret_basic");
         authMethodRadio.setValue(CLIENT_AUTH_PKCE);
 
-        redirectInfo.getStyle().set("font-size", "0.85em")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("display", "block");
+        redirectInfo.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.Display.BLOCK);
+        redirectInfo.getStyle().set("font-size", "0.85em");
         updateRedirectInfo();
 
+        automaticClientStatus.addClassNames(LumoUtility.TextColor.SECONDARY);
         automaticClientStatus.getStyle().set("font-size", "0.85em")
-                .set("color", "var(--lumo-secondary-text-color)")
                 .set("overflow-wrap", "anywhere");
         registerAgainButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
         registerAgainButton.setTooltipText("Drop the automatically registered client and register a new one, "
@@ -138,7 +141,7 @@ public class OAuth21SubForm extends VerticalLayout {
         automaticClientRow.setAlignItems(Alignment.CENTER);
         automaticClientRow.setSpacing(true);
         automaticClientRow.setWidthFull();
-        automaticClientRow.getStyle().set("margin-top", "var(--lumo-space-xs)");
+        automaticClientRow.addClassNames(LumoUtility.Margin.Top.XSMALL);
 
         authorizeButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
         authorizeButton.setEnabled(false);
@@ -161,11 +164,11 @@ public class OAuth21SubForm extends VerticalLayout {
         advanced.add(advancedForm);
         advanced.setOpened(false);
         advanced.setWidthFull();
-        advanced.getStyle().set("margin-top", "var(--lumo-space-s)");
+        advanced.addClassNames(LumoUtility.Margin.Top.SMALL);
 
         HorizontalLayout actions = new HorizontalLayout(authorizeButton);
         actions.setSpacing(true);
-        actions.getStyle().set("margin-top", "var(--lumo-space-s)");
+        actions.addClassNames(LumoUtility.Margin.Top.SMALL);
 
         add(helpText, primaryForm, advanced, automaticClientRow, redirectInfo, actions);
     }
@@ -236,10 +239,9 @@ public class OAuth21SubForm extends VerticalLayout {
 
     private void updateRedirectInfo() {
         String regId = registrationIdSupplier.get();
-        String redirect = regId == null || regId.isBlank()
-                ? "(after save) http://localhost:<port>/login/oauth2/code/<registration-id>"
-                : "http://localhost:<port>/login/oauth2/code/" + regId;
-        redirectInfo.setText("Redirect URI: " + redirect);
+        boolean saved = regId != null && !regId.isBlank();
+        String redirect = String.join(" or ", redirectUris.apply(saved ? regId : "<registration-id>"));
+        redirectInfo.setText("Redirect URI: " + (saved ? redirect : "(after save) " + redirect));
     }
 
     public void refreshRedirectInfo() {

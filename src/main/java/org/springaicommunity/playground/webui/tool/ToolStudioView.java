@@ -32,6 +32,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.tool.ToolSpec;
@@ -191,8 +192,7 @@ public class ToolStudioView extends ContentWorkspaceView {
 
         Span shipServerHint = new Span("To ship tools as a standalone MCP server, use Ship MCP Server "
                 + "instead of copying this specification by hand.");
-        shipServerHint.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        shipServerHint.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY);
 
         TextArea jsonArea = new TextArea();
         jsonArea.setValue(toolSpecJson);
@@ -216,7 +216,7 @@ public class ToolStudioView extends ContentWorkspaceView {
         HorizontalLayout footer = new HorizontalLayout(copyButton, closeButton);
         footer.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
         footer.setWidthFull();
-        footer.getStyle().set("flex-shrink", "0");
+        footer.addClassNames(LumoUtility.Flex.SHRINK_NONE);
 
         VerticalLayout content = new VerticalLayout(title, shipServerHint, jsonArea, footer);
         content.setPadding(false);

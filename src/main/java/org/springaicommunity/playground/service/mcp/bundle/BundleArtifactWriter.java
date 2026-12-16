@@ -229,7 +229,8 @@ public class BundleArtifactWriter {
         yaml.append("    image: ").append(localImage(manifest)).append('\n');
         yaml.append("    container_name: ").append(DockerCliService.containerName(manifest.server().name()))
                 .append('\n');
-        yaml.append("    ports:\n      - \"").append(request.effectiveHttpPort()).append(":8282\"\n");
+        yaml.append("    ports:\n      - \"").append(request.effectiveHttpPort()).append(':')
+                .append(BundleExportService.CONTAINER_HTTP_PORT).append("\"\n");
         yaml.append("    extra_hosts:\n      - \"").append(HOST_GATEWAY).append("\"\n");
         yaml.append("    environment:\n");
         for (BundleManifest.EnvVar envVar : manifest.requires().env()) {

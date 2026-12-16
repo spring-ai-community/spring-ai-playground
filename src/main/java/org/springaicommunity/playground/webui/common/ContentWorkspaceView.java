@@ -23,6 +23,7 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.menubar.MenuBar;
 import com.vaadin.flow.component.splitlayout.SplitLayout;
 import com.vaadin.flow.component.splitlayout.SplitLayoutVariant;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import static org.springaicommunity.playground.webui.VaadinUtils.styledButton;
 import static org.springaicommunity.playground.webui.VaadinUtils.styledIcon;
@@ -56,10 +57,9 @@ public class ContentWorkspaceView extends Div {
         this.contentLayout = new Div();
         this.contentLayout.setHeightFull();
         this.contentLayout.setWidthFull();
-        this.contentLayout.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("overflow", "hidden");
+        this.contentLayout.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Overflow.HIDDEN);
         this.splitLayout.addToSecondary(this.contentLayout);
 
         this.header = new WorkspaceContentHeader();
@@ -67,22 +67,21 @@ public class ContentWorkspaceView extends Div {
 
         this.contentArea = new Div();
         this.contentArea.setWidthFull();
-        this.contentArea.getStyle()
-                .set("position", "relative")
-                .set("flex", "1 1 auto")
-                .set("min-height", "0")
-                .set("overflow", "clip")
-                .set("display", "flex")
-                .set("flex-direction", "column");
+        this.contentArea.addClassNames(LumoUtility.Flex.AUTO,
+                LumoUtility.MinHeight.NONE,
+                LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN);
+        this.contentArea.getStyle().set("position", "relative")
+                .set("overflow", "clip");
 
         this.contentBody = new Div();
         this.contentBody.setWidthFull();
-        this.contentBody.getStyle().set("flex", "1 1 auto")
-                .set("min-height", "0")
-                .set("overflow", "hidden")
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("align-items", "stretch");
+        this.contentBody.addClassNames(LumoUtility.Flex.AUTO,
+                LumoUtility.MinHeight.NONE,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN);
+        this.contentBody.getStyle().set("align-items", "stretch");
         this.contentArea.add(this.contentBody);
         this.contentLayout.add(this.contentArea);
     }

@@ -17,6 +17,7 @@ package org.springaicommunity.playground.webui;
 
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -52,10 +53,8 @@ public class CountdownLabel extends Span {
         this.deadline = deadline;
         this.suffix = suffix;
         setText(format(remainingSeconds()) + suffix);
-        getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("font-variant-numeric", "tabular-nums")
-                .set("white-space", "nowrap");
+        addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL, LumoUtility.Whitespace.NOWRAP);
+        getStyle().set("font-variant-numeric", "tabular-nums");
     }
 
     @Override

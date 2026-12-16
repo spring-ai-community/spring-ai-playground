@@ -189,13 +189,13 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         ObjectNode xAxis = root.putObject("xAxis");
         xAxis.put("type", "value");
         ObjectNode xAxisLabel = xAxis.putObject("axisLabel");
-        xAxisLabel.put("fontSize", 12).put("color", "#64748b");
+        xAxisLabel.put("fontSize", 12).put("color", DashboardPalette.CHART_LABEL);
         if (unitSuffix != null && !unitSuffix.isEmpty()) {
             xAxisLabel.put("formatter", "{value}" + unitSuffix);
         }
         ObjectNode yAxis = root.putObject("yAxis");
         yAxis.put("type", "category");
-        yAxis.putObject("axisLabel").put("fontSize", 12).put("color", "#475569");
+        yAxis.putObject("axisLabel").put("fontSize", 12).put("color", DashboardPalette.CHART_TEXT);
         ArrayNode yData = yAxis.putArray("data");
         List<String> keys = new ArrayList<>(ordered.keySet());
         Collections.reverse(keys);
@@ -208,7 +208,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         bar.putObject("itemStyle").put("color", color).put("borderRadius", 3);
         ObjectNode label = bar.putObject("label");
         label.put("show", true).put("position", "right")
-                .put("fontSize", 12).put("color", "#475569");
+                .put("fontSize", 12).put("color", DashboardPalette.CHART_TEXT);
         if (unitSuffix != null && !unitSuffix.isEmpty()) {
             label.put("formatter", "{c}" + unitSuffix);
         }
@@ -242,11 +242,11 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         ObjectNode xAxis = root.putObject("xAxis");
         xAxis.put("type", "value");
         ObjectNode xAxisLabel = xAxis.putObject("axisLabel");
-        xAxisLabel.put("fontSize", 12).put("color", "#64748b");
+        xAxisLabel.put("fontSize", 12).put("color", DashboardPalette.CHART_LABEL);
         if (!prefix.isEmpty()) xAxisLabel.put("formatter", prefix + "{value}");
         ObjectNode yAxis = root.putObject("yAxis");
         yAxis.put("type", "category");
-        yAxis.putObject("axisLabel").put("fontSize", 12).put("color", "#475569");
+        yAxis.putObject("axisLabel").put("fontSize", 12).put("color", DashboardPalette.CHART_TEXT);
         ArrayNode yData = yAxis.putArray("data");
         List<String> keys = new ArrayList<>(sorted.keySet());
         Collections.reverse(keys);
@@ -259,7 +259,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         bar.putObject("itemStyle").put("color", color).put("borderRadius", 3);
         ObjectNode label = bar.putObject("label");
         label.put("show", true).put("position", "right")
-                .put("fontSize", 12).put("color", "#475569");
+                .put("fontSize", 12).put("color", DashboardPalette.CHART_TEXT);
         if (!prefix.isEmpty()) label.put("formatter", prefix + "{c}");
         ArrayNode dataArr = bar.putArray("data");
         boolean hasData = false;
@@ -281,7 +281,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
                 .putObject("textStyle").put("fontSize", 13);
         ObjectNode donutLegend = root.putObject("legend");
         donutLegend.put("orient", "vertical").put("right", 8).put("top", 36);
-        donutLegend.putObject("textStyle").put("fontSize", 13).put("color", "#475569");
+        donutLegend.putObject("textStyle").put("fontSize", 13).put("color", DashboardPalette.CHART_TEXT);
         ArrayNode color = root.putArray("color");
         if (palette != null) for (String c : palette) color.add(c);
         ArrayNode series = root.putArray("series");
@@ -318,7 +318,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
 
         ObjectNode legend = root.putObject("legend");
         legend.put("top", 4);
-        legend.putObject("textStyle").put("fontSize", 13).put("color", "#475569");
+        legend.putObject("textStyle").put("fontSize", 13).put("color", DashboardPalette.CHART_TEXT);
         ArrayNode legendData = legend.putArray("data");
         for (String l : seriesLabels) legendData.add(l);
 
@@ -327,10 +327,10 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
 
         ObjectNode xAxisStacked = root.putObject("xAxis");
         xAxisStacked.put("type", "value");
-        xAxisStacked.putObject("axisLabel").put("fontSize", 12).put("color", "#64748b");
+        xAxisStacked.putObject("axisLabel").put("fontSize", 12).put("color", DashboardPalette.CHART_LABEL);
         ObjectNode yAxis = root.putObject("yAxis");
         yAxis.put("type", "category");
-        yAxis.putObject("axisLabel").put("fontSize", 12).put("color", "#475569");
+        yAxis.putObject("axisLabel").put("fontSize", 12).put("color", DashboardPalette.CHART_TEXT);
         ArrayNode yData = yAxis.putArray("data");
         List<String> keys = new ArrayList<>(data.keySet());
         Collections.reverse(keys);
@@ -363,7 +363,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
                 .putObject("textStyle").put("fontSize", 13);
         ObjectNode donutLegend = root.putObject("legend");
         donutLegend.put("orient", "vertical").put("right", 8).put("top", 36);
-        donutLegend.putObject("textStyle").put("fontSize", 13).put("color", "#475569");
+        donutLegend.putObject("textStyle").put("fontSize", 13).put("color", DashboardPalette.CHART_TEXT);
         ArrayNode color = root.putArray("color");
         if (palette != null) for (String c : palette) color.add(c);
         ArrayNode series = root.putArray("series");
@@ -400,13 +400,13 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         ArrayNode xData = xAxis.putArray("data");
         for (String l : xLabels) xData.add(l);
         xAxis.putObject("splitArea").put("show", true);
-        xAxis.putObject("axisLabel").put("fontSize", 12).put("color", "#64748b");
+        xAxis.putObject("axisLabel").put("fontSize", 12).put("color", DashboardPalette.CHART_LABEL);
         ObjectNode yAxis = root.putObject("yAxis");
         yAxis.put("type", "category");
         ArrayNode yData = yAxis.putArray("data");
         for (String l : yLabels) yData.add(l);
         yAxis.putObject("splitArea").put("show", true);
-        yAxis.putObject("axisLabel").put("fontSize", 12).put("color", "#475569");
+        yAxis.putObject("axisLabel").put("fontSize", 12).put("color", DashboardPalette.CHART_TEXT);
         ObjectNode visualMap = root.putObject("visualMap");
         visualMap.put("min", 0);
         visualMap.put("max", Math.max(1, maxValue));
@@ -415,9 +415,9 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         visualMap.put("left", "center");
         visualMap.put("bottom", 8);
         ArrayNode colorRange = visualMap.putObject("inRange").putArray("color");
-        colorRange.add("#ede7f6");
-        colorRange.add("#7e57c2");
-        colorRange.add("#3f1d8c");
+        colorRange.add(DashboardPalette.HEAT_LOW);
+        colorRange.add(DashboardPalette.PRIMARY);
+        colorRange.add(DashboardPalette.HEAT_HIGH);
         ArrayNode series = root.putArray("series");
         ObjectNode heatmap = series.addObject();
         heatmap.put("type", "heatmap");
@@ -430,7 +430,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         }
         ObjectNode itemStyle = heatmap.putObject("emphasis").putObject("itemStyle");
         itemStyle.put("shadowBlur", 8);
-        itemStyle.put("shadowColor", "rgba(0,0,0,0.4)");
+        itemStyle.put("shadowColor", DashboardPalette.CHART_SHADOW);
         addToolbox(root, false);
         addEmptyState(root, maxValue > 0);
         applyOption(root);
@@ -481,7 +481,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         legend.put("show", showLegend);
         legend.put("bottom", 0);
         legend.putObject("textStyle").put("fontSize", 13)
-                .put("color", "#475569");
+                .put("color", DashboardPalette.CHART_TEXT);
         ObjectNode grid = root.putObject("grid");
         grid.put("left", 12);
         grid.put("right", 12);
@@ -493,7 +493,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         yAxis.putObject("axisLabel")
                 .put("formatter", yUnitFormatter(yUnit))
                 .put("fontSize", 12)
-                .put("color", "#64748b");
+                .put("color", DashboardPalette.CHART_LABEL);
         yAxis.putObject("splitLine").put("show", true).putObject("lineStyle").put("opacity", 0.3);
         return root;
     }
@@ -505,7 +505,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         tb.put("right", 12);
         tb.put("top", 4);
         tb.put("itemSize", 14);
-        tb.putObject("iconStyle").put("borderColor", "#90a4ae");
+        tb.putObject("iconStyle").put("borderColor", DashboardPalette.MUTED);
         ObjectNode feature = tb.putObject("feature");
         ObjectNode save = feature.putObject("saveAsImage");
         save.put("title", "Save as PNG");
@@ -539,7 +539,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         g.put("silent", true);
         ObjectNode style = g.putObject("style");
         style.put("text", "No data in this window");
-        style.put("fill", "#9aa5ad");
+        style.put("fill", DashboardPalette.CHART_SUBTLE);
         style.put("font", "12px sans-serif");
     }
 
@@ -549,7 +549,7 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
         xAxis.put("boundaryGap", false);
         ArrayNode xData = xAxis.putArray("data");
         if (labels != null) for (String l : labels) xData.add(l);
-        xAxis.putObject("axisLabel").put("fontSize", 12).put("color", "#64748b");
+        xAxis.putObject("axisLabel").put("fontSize", 12).put("color", DashboardPalette.CHART_LABEL);
     }
 
     private void addBarSeries(ArrayNode series, String name, double[] values, String color) {
@@ -591,9 +591,4 @@ public class ChartCanvas extends Component implements HasSize, HasStyle {
     }
 
     public record LineSeries(String label, double[] values, String color) {}
-
-    public static final String[] DEFAULT_PALETTE = new String[] {
-            "#7e57c2", "#42a5f5", "#26a69a", "#ffa726",
-            "#66bb6a", "#ef5350", "#ab47bc", "#78909c"
-    };
 }

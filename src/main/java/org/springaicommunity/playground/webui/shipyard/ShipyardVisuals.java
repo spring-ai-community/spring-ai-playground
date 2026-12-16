@@ -23,12 +23,11 @@ import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.Cont
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerStatus;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.DockerAvailability;
 import org.springaicommunity.playground.service.mcp.bundle.ShippedTool;
+import org.springaicommunity.playground.webui.common.UiPalette;
 
 import java.util.Locale;
 
 interface ShipyardVisuals {
-
-    String[] AVATAR_COLORS = { "#1676f3", "#8b5cf6", "#0ea5e9", "#e05252", "#2c7a44", "#b45309" };
 
     enum AvatarSize {
 
@@ -51,7 +50,7 @@ interface ShipyardVisuals {
         Div avatar = new Div(new Span(initials(serverName)));
         avatar.getStyle().set("width", size.box).set("height", size.box)
                 .set("border-radius", size.cornerRadius).set("font-size", size.fontSize)
-                .set("background", avatarColor(serverName)).set("color", "#fff")
+                .set("background", avatarColor(serverName)).set("color", UiPalette.AVATAR_TEXT)
                 .set("display", "flex").set("align-items", "center").set("justify-content", "center")
                 .set("font-weight", "700").set("flex", "none");
         return avatar;
@@ -68,8 +67,8 @@ interface ShipyardVisuals {
     }
 
     static String avatarColor(String serverName) {
-        return AVATAR_COLORS[Math.floorMod(serverName.toLowerCase(Locale.ROOT).hashCode(),
-                AVATAR_COLORS.length)];
+        return UiPalette.AVATAR_COLORS.get(Math.floorMod(serverName.toLowerCase(Locale.ROOT).hashCode(),
+                UiPalette.AVATAR_COLORS.size()));
     }
 
     static Span badge(String text) {
@@ -87,11 +86,11 @@ interface ShipyardVisuals {
         Span badge = badge(parsed == null ? "-" : parsed.label());
         String background = parsed == null ? "var(--lumo-contrast-5pct)" : switch (parsed) {
             case TOOL, BUILT_IN -> "var(--lumo-contrast-10pct)";
-            case PROXIED -> "rgba(124, 77, 223, 0.12)";
-            case KNOWLEDGE -> "rgba(0, 137, 123, 0.12)";
+            case PROXIED -> UiPalette.PROXIED_BACKGROUND;
+            case KNOWLEDGE -> UiPalette.KNOWLEDGE_BACKGROUND;
         };
-        String color = parsed == ShippedTool.Kind.PROXIED ? "#6a3fc8"
-                : parsed == ShippedTool.Kind.KNOWLEDGE ? "#00695c" : "var(--lumo-body-text-color)";
+        String color = parsed == ShippedTool.Kind.PROXIED ? UiPalette.PROXIED_TEXT
+                : parsed == ShippedTool.Kind.KNOWLEDGE ? UiPalette.KNOWLEDGE_TEXT : "var(--lumo-body-text-color)";
         badge.getStyle().set("background", background).set("color", color);
         return badge;
     }

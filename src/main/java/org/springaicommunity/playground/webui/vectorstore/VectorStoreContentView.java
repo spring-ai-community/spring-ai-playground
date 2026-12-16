@@ -49,6 +49,7 @@ import org.springaicommunity.playground.service.vectorstore.OfflineEtlPipelineSe
 import org.springaicommunity.playground.service.vectorstore.VectorStoreService;
 import org.springaicommunity.playground.webui.PersistentUiDataStorage;
 import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.ExternalLinks;
 import org.springframework.ai.content.Media;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -221,7 +222,7 @@ public class VectorStoreContentView extends VerticalLayout implements BeforeEnte
         filterExpressionTextField.setClearButtonVisible(true);
         Icon filterExpressionInfoIcon = VaadinUtils.styledIcon(VaadinIcon.INFO_CIRCLE.create());
         filterExpressionInfoIcon.addClickListener(event -> VaadinUtils.getUi(this).getPage()
-                .open("https://docs.spring.io/spring-ai/reference/api/vectordbs.html#_filter_string"));
+                .open(ExternalLinks.SPRING_AI_FILTER_DOCS));
         filterExpressionInfoIcon.setTooltipText("Click for metadata filter documentation");
         filterExpressionTextField.setSuffixComponent(filterExpressionInfoIcon);
         filterExpressionTextField.addKeyDownListener(Key.ENTER, event -> clickSearchButton(event, searchButton));

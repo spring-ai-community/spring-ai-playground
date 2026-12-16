@@ -29,6 +29,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.shared.Tooltip;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.McpServerHitlToolGate;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
@@ -37,6 +38,7 @@ import org.springaicommunity.playground.service.mcp.client.McpNotificationStore;
 import org.springaicommunity.playground.service.mcp.risk.McpToolPoisoningScanner;
 import org.springaicommunity.playground.service.mcp.risk.McpToolRiskEvaluator;
 import org.springaicommunity.playground.webui.CountdownLabel;
+import org.springaicommunity.playground.webui.common.UiPalette;
 import org.springaicommunity.playground.webui.mcp.McpRiskChip;
 import org.springaicommunity.playground.webui.mcp.inspector.InspectorHelpers;
 import org.springaicommunity.playground.webui.mcp.inspector.InspectorHelpers.ToolInfo;
@@ -127,14 +129,18 @@ public class ToolPrimitive extends Div {
         }
 
         runningHint.setVisible(false);
-        runningHint.getStyle().set("display", "flex").set("gap", "0.4em").set("flex-wrap", "wrap")
-                .set("margin", "0.5em 0 0 2.4em")
-                .set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-s)");
+        runningHint.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexWrap.WRAP,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.SMALL);
+        runningHint.getStyle().set("gap", "0.4em")
+                .set("margin", "0.5em 0 0 2.4em");
         add(runningHint);
         approvalPanel.setVisible(false);
-        approvalPanel.getStyle().set("margin", "0.5em 0 0 2.4em").set("padding", "0.6em 0.8em")
+        approvalPanel.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+        approvalPanel.getStyle().set("margin", "0.5em 0 0 2.4em")
+                .set("padding", "0.6em 0.8em")
                 .set("border", "1px solid var(--lumo-primary-color-50pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("background-color", "var(--lumo-primary-color-10pct)");
         add(approvalPanel);
         inlineResultPanel.setOnDismiss(this::clearLastResultState);
@@ -149,11 +155,13 @@ public class ToolPrimitive extends Div {
         this.pendingApprovalId = pending.id();
         this.approvalPanel.removeAll();
         Span text = new Span(InspectorHelpers.promptHeadline(pending.request()));
-        text.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-s)");
+        text.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontSize.SMALL);
         HorizontalLayout actions = new HorizontalLayout();
         actions.setPadding(false);
         actions.setAlignItems(FlexComponent.Alignment.CENTER);
-        actions.getStyle().set("margin-top", "0.4em").set("gap", "0.6em").set("flex-wrap", "wrap");
+        actions.addClassNames(LumoUtility.FlexWrap.WRAP);
+        actions.getStyle().set("margin-top", "0.4em")
+                .set("gap", "0.6em");
         if (InspectorHelpers.isConfirmation(pending.request())) {
             Button accept = new Button("Accept", VaadinIcon.CHECK.create(), click -> answer(pending,
                     InspectorHelpers.acceptance(pending.request())));
@@ -400,9 +408,9 @@ public class ToolPrimitive extends Div {
         warning.getStyle()
                 .set("margin", "0.5em 0 0 2.4em")
                 .set("padding", "0.4em 0.7em")
-                .set("background-color", "#fdecea")
-                .set("color", "#b71c1c")
-                .set("border-left", "3px solid #e53935")
+                .set("background-color", UiPalette.ERROR_BOX_BACKGROUND)
+                .set("color", UiPalette.ERROR_BOX_TEXT)
+                .set("border-left", "3px solid " + UiPalette.ERROR_BOX_BORDER)
                 .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("font-size", "12px")
                 .set("font-weight", "600");
