@@ -23,6 +23,8 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
+import org.springaicommunity.playground.webui.common.ExternalLinks;
 import org.springaicommunity.playground.webui.common.WorkspaceSidebar;
 
 public class HomeItemView extends WorkspaceSidebar {
@@ -38,46 +40,46 @@ public class HomeItemView extends WorkspaceSidebar {
         container.add(sectionHeader("Project"));
         container.add(
                 link(VaadinIcon.FILE_TEXT_O, "Documentation",
-                        "https://spring-ai-community.github.io/spring-ai-playground/"),
+                        ExternalLinks.DOCS),
                 link(VaadinIcon.CODE, "Repository",
-                        "https://github.com/spring-ai-community/spring-ai-playground"),
+                        ExternalLinks.REPOSITORY),
                 link(VaadinIcon.USERS, "Spring AI Community",
-                        "https://springaicommunity.mintlify.app/projects/incubating/spring-ai-playground"),
+                        ExternalLinks.COMMUNITY_PAGE),
                 link(VaadinIcon.COMMENT_ELLIPSIS, "Discussions",
-                        "https://github.com/spring-ai-community/spring-ai-playground/discussions"),
+                        ExternalLinks.DISCUSSIONS),
                 link(VaadinIcon.BUG, "Report a Bug",
-                        "https://github.com/spring-ai-community/spring-ai-playground/issues/new?template=bug_report.yml")
+                        ExternalLinks.BUG_REPORT)
         );
 
         container.add(sectionHeader("Learn"));
         container.add(
                 link(VaadinIcon.SHIELD, "AI Agent Tool Safety",
-                        "https://spring-ai-community.github.io/spring-ai-playground/safety-architecture/"),
+                        ExternalLinks.DOCS_SAFETY),
                 link(VaadinIcon.ACADEMY_CAP, "Tutorials",
-                        "https://spring-ai-community.github.io/spring-ai-playground/tutorials/"),
+                        ExternalLinks.DOCS_TUTORIALS),
                 link(VaadinIcon.TOOLBOX, "Default Tools Catalog",
-                        "https://spring-ai-community.github.io/spring-ai-playground/features/default-tools/"),
+                        ExternalLinks.DOCS_DEFAULT_TOOLS),
                 link(VaadinIcon.LINE_BAR_CHART, "Telemetry & Opt-out",
-                        "https://spring-ai-community.github.io/spring-ai-playground/getting-started/configuration/#telemetry")
+                        ExternalLinks.DOCS_TELEMETRY)
         );
 
         container.add(sectionHeader("Related"));
         container.add(
                 link(VaadinIcon.BOOK, "Spring AI Docs",
-                        "https://docs.spring.io/spring-ai/reference/index.html"),
+                        ExternalLinks.SPRING_AI_DOCS_INDEX),
                 link(VaadinIcon.CODE, "Spring AI Repository",
-                        "https://github.com/spring-projects/spring-ai"),
+                        ExternalLinks.SPRING_AI_REPOSITORY),
                 link(VaadinIcon.STAR_O, "Awesome Spring AI",
-                        "https://github.com/spring-ai-community/awesome-spring-ai"),
+                        ExternalLinks.AWESOME_SPRING_AI),
                 link(VaadinIcon.STAR_O, "Awesome MCP Servers",
-                        "https://github.com/punkpeye/awesome-mcp-servers")
+                        ExternalLinks.AWESOME_MCP_SERVERS)
         );
 
         container.add(sectionHeader("Videos"));
         container.add(link(VaadinIcon.FILM, "It Asks Before It Deletes (1 minute)",
-                "https://youtu.be/9t9DELt2bRM"));
+                ExternalLinks.shortVideo("9t9DELt2bRM")));
         container.add(link(VaadinIcon.FILM, "Trailer (30 seconds)",
-                "https://youtu.be/dR6XRs2-nEY"));
+                ExternalLinks.shortVideo("dR6XRs2-nEY")));
         Div episodes = new Div(
                 episodeLink("What is Spring AI Playground?", "pOgsT-SOri4"),
                 episodeLink("Plan a Meeting: Map, Calendar, Email", "WiuBG9PxqwY"),
@@ -87,7 +89,7 @@ public class HomeItemView extends WorkspaceSidebar {
                 episodeLink("Teach a New Tool in 60 Seconds", "c1rxulSC9bw"),
                 episodeLink("It Asks Before It Deletes", "9t9DELt2bRM"),
                 episodeLink("See Everything Your Agent Did", "HVoM-tse_q8"));
-        episodes.getStyle().set("display", "flex").set("flex-direction", "column");
+        episodes.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
         episodes.setVisible(false);
         container.add(seriesRow(episodes), episodes);
 
@@ -96,8 +98,8 @@ public class HomeItemView extends WorkspaceSidebar {
 
     private static Div seriesRow(Div episodes) {
         Anchor series = link(VaadinIcon.YOUTUBE, "Local Model, Real Agent (series)",
-                "https://www.youtube.com/playlist?list=PLfizCrbCZK9k");
-        series.getStyle().set("flex", "1 1 auto").set("min-width", "0");
+                ExternalLinks.VIDEO_PLAYLIST);
+        series.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.MinWidth.NONE);
 
         Button toggle = new Button(VaadinIcon.CHEVRON_DOWN.create(), e -> {
             boolean show = !episodes.isVisible();
@@ -110,40 +112,38 @@ public class HomeItemView extends WorkspaceSidebar {
         toggle.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ICON,
                 ButtonVariant.LUMO_SMALL);
         toggle.setAriaLabel("Show episodes");
-        toggle.getStyle().set("flex-shrink", "0").set("margin-right", "0.5rem");
+        toggle.addClassNames(LumoUtility.Flex.SHRINK_NONE);
+        toggle.getStyle().set("margin-right", "0.5rem");
 
         Div row = new Div(series, toggle);
-        row.getStyle().set("display", "flex").set("align-items", "center");
+        row.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
         return row;
     }
 
     private static Anchor episodeLink(String label, String videoId) {
         Anchor anchor = link(VaadinIcon.PLAY_CIRCLE_O, label,
-                "https://www.youtube.com/watch?v=" + videoId + "&list=PLfizCrbCZK9k");
+                ExternalLinks.playlistVideo(videoId));
         anchor.getStyle().set("padding-left", "1.9rem");
         return anchor;
     }
 
     private static Span sectionHeader(String text) {
         Span span = new Span(text);
-        span.getStyle()
-                .set("display", "block")
-                .set("padding", "0.75rem 1rem 0.25rem")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("font-weight", "600")
-                .set("text-transform", "uppercase")
-                .set("letter-spacing", "0.05em")
-                .set("color", "var(--lumo-secondary-text-color)");
+        span.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextTransform.UPPERCASE,
+                LumoUtility.TextColor.SECONDARY);
+        span.getStyle().set("padding", "0.75rem 1rem 0.25rem")
+                .set("letter-spacing", "0.05em");
         return span;
     }
 
     private static Anchor link(VaadinIcon icon, String label, String url) {
         Icon iconInstance = icon.create();
-        iconInstance.getStyle()
-                .set("width", "var(--lumo-icon-size-s)")
-                .set("height", "var(--lumo-icon-size-s)")
-                .set("flex-shrink", "0")
-                .set("color", "var(--lumo-secondary-text-color)");
+        iconInstance.addClassNames(LumoUtility.Flex.SHRINK_NONE, LumoUtility.TextColor.SECONDARY);
+        iconInstance.getStyle().set("width", "var(--lumo-icon-size-s)")
+                .set("height", "var(--lumo-icon-size-s)");
 
         Span labelSpan = new Span(label);
         labelSpan.getStyle()
@@ -152,20 +152,16 @@ public class HomeItemView extends WorkspaceSidebar {
                 .set("word-break", "break-word");
 
         Div content = new Div(iconInstance, labelSpan);
-        content.getStyle()
-                .set("display", "flex")
-                .set("align-items", "center")
-                .set("gap", "0.6rem");
+        content.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        content.getStyle().set("gap", "0.6rem");
 
         Anchor anchor = new Anchor(url, "");
         anchor.removeAll();
         anchor.add(content);
         anchor.setTarget("_blank");
         anchor.getElement().setAttribute("rel", "noopener noreferrer");
-        anchor.getStyle()
-                .set("display", "block")
-                .set("padding", "0.4rem 1rem")
-                .set("color", "var(--lumo-body-text-color)")
+        anchor.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.TextColor.BODY);
+        anchor.getStyle().set("padding", "0.4rem 1rem")
                 .set("text-decoration", "none")
                 .set("transition", "background-color 0.1s");
 

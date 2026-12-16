@@ -23,6 +23,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.NumberField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.vectorstore.OfflineEtlPipelineService;
 import org.springaicommunity.playground.service.vectorstore.OfflineEtlPipelineService.TokenTextSplitInfo;
 
@@ -44,10 +45,11 @@ public class VectorStoreDocumentTokenChunkInfo extends VerticalLayout {
         setWidthFull();
 
         Span title = new Span("Token Text Splitter Settings");
-        title.getStyle().set("display", "block").set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-body-text-color)")
-                .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
+        title.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.BODY);
+        title.getStyle().set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
         add(title);
 
         chunkSizeField = createValidatedField("Chunk Size", DEFAULT_TOKEN_TEXT_SPLIT_INFO.chunkSize(), 1, 10000,
@@ -72,11 +74,10 @@ public class VectorStoreDocumentTokenChunkInfo extends VerticalLayout {
         encodingTypeCombo.setHelperText("Tokenizer used to count chunk tokens (CL100K_BASE fits most models).");
 
         Div paramGrid = new Div(chunkSizeField, minChunkSizeCharsField, minChunkLengthToEmbedField, maxNumChunksField);
-        paramGrid.getStyle()
-                .set("display", "grid")
+        paramGrid.addClassNames(LumoUtility.Width.FULL);
+        paramGrid.getStyle().set("display", "grid")
                 .set("grid-template-columns", "1fr 1fr")
                 .set("gap", "var(--lumo-space-s) var(--lumo-space-m)")
-                .set("width", "100%")
                 .set("padding", "var(--lumo-space-xs) 0 var(--lumo-space-s) 0");
 
         HorizontalLayout keepSeparatorLayout = new HorizontalLayout(encodingTypeCombo, keepSeparatorCheckbox);

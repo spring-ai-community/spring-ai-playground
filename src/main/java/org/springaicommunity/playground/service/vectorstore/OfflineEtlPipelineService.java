@@ -133,7 +133,10 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
     public record EnrichOptions(boolean keywordEnabled, int keywordCount, boolean summaryEnabled,
                                 boolean summaryPrevious, boolean summaryNext) {
 
-        public static final EnrichOptions NONE = new EnrichOptions(false, 5, false, false, false);
+        public static final int DEFAULT_KEYWORD_COUNT = 5;
+        public static final int MAX_KEYWORD_COUNT = 20;
+        public static final EnrichOptions NONE =
+                new EnrichOptions(false, DEFAULT_KEYWORD_COUNT, false, false, false);
 
         public int llmCallsPerChunk() {
             return (keywordEnabled ? 1 : 0) + (summaryEnabled ? 1 : 0);

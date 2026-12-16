@@ -22,6 +22,7 @@ import com.vaadin.flow.component.menubar.MenuBar;
 import com.vaadin.flow.component.menubar.MenuBarVariant;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 public class WorkspaceContentHeader extends HorizontalLayout {
 
@@ -44,7 +45,7 @@ public class WorkspaceContentHeader extends HorizontalLayout {
         this.actionSlot.setPadding(false);
         this.actionSlot.setMargin(false);
         this.actionSlot.setAlignItems(FlexComponent.Alignment.CENTER);
-        this.actionSlot.getStyle().set("flex-shrink", "0");
+        this.actionSlot.addClassNames(LumoUtility.Flex.SHRINK_NONE);
 
         this.centerSlot = new HorizontalLayout();
         this.centerSlot.setPadding(false);
@@ -52,12 +53,12 @@ public class WorkspaceContentHeader extends HorizontalLayout {
         this.centerSlot.setJustifyContentMode(FlexComponent.JustifyContentMode.CENTER);
         this.centerSlot.setAlignItems(FlexComponent.Alignment.CENTER);
         this.centerSlot.setWidthFull();
-        this.centerSlot.getStyle().set("min-width", "0").set("overflow", "hidden");
+        this.centerSlot.addClassNames(LumoUtility.MinWidth.NONE, LumoUtility.Overflow.HIDDEN);
 
         this.endMenuBar = new MenuBar();
         this.endMenuBar.addThemeVariants(MenuBarVariant.LUMO_END_ALIGNED,
                 MenuBarVariant.LUMO_TERTIARY_INLINE);
-        this.endMenuBar.getStyle().set("flex-shrink", "0");
+        this.endMenuBar.addClassNames(LumoUtility.Flex.SHRINK_NONE);
 
         add(this.actionSlot, this.centerSlot, this.endMenuBar);
     }
@@ -79,12 +80,14 @@ public class WorkspaceContentHeader extends HorizontalLayout {
 
     public void setLabel(String text) {
         H4 heading = new H4(text);
-        heading.getStyle().set("white-space", "nowrap").set("margin", "0")
-                .set("overflow", "hidden").set("text-overflow", "ellipsis").set("max-width", "100%");
+        heading.addClassNames(LumoUtility.Whitespace.NOWRAP,
+                LumoUtility.Margin.NONE,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS);
+        heading.getStyle().set("max-width", "100%");
         Div wrapper = new Div(heading);
-        wrapper.getStyle().set("display", "flex")
-                .set("justify-content", "center")
-                .set("align-items", "center")
+        wrapper.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        wrapper.getStyle().set("justify-content", "center")
                 .set("height", "100%");
         setCenter(wrapper);
     }

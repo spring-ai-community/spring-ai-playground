@@ -42,7 +42,9 @@ class OAuth21SubFormTest {
             new AtomicReference<>(Optional.empty());
     private final AtomicInteger registerAgainClicks = new AtomicInteger();
     private final OAuth21SubForm form = new OAuth21SubForm(() -> { }, () -> "mcp-streamable_http-Linear",
-            this.registered::get, this.registerAgainClicks::incrementAndGet);
+            this.registered::get, this.registerAgainClicks::incrementAndGet,
+            registrationId -> List.of("http://localhost:8282/login/oauth2/code/" + registrationId,
+                    "http://127.0.0.1:8282/login/oauth2/code/" + registrationId));
 
     private static Stream<Component> descendants(Component root) {
         return Stream.concat(Stream.of(root), root.getChildren().flatMap(OAuth21SubFormTest::descendants));
@@ -102,6 +104,9 @@ class OAuth21SubFormTest {
         clientIdField().setValue("my-client");
 
         assertThat(spanStartingWith("Redirect URI").isVisible()).isTrue();
+        assertThat(spanStartingWith("Redirect URI").getText()).isEqualTo(
+                "Redirect URI: http://localhost:8282/login/oauth2/code/mcp-streamable_http-Linear"
+                        + " or http://127.0.0.1:8282/login/oauth2/code/mcp-streamable_http-Linear");
         assertThat(spanStartingWith("Not registered yet").getParent().orElseThrow().isVisible()).isFalse();
         assertThat(button("Authorize").isEnabled()).isFalse();
         assertThat(this.form.validateForSave()).isFalse();

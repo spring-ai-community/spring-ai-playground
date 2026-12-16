@@ -19,6 +19,7 @@ import com.vaadin.flow.component.Html;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.shared.Tooltip;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.util.List;
 
@@ -31,31 +32,30 @@ public class KpiCard extends Div {
 
     public KpiCard(String label) {
         addClassName("playground-kpi-card");
+        addClassNames(LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.Padding.MEDIUM,
+                LumoUtility.MinWidth.NONE,
+                LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.Overflow.HIDDEN);
         getStyle().set("background", "var(--lumo-base-color)")
-                .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("padding", "var(--lumo-space-m)")
-                .set("min-width", "0")
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("overflow", "hidden");
+                .set("border", "1px solid var(--lumo-contrast-10pct)");
 
         this.labelSpan = new Span(label);
-        labelSpan.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("white-space", "nowrap")
-                .set("overflow", "hidden")
-                .set("text-overflow", "ellipsis");
+        labelSpan.addClassNames(LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Whitespace.NOWRAP,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS);
         this.labelTooltip = Tooltip.forComponent(labelSpan);
         this.labelTooltip.setPosition(Tooltip.TooltipPosition.TOP);
 
         this.valueSpan = new Span("—");
+        this.valueSpan.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.MinWidth.NONE);
         this.valueSpan.getStyle().set("font-size", "var(--lumo-font-size-xxl)")
-                .set("font-weight", "600")
                 .set("overflow-wrap", "anywhere")
-                .set("word-break", "break-word")
-                .set("min-width", "0");
+                .set("word-break", "break-word");
 
         this.sparkSlot = new Div();
         this.sparkSlot.getStyle().set("min-height", "20px");

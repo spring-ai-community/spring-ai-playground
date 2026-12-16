@@ -23,10 +23,12 @@ import com.vaadin.flow.component.combobox.MultiSelectComboBox;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecPersistenceService;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springaicommunity.playground.service.tool.ToolSpecService.ToolMcpServerSetting;
+import org.springaicommunity.playground.webui.common.UiPalette;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -121,26 +123,23 @@ public class ToolMcpServerSettingView extends VerticalLayout {
         section.getStyle().set("gap", "var(--lumo-space-xs)");
 
         Span toolsLabel = new Span("Tools exposed · Confirmed");
-        toolsLabel.getStyle()
-                .set("font-size", "var(--lumo-font-size-xxs)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("text-transform", "uppercase")
-                .set("letter-spacing", "0.08em")
+        toolsLabel.addClassNames(LumoUtility.FontSize.XXSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.TextTransform.UPPERCASE);
+        toolsLabel.getStyle().set("letter-spacing", "0.08em")
                 .set("margin-right", "var(--lumo-space-s)");
 
-        summary.getStyle()
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("font-weight", "var(--lumo-font-weight-semibold)")
+        summary.addClassNames(LumoUtility.FontSize.SMALL);
+        summary.getStyle().set("font-weight", "var(--lumo-font-weight-semibold)")
                 .set("margin-right", "var(--lumo-space-s)");
 
-        chipsContainer.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("align-items", "center")
-                .set("gap", "5px")
+        chipsContainer.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexWrap.WRAP,
+                LumoUtility.AlignItems.CENTER,
+                LumoUtility.BorderRadius.MEDIUM);
+        chipsContainer.getStyle().set("gap", "5px")
                 .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                 .set("background", "var(--lumo-shade-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("line-height", "1.9");
         chipsContainer.add(toolsLabel, summary);
 
@@ -149,9 +148,8 @@ public class ToolMcpServerSettingView extends VerticalLayout {
                         + "Built-in exposure follows the active tool preset.");
 
         dirtyHint.setText("● Unsaved changes - click \"Confirm\" to commit");
-        dirtyHint.getStyle()
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-error-color)")
+        dirtyHint.addClassNames(LumoUtility.FontSize.XSMALL);
+        dirtyHint.getStyle().set("color", "var(--lumo-error-color)")
                 .set("font-weight", "var(--lumo-font-weight-semibold)")
                 .set("padding", "0 var(--lumo-space-s)")
                 .set("display", "none");
@@ -162,28 +160,24 @@ public class ToolMcpServerSettingView extends VerticalLayout {
 
     private Span sectionHeader(String text) {
         Span header = new Span(text);
-        header.getStyle()
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("font-weight", "var(--lumo-font-weight-semibold)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("text-transform", "uppercase")
+        header.addClassNames(LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.TextTransform.UPPERCASE);
+        header.getStyle().set("font-weight", "var(--lumo-font-weight-semibold)")
                 .set("letter-spacing", "0.08em");
         return header;
     }
 
     private Span sectionIntro(String text) {
         Span intro = new Span(text);
-        intro.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        intro.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
         return intro;
     }
 
     private Div buildDivider() {
         Div divider = new Div();
-        divider.getStyle()
-                .set("height", "1px")
-                .set("width", "100%")
+        divider.addClassNames(LumoUtility.Width.FULL);
+        divider.getStyle().set("height", "1px")
                 .set("background", "var(--lumo-contrast-10pct)")
                 .set("margin", "var(--lumo-space-s) 0");
         return divider;
@@ -261,7 +255,7 @@ public class ToolMcpServerSettingView extends VerticalLayout {
         chip.getStyle()
                 .set("display", "inline-block")
                 .set("padding", "2px 9px")
-                .set("background", "rgba(31, 122, 90, 0.10)")
+                .set("background", UiPalette.TOOL_CHIP_BACKGROUND)
                 .set("color", "var(--lumo-primary-color)")
                 .set("border-radius", "999px")
                 .set("font-family", "'SF Mono', 'Monaco', 'Cascadia Code', 'Consolas', monospace")
@@ -272,21 +266,18 @@ public class ToolMcpServerSettingView extends VerticalLayout {
 
     private Span emptyHint(String text) {
         Span hint = new Span(text);
-        hint.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-style", "italic")
-                .set("font-size", "var(--lumo-font-size-s)");
+        hint.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
+        hint.getStyle().set("font-style", "italic");
         return hint;
     }
 
     private void styleAsMoreChip(Button button) {
         button.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
-        button.getStyle()
-                .set("padding", "2px 9px")
+        button.addClassNames(LumoUtility.FontSize.XXSMALL);
+        button.getStyle().set("padding", "2px 9px")
                 .set("background", "var(--lumo-primary-color)")
                 .set("color", "var(--lumo-primary-contrast-color)")
                 .set("border-radius", "999px")
-                .set("font-size", "var(--lumo-font-size-xxs)")
                 .set("font-weight", "var(--lumo-font-weight-semibold)")
                 .set("line-height", "1.4")
                 .set("min-width", "auto")

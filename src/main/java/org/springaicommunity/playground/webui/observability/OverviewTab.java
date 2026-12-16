@@ -20,6 +20,7 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.ObservabilityProperties;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
@@ -152,11 +153,11 @@ public class OverviewTab extends BaseDashboardTab {
         Div kpiRow = DashboardLayout.kpiGrid(callsCard, tokensCard, costCard, errorRateCard,
                 p95LatencyCard, heapCard, cpuCard, activeOpsCard);
 
-        storageStatus.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
+        storageStatus.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.BorderRadius.SMALL);
+        storageStatus.getStyle().set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                 .set("background", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
                 .set("text-align", "center");
 
@@ -325,7 +326,7 @@ public class OverviewTab extends BaseDashboardTab {
                 new ChartCanvas.LineSeries("p95", s.p95LatencyMs(), DashboardPalette.WARN),
                 new ChartCanvas.LineSeries("p99", s.p99LatencyMs(), DashboardPalette.ERROR)
         ), "ms");
-        providerDonut.donutChart(s.totalCallsByProvider(), ChartCanvas.DEFAULT_PALETTE);
+        providerDonut.donutChart(s.totalCallsByProvider(), DashboardPalette.SERIES);
         topModelsBar.horizontalBarChart(s.totalCallsByModel(), DashboardPalette.SUCCESS, 6);
 
         tokensChart.stackedBarChart(labels,
@@ -334,7 +335,7 @@ public class OverviewTab extends BaseDashboardTab {
 
         ToolMcpBreakdown tm = queryService.toolMcpBreakdown(window);
         toolCallsChart.lineChart(labels, "Tool calls", DashboardData.toDouble(s.toolCalls()), DashboardPalette.SUCCESS, "");
-        transportDonut.donutChart(tm.transportCounts(), ChartCanvas.DEFAULT_PALETTE);
+        transportDonut.donutChart(tm.transportCounts(), DashboardPalette.SERIES);
         topToolsBar.horizontalBarChart(tm.toolCounts(), DashboardPalette.SUCCESS, 6);
         topMcpServersBar.horizontalBarChart(tm.serverCounts(), DashboardPalette.PRIMARY, 6);
 
@@ -492,10 +493,9 @@ public class OverviewTab extends BaseDashboardTab {
 
     private static H3 sectionHeader(String title, String subtitle) {
         H3 h = new H3(title + (subtitle == null ? "" : " — " + subtitle));
+        h.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontWeight.SEMIBOLD);
         h.getStyle().set("margin", "var(--lumo-space-l) 0 var(--lumo-space-xs) 0")
-                .set("font-size", "var(--lumo-font-size-l)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-weight", "600");
+                .set("font-size", "var(--lumo-font-size-l)");
         return h;
     }
 

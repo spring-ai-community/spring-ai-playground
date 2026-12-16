@@ -17,6 +17,7 @@ package org.springaicommunity.playground.webui.observability.components;
 
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,18 +28,18 @@ public class StatsTable extends Div {
     private boolean firstSection = true;
 
     public StatsTable() {
+        addClassNames(LumoUtility.Padding.MEDIUM,
+                LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.Width.FULL,
+                LumoUtility.BoxSizing.BORDER);
         getStyle().set("display", "grid")
                 .set("grid-template-columns", "max-content 1fr")
                 .set("gap", "var(--lumo-space-xs) var(--lumo-space-l)")
-                .set("padding", "var(--lumo-space-m)")
                 .set("background", "var(--lumo-contrast-5pct)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("font-size", "var(--lumo-font-size-s)")
                 .set("align-items", "baseline")
-                .set("width", "100%")
-                .set("max-width", "100%")
-                .set("box-sizing", "border-box");
+                .set("max-width", "100%");
     }
 
     public StatsTable addSection(String title) {
@@ -60,14 +61,13 @@ public class StatsTable extends Div {
 
     public StatsTable addRow(String label, String initialValue) {
         Span lbl = new Span(label);
-        lbl.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-weight", "500")
-                .set("white-space", "nowrap");
+        lbl.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontWeight.MEDIUM,
+                LumoUtility.Whitespace.NOWRAP);
 
         Span val = new Span(initialValue == null ? "—" : initialValue);
-        val.getStyle().set("color", "var(--lumo-body-text-color)")
-                .set("font-family", "var(--lumo-font-family-monospace, ui-monospace, monospace)")
-                .set("font-weight", "500")
+        val.addClassNames(LumoUtility.TextColor.BODY, LumoUtility.FontWeight.MEDIUM);
+        val.getStyle().set("font-family", "var(--lumo-font-family-monospace, ui-monospace, monospace)")
                 .set("font-variant-numeric", "tabular-nums")
                 .set("overflow-wrap", "anywhere")
                 .set("word-break", "break-word");

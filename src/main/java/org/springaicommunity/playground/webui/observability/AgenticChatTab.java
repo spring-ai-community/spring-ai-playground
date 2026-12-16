@@ -19,6 +19,7 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.conversation.ConversationAggregator.ConversationSummary;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
@@ -122,16 +123,15 @@ public class AgenticChatTab extends BaseDashboardTab {
 
         configureConversationsGrid();
         Div gridCard = new Div(conversationsGrid);
+        gridCard.addClassNames(LumoUtility.BorderRadius.MEDIUM);
         gridCard.getStyle().set("background", "var(--lumo-base-color)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("padding", "var(--lumo-space-s)");
 
         H3 conversationsHeader = new H3("Conversations — click row to open thread view");
+        conversationsHeader.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontWeight.SEMIBOLD);
         conversationsHeader.getStyle().set("margin", "var(--lumo-space-l) 0 var(--lumo-space-xs) 0")
-                .set("font-size", "var(--lumo-font-size-l)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-weight", "600");
+                .set("font-size", "var(--lumo-font-size-l)");
 
         content.add(kpiGrid, grid, conversationsHeader, gridCard);
     }
@@ -222,7 +222,7 @@ public class AgenticChatTab extends BaseDashboardTab {
         stats.topCostMicros().forEach((conversationId, micros) ->
                 costByConversation.merge(shortConversationId(conversationId), micros, Long::sum));
         costPerConvBar.horizontalBarChart(costByConversation, DashboardPalette.WARN, 10);
-        statusDonut.donutChart(stats.statusCounts(), ChartCanvas.DEFAULT_PALETTE);
+        statusDonut.donutChart(stats.statusCounts(), DashboardPalette.SERIES);
 
         conversationsGrid.setItems(conversations);
 

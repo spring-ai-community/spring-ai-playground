@@ -20,6 +20,7 @@ import com.vaadin.flow.component.html.Header;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.menubar.MenuBar;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.webui.tool.ToolListView;
 import org.springaicommunity.playground.webui.tool.ToolStudioView;
@@ -43,9 +44,8 @@ class WorkspaceSidebarHeaderTest extends SpringBrowserlessTest {
 
         assertThat(title.getText()).startsWith("Tool List (");
         assertThat(title.getElement().getAttribute("title")).isEqualTo(title.getText());
-        assertThat(title.getStyle().get("min-width")).isEqualTo("0");
-        assertThat(title.getStyle().get("text-overflow")).isEqualTo("ellipsis");
-        assertThat(title.getStyle().get("overflow")).isEqualTo("hidden");
+        assertThat(title.getClassNames()).contains(LumoUtility.MinWidth.NONE, LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Overflow.HIDDEN);
         assertThat(actions.getStyle().get("flex")).isEqualTo("0 0 auto");
         assertThat(actions.getWidth()).isNull();
     }

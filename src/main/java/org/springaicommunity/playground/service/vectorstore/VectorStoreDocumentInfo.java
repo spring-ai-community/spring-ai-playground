@@ -26,6 +26,9 @@ import java.util.function.Supplier;
 @JsonAutoDetect(fieldVisibility = JsonAutoDetect.Visibility.ANY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class VectorStoreDocumentInfo {
+
+    public static final int MAX_DESCRIPTION_LENGTH = 200;
+
     private final String docInfoId;
     private final String title;
     private final String description;

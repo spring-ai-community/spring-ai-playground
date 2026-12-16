@@ -49,6 +49,7 @@ import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.internal.Pair;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.SpringAiPlaygroundRagAdvisor;
 import org.springaicommunity.playground.service.chat.ChatDocumentIntakeService;
@@ -76,6 +77,7 @@ import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springaicommunity.playground.webui.SttMicButton;
 import org.springaicommunity.playground.webui.UsageEventTracker;
 import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.UiPalette;
 import org.springaicommunity.playground.webui.tool.ExposedToolsSelector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -245,7 +247,7 @@ public class ChatContentView extends VerticalLayout {
 
         this.scrollSpacer = new com.vaadin.flow.component.html.Div();
         this.scrollSpacer.addClassName("chat-scroll-spacer");
-        this.scrollSpacer.getStyle().set("flex-shrink", "0");
+        this.scrollSpacer.addClassNames(LumoUtility.Flex.SHRINK_NONE);
         this.messageListLayout.add(this.scrollSpacer);
 
         this.messageScroller = new Scroller(this.messageListLayout);
@@ -349,14 +351,14 @@ public class ChatContentView extends VerticalLayout {
 
         this.pendingImagesBar.setSpacing(false);
         this.pendingImagesBar.setPadding(false);
-        this.pendingImagesBar.getStyle().set("flex-wrap", "wrap").set("gap", "var(--lumo-space-s)")
-                .set("padding", "10px 4px 4px 4px");
+        this.pendingImagesBar.addClassNames(LumoUtility.FlexWrap.WRAP, LumoUtility.Gap.SMALL);
+        this.pendingImagesBar.getStyle().set("padding", "10px 4px 4px 4px");
         this.pendingImagesBar.setVisible(false);
 
         this.pendingDocsBar.setSpacing(false);
         this.pendingDocsBar.setPadding(false);
-        this.pendingDocsBar.getStyle().set("flex-wrap", "wrap").set("gap", "var(--lumo-space-s)")
-                .set("padding", "10px 4px 0 4px");
+        this.pendingDocsBar.addClassNames(LumoUtility.FlexWrap.WRAP, LumoUtility.Gap.SMALL);
+        this.pendingDocsBar.getStyle().set("padding", "10px 4px 0 4px");
         this.pendingDocsBar.setVisible(false);
         refreshPendingDocsBar();
 
@@ -419,7 +421,7 @@ public class ChatContentView extends VerticalLayout {
         });
 
         this.dynamicToolsCheckbox.setValue(this.chatHistory.toolPreferences().dynamicTools());
-        this.dynamicToolsNote.getStyle().set("font-size", "var(--lumo-font-size-xs)");
+        this.dynamicToolsNote.addClassNames(LumoUtility.FontSize.XSMALL);
         this.dynamicToolsCheckbox.addValueChangeListener(e -> {
             if (e.isFromClient()) {
                 if (e.getValue()) this.useBuiltinMcpCheckbox.setValue(false);
@@ -486,7 +488,7 @@ public class ChatContentView extends VerticalLayout {
 
         HorizontalLayout userInputMenuLayout = new HorizontalLayout(
                 reasoningLayout, exposedToolsLayout, toolLayout, ragLayout);
-        userInputMenuLayout.getStyle().set("flex-wrap", "wrap");
+        userInputMenuLayout.addClassNames(LumoUtility.FlexWrap.WRAP);
 
         VerticalLayout userInputLayout = new VerticalLayout(this.pendingDocsBar, this.pendingImagesBar,
                 userInputMenuLayout, this.userPromptTextArea);
@@ -503,13 +505,13 @@ public class ChatContentView extends VerticalLayout {
             micButton.setEnabled(false);
             this.attachButton.setEnabled(false);
             Span providerLockBanner = new Span(providerLock.get());
-            providerLockBanner.getStyle().set("display", "block")
-                    .set("padding", "var(--lumo-space-xs) var(--lumo-space-s)")
+            providerLockBanner.addClassNames(LumoUtility.Display.BLOCK,
+                    LumoUtility.BorderRadius.MEDIUM,
+                    LumoUtility.TextColor.ERROR,
+                    LumoUtility.FontSize.SMALL);
+            providerLockBanner.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-s)")
                     .set("margin-bottom", "var(--lumo-space-xs)")
-                    .set("border-radius", "var(--lumo-border-radius-m)")
-                    .set("background-color", "var(--lumo-error-color-10pct)")
-                    .set("color", "var(--lumo-error-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)");
+                    .set("background-color", "var(--lumo-error-color-10pct)");
             userInputLayout.addComponentAsFirst(providerLockBanner);
         }
         if (this.streamRegistry.isStreaming(this.chatHistory.conversationId())) {
@@ -522,8 +524,8 @@ public class ChatContentView extends VerticalLayout {
         setSizeFull();
         setMargin(false);
         setSpacing(false);
-        getStyle().set("overflow", "hidden").set("display", "flex")
-                .set("flex-direction", "column").set("align-items", "stretch");
+        addClassNames(LumoUtility.Overflow.HIDDEN, LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        getStyle().set("align-items", "stretch");
 
         boolean registered = Objects.nonNull(
                 this.chatHistoryService.getChatHistory(this.chatHistory.conversationId()));
@@ -652,9 +654,10 @@ public class ChatContentView extends VerticalLayout {
 
     private static Div ragSourceItem(ChatService.RagSource source) {
         Div wrapper = new Div();
-        wrapper.getStyle().set("display", "flex").set("flex-direction", "column").set("line-height", "1.3");
+        wrapper.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        wrapper.getStyle().set("line-height", "1.3");
         Span name = new Span(source.name());
-        name.getStyle().set("font-weight", "500");
+        name.addClassNames(LumoUtility.FontWeight.MEDIUM);
         Span meta = new Span(source.hint());
         meta.getStyle().set("font-size", "var(--lumo-font-size-xs)")
                 .set("color", source.pipeline() ? "var(--lumo-primary-text-color)"
@@ -965,16 +968,21 @@ public class ChatContentView extends VerticalLayout {
 
     private Div pendingDocChip(ChatDocumentIntakeService.ChatDocumentAttachment attachment) {
         Div chip = new Div();
-        chip.getStyle().set("position", "relative").set("display", "flex").set("align-items", "center")
-                .set("gap", "6px").set("padding", "4px 10px").set("max-width", "260px")
+        chip.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER, LumoUtility.BorderRadius.MEDIUM);
+        chip.getStyle().set("position", "relative")
+                .set("gap", "6px")
+                .set("padding", "4px 10px")
+                .set("max-width", "260px")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("background", "var(--lumo-contrast-5pct)").set("flex", "0 0 auto");
+                .set("background", "var(--lumo-contrast-5pct)")
+                .set("flex", "0 0 auto");
         Icon fileIcon = VaadinUtils.styledIcon(VaadinIcon.FILE_TEXT_O.create());
         fileIcon.getStyle().set("width", "16px").set("height", "16px").set("flex", "0 0 auto");
         Span name = new Span(attachment.fileName());
-        name.getStyle().set("font-size", "var(--lumo-font-size-s)").set("overflow", "hidden")
-                .set("text-overflow", "ellipsis").set("white-space", "nowrap");
+        name.addClassNames(LumoUtility.FontSize.SMALL,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP);
         chip.add(fileIcon, name, documentStatusBadge(attachment));
         if (attachment.promotable()) {
             Icon promoteIcon = VaadinUtils.styledIcon(VaadinIcon.DATABASE.create());
@@ -1005,7 +1013,7 @@ public class ChatContentView extends VerticalLayout {
                 .set("width", "18px").set("height", "18px").set("border-radius", "50%")
                 .set("background", "var(--lumo-contrast-70pct)").set("cursor", "pointer")
                 .set("display", "flex").set("align-items", "center").set("justify-content", "center")
-                .set("box-shadow", "0 1px 3px rgba(0, 0, 0, 0.35)");
+                .set("box-shadow", UiPalette.SHADOW_BADGE);
         remove.addClickListener(e -> {
             this.documentIntakeService.remove(this.chatHistory.conversationId(), attachment.attachId());
             refreshPendingDocsBar();
@@ -1062,8 +1070,8 @@ public class ChatContentView extends VerticalLayout {
         int used = pending.size() + this.inFlightImageAttaches;
         if (used > 0) {
             Span count = new Span(used + " / " + ChatImageStore.MAX_IMAGES);
-            count.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)").set("align-self", "center")
+            count.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+            count.getStyle().set("align-self", "center")
                     .set("margin-left", "var(--lumo-space-xs)");
             this.pendingImagesBar.add(count);
         }
@@ -1079,7 +1087,7 @@ public class ChatContentView extends VerticalLayout {
         Image thumbnail = thumbnailOf(image.mimeType(), image.bytes(), image.fileName());
         thumbnail.getStyle().set("width", "58px").set("height", "58px").set("object-fit", "cover")
                 .set("cursor", "zoom-in").set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("box-shadow", "0 1px 4px rgba(0, 0, 0, 0.18)");
+                .set("box-shadow", UiPalette.SHADOW_THUMBNAIL);
         thumbnail.addClickListener(e -> openImageLightbox(image));
         Icon closeIcon = VaadinIcon.CLOSE_SMALL.create();
         closeIcon.getStyle().set("width", "12px").set("height", "12px").set("color", "var(--lumo-base-color)");
@@ -1089,7 +1097,7 @@ public class ChatContentView extends VerticalLayout {
                 .set("width", "18px").set("height", "18px").set("border-radius", "50%")
                 .set("background", "var(--lumo-contrast-70pct)").set("cursor", "pointer")
                 .set("display", "flex").set("align-items", "center").set("justify-content", "center")
-                .set("box-shadow", "0 1px 3px rgba(0, 0, 0, 0.35)");
+                .set("box-shadow", UiPalette.SHADOW_BADGE);
         remove.addClickListener(e -> {
             this.imageStore.removePending(this.chatHistory.conversationId(), image);
             refreshPendingImagesBar();
@@ -1101,8 +1109,10 @@ public class ChatContentView extends VerticalLayout {
     private Div imageSkeletonChip() {
         Div skeleton = new Div();
         skeleton.addClassName("saip-attach-skeleton");
-        skeleton.getStyle().set("width", "58px").set("height", "58px").set("flex", "0 0 auto")
-                .set("border-radius", "var(--lumo-border-radius-m)")
+        skeleton.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+        skeleton.getStyle().set("width", "58px")
+                .set("height", "58px")
+                .set("flex", "0 0 auto")
                 .set("background", "var(--lumo-contrast-10pct)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)");
         return skeleton;
@@ -1123,7 +1133,7 @@ public class ChatContentView extends VerticalLayout {
     private static Image thumbnailOf(String mimeType, byte[] bytes, String fileName) {
         Image image = new Image("data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(bytes),
                 fileName);
-        image.getStyle().set("border-radius", "var(--lumo-border-radius-m)").set("display", "block");
+        image.addClassNames(LumoUtility.BorderRadius.MEDIUM, LumoUtility.Display.BLOCK);
         return image;
     }
 
@@ -1131,8 +1141,8 @@ public class ChatContentView extends VerticalLayout {
         HorizontalLayout row = new HorizontalLayout();
         row.setSpacing(false);
         row.setPadding(false);
-        row.getStyle().set("flex-wrap", "wrap").set("gap", "var(--lumo-space-xs)")
-                .set("margin-bottom", "var(--lumo-space-xs)");
+        row.addClassNames(LumoUtility.FlexWrap.WRAP, LumoUtility.Gap.XSMALL);
+        row.getStyle().set("margin-bottom", "var(--lumo-space-xs)");
         thumbnails.forEach(thumbnail -> {
             thumbnail.getStyle().set("max-height", "160px").set("max-width", "240px").set("object-fit", "contain");
             row.add(thumbnail);
@@ -1438,8 +1448,10 @@ public class ChatContentView extends VerticalLayout {
             if (Objects.nonNull(extraInfo) && !extraInfo.isEmpty())
                 sb.append(" · ").append(extraInfo);
             Span span = new Span(sb.toString());
-            span.getStyle().set("display", "block").set("overflow", "hidden")
-                    .set("text-overflow", "ellipsis").set("white-space", "nowrap");
+            span.addClassNames(LumoUtility.Display.BLOCK,
+                    LumoUtility.Overflow.HIDDEN,
+                    LumoUtility.TextOverflow.ELLIPSIS,
+                    LumoUtility.Whitespace.NOWRAP);
             return span;
         }
 
@@ -1603,8 +1615,9 @@ public class ChatContentView extends VerticalLayout {
             actions.setSpacing(false);
             actions.setPadding(false);
             actions.setAlignItems(FlexComponent.Alignment.CENTER);
-            actions.getStyle().set("gap", "var(--lumo-space-s)")
-                    .set("margin-left", "calc(var(--lumo-space-l) * 2)").set("margin-top", "2px");
+            actions.addClassNames(LumoUtility.Gap.SMALL);
+            actions.getStyle().set("margin-left", "calc(var(--lumo-space-l) * 2)")
+                    .set("margin-top", "2px");
             Button collapse = new Button(VaadinIcon.CHEVRON_UP.create());
             collapse.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_ICON);
             collapse.setTooltipText("Collapse");
@@ -1766,8 +1779,8 @@ public class ChatContentView extends VerticalLayout {
             Span span = new Span(text);
             span.getElement().getThemeList()
                     .addAll(List.of("badge", ChatTurnRecorder.STATUS_ERROR.equals(status) ? "error" : "contrast"));
-            span.getStyle().set("margin-left", "calc(var(--lumo-space-l) * 2)").set("margin-top",
-                    "var(--lumo-space-xs)");
+            span.addClassNames(LumoUtility.Margin.Top.XSMALL);
+            span.getStyle().set("margin-left", "calc(var(--lumo-space-l) * 2)");
             return span;
         }
 

@@ -23,19 +23,19 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 
 public class RootPrimitive extends Div {
 
     public RootPrimitive(McpSchema.Root root, Runnable onRemove) {
         Span name = new Span(root.name() == null ? "(no name)" : root.name());
-        name.getStyle().set("font-weight", "600").set("font-size", "0.95em");
+        name.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+        name.getStyle().set("font-size", "0.95em");
         Span uriSpan = new Span(root.uri() == null ? "" : root.uri());
-        uriSpan.getStyle()
-                .set("font-family", "var(--lumo-font-family-monospace)")
+        uriSpan.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.Display.BLOCK);
+        uriSpan.getStyle().set("font-family", "var(--lumo-font-family-monospace)")
                 .set("font-size", "0.8em")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("display", "block")
                 .set("word-break", "break-all");
         Button remove = new Button(VaadinIcon.CLOSE_SMALL.create());
         remove.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL,
@@ -56,10 +56,8 @@ public class RootPrimitive extends Div {
         textCol.getStyle().set("flex-grow", "1");
 
         setWidthFull();
-        getStyle()
-                .set("box-sizing", "border-box")
-                .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
+        addClassNames(LumoUtility.BoxSizing.BORDER, LumoUtility.BorderRadius.SMALL);
+        getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
                 .set("padding", "0.7em 0.9em")
                 .set("background-color", "var(--lumo-base-color)");
         add(row);

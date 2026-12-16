@@ -25,7 +25,7 @@ import java.util.function.Consumer;
 
 public final class ObservabilityGlobalSettings {
 
-    public static final int MAX_CUSTOM_RANGE_MINUTES = 180;
+    public static final int MAX_CUSTOM_RANGE_MINUTES = Window.LAST_3H.minutes;
     public static final int DEFAULT_REFRESH_SECONDS = 5;
     public static final int REFRESH_OFF = 0;
     public static final int[] REFRESH_CHOICES = {REFRESH_OFF, 1, 2, 5, 10, 30, 60};

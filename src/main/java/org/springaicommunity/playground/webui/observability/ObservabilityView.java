@@ -30,6 +30,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.ObservabilityProperties;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
@@ -197,9 +198,8 @@ public class ObservabilityView extends ContentWorkspaceView {
                 timeWindowPicker, toolbarSeparator, refreshIntervalPicker);
         toolbar.setSpacing(false);
         toolbar.setPadding(false);
-        toolbar.getStyle().set("align-items", "center")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("margin-right", "var(--lumo-space-m)");
+        toolbar.addClassNames(LumoUtility.AlignItems.CENTER, LumoUtility.Gap.XSMALL);
+        toolbar.getStyle().set("margin-right", "var(--lumo-space-m)");
         getHeaderEndMenuBar().addItem(toolbar);
 
         this.settingsDrawer = installSettingsDrawer(VaadinIcon.COG_O, "Observability settings",

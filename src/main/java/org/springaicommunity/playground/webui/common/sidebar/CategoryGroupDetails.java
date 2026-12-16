@@ -18,6 +18,7 @@ package org.springaicommunity.playground.webui.common.sidebar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.details.Details;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 public final class CategoryGroupDetails {
 
@@ -54,9 +55,8 @@ public final class CategoryGroupDetails {
         details.addClassName("workspace-sidebar-details");
         details.setOpened(opened);
         details.setWidthFull();
-        details.getStyle()
-                .set("margin", "0")
-                .set("--vaadin-details-summary-padding", "var(--lumo-space-xs) var(--lumo-space-s)");
+        details.addClassNames(LumoUtility.Margin.NONE);
+        details.getStyle().set("--vaadin-details-summary-padding", "var(--lumo-space-xs) var(--lumo-space-s)");
         return details;
     }
 }

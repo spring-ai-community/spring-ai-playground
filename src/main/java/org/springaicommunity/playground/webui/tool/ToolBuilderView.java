@@ -32,6 +32,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.tool.ChipListBinding;
 import org.springaicommunity.playground.service.tool.ToolSpec;
@@ -141,12 +142,11 @@ public class ToolBuilderView extends VerticalLayout {
         this.categoryField.getStyle().set("flex", "1 1 160px");
         this.tagsField.getStyle().set("flex", "1 1 200px");
         Div topRow = new Div(this.toolNameField, this.categoryField, this.tagsField);
-        topRow.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("gap", "var(--lumo-space-m)")
-                .set("width", "100%")
-                .set("align-items", "flex-end");
+        topRow.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexWrap.WRAP,
+                LumoUtility.Gap.MEDIUM,
+                LumoUtility.Width.FULL);
+        topRow.getStyle().set("align-items", "flex-end");
 
         Span paramsHint =
                 new Span("Structured tool parameters defined in the tool spec and passed by the LLM at call time");
@@ -179,10 +179,9 @@ public class ToolBuilderView extends VerticalLayout {
         scrollArea.setPadding(false);
         scrollArea.setSpacing(true);
         scrollArea.setSizeFull();
-        scrollArea.getStyle()
-                .set("overflow-y", "auto")
+        scrollArea.addClassNames(LumoUtility.MinWidth.NONE);
+        scrollArea.getStyle().set("overflow-y", "auto")
                 .set("overflow-x", "hidden")
-                .set("min-width", "0")
                 .set("padding-inline-end", "var(--lumo-space-m)");
 
         boolean startedAsPublished = toolSpec != null && !toolSpec.draft();
@@ -221,9 +220,7 @@ public class ToolBuilderView extends VerticalLayout {
         }
 
         Span savedText = new Span(formatSavedText(toolSpec));
-        savedText.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        savedText.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
         boolean isPublished = toolSpec != null && !toolSpec.draft();
         Span localPassBadge = buildLocalPassBadge(isPublished);
 
@@ -366,12 +363,11 @@ public class ToolBuilderView extends VerticalLayout {
 
     private static Span buildLocalPassBadge(boolean active) {
         Span badge = new Span("Local Pass");
-        badge.getStyle()
-                .set("display", "inline-block")
+        badge.addClassNames(LumoUtility.BorderRadius.SMALL,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.XSMALL);
+        badge.getStyle().set("display", "inline-block")
                 .set("padding", "0.05rem 0.45rem")
-                .set("border-radius", "var(--lumo-border-radius-s)")
-                .set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-xs)")
                 .set("letter-spacing", "0.02em")
                 .set("vertical-align", "baseline");
         if (active) {

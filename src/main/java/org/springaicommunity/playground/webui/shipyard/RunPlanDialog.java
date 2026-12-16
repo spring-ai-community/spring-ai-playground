@@ -31,6 +31,7 @@ import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.bundle.BundleArtifactWriter;
 import org.springaicommunity.playground.service.mcp.bundle.BundleExportService;
 import org.springaicommunity.playground.service.mcp.bundle.BundleManifest;
@@ -170,7 +171,7 @@ public class RunPlanDialog extends Dialog {
     private void refreshTarget() {
         DeployTarget target = target();
         this.plan = this.runPlanner.plan(this.entry, target, this.baseImage, this.ollamaEndpointField.getValue());
-        this.portLine.setText("Port: " + this.plan.endpoint() + " -> 8282");
+        this.portLine.setText("Port: " + this.plan.endpoint() + " -> " + BundleExportService.CONTAINER_HTTP_PORT);
         stylePlanLine(this.portLine);
 
         this.targetChecks.removeAll();
@@ -241,22 +242,22 @@ public class RunPlanDialog extends Dialog {
         label.getStyle().set("font-size", "var(--lumo-font-size-s)");
         HorizontalLayout line = new HorizontalLayout(icon, label);
         line.setAlignItems(HorizontalLayout.Alignment.CENTER);
-        line.getStyle().set("gap", "var(--lumo-space-xs)");
+        line.addClassNames(LumoUtility.Gap.XSMALL);
         return line;
     }
 
     private Span noteLine(String text) {
         Span note = new Span(text);
-        note.getStyle().set("font-size", "var(--lumo-font-size-xs)").set("display", "block")
-                .set("color", "var(--lumo-secondary-text-color)");
+        note.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.Display.BLOCK, LumoUtility.TextColor.SECONDARY);
         return note;
     }
 
     private Span sectionLabel(String text) {
         Span label = new Span(text);
-        label.getStyle().set("font-size", "var(--lumo-font-size-xs)").set("font-weight", "700")
-                .set("text-transform", "uppercase").set("letter-spacing", "0.05em")
-                .set("color", "var(--lumo-secondary-text-color)");
+        label.addClassNames(LumoUtility.TextTransform.UPPERCASE, LumoUtility.TextColor.SECONDARY);
+        label.getStyle().set("font-size", "var(--lumo-font-size-xs)")
+                .set("font-weight", "700")
+                .set("letter-spacing", "0.05em");
         return label;
     }
 
@@ -267,8 +268,8 @@ public class RunPlanDialog extends Dialog {
     }
 
     private static void stylePlanLine(Span span) {
-        span.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        span.addClassNames(LumoUtility.FontSize.SMALL);
+        span.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)");
     }
 
 }

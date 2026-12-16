@@ -19,6 +19,7 @@ import com.vaadin.flow.component.combobox.MultiSelectComboBox;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.util.List;
 import java.util.Locale;
@@ -66,11 +67,8 @@ public class SidebarFilterBar extends Div {
         this.tagFilter.setMinWidth("0");
 
         add(this.searchField, this.categoryFilter, this.tagFilter);
-        getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("padding", "0 var(--lumo-space-s) var(--lumo-space-s) var(--lumo-space-s)");
+        addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP, LumoUtility.Gap.XSMALL);
+        getStyle().set("padding", "0 var(--lumo-space-s) var(--lumo-space-s) var(--lumo-space-s)");
     }
 
     public void setOnChange(Runnable callback) {

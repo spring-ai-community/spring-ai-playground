@@ -23,6 +23,7 @@ import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.chat.ChatHistory;
 import org.springaicommunity.playground.service.chat.ChatHistoryService;
 import org.springaicommunity.playground.webui.chat.ChatHistoryView;
@@ -88,10 +89,8 @@ class HomeRecentActivity extends Div {
                 .toList();
 
         Div section = new Div();
-        section.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.5rem");
+        section.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        section.getStyle().set("gap", "0.5rem");
 
         H3 header = new H3("Recently updated");
         header.getStyle()
@@ -99,12 +98,11 @@ class HomeRecentActivity extends Div {
                 .set("font-size", "var(--lumo-font-size-m)");
 
         Div list = new Div();
-        list.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
-                .set("overflow", "hidden")
+        list.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.BorderRadius.LARGE,
+                LumoUtility.Overflow.HIDDEN);
+        list.getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
                 .set("background-color", "var(--lumo-base-color)");
 
         for (int i = 0; i < sorted.size(); i++) {
@@ -146,10 +144,8 @@ class HomeRecentActivity extends Div {
 
     private static Component renderRow(RecentItem item, boolean drawDivider) {
         Div row = new Div();
-        row.getStyle()
-                .set("display", "flex")
-                .set("align-items", "center")
-                .set("gap", "0.75rem")
+        row.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        row.getStyle().set("gap", "0.75rem")
                 .set("padding", "0.65rem 1rem")
                 .set("cursor", "pointer")
                 .set("transition", "background-color 0.1s");
@@ -163,33 +159,26 @@ class HomeRecentActivity extends Div {
         row.addClickListener(e -> UI.getCurrent().navigate(item.target()));
 
         Icon icon = item.icon().create();
-        icon.getStyle()
-                .set("width", "var(--lumo-icon-size-s)")
+        icon.addClassNames(LumoUtility.Flex.SHRINK_NONE);
+        icon.getStyle().set("width", "var(--lumo-icon-size-s)")
                 .set("height", "var(--lumo-icon-size-s)")
-                .set("color", "var(--lumo-primary-color)")
-                .set("flex-shrink", "0");
+                .set("color", "var(--lumo-primary-color)");
 
         Span name = new Span(item.label());
-        name.getStyle()
-                .set("font-weight", "500")
-                .set("flex", "1 1 auto")
-                .set("overflow", "hidden")
-                .set("text-overflow", "ellipsis")
-                .set("white-space", "nowrap");
+        name.addClassNames(LumoUtility.FontWeight.MEDIUM,
+                LumoUtility.Flex.AUTO,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP);
 
         Span kind = new Span(item.kind());
-        kind.getStyle()
-                .set("color", "var(--lumo-tertiary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("padding", "0.1rem 0.5rem")
+        kind.addClassNames(LumoUtility.TextColor.TERTIARY, LumoUtility.FontSize.XSMALL);
+        kind.getStyle().set("padding", "0.1rem 0.5rem")
                 .set("border-radius", "999px")
                 .set("background-color", "var(--lumo-contrast-5pct)");
 
         Span time = new Span(relativeTime(item.updateTimestamp()));
-        time.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("flex-shrink", "0");
+        time.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL, LumoUtility.Flex.SHRINK_NONE);
 
         row.add(icon, name, kind, time);
         return row;

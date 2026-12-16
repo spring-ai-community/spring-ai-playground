@@ -46,6 +46,7 @@ import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.vectorstore.PipelineSpec;
 import org.springaicommunity.playground.service.vectorstore.RagPipeline;
 import org.springaicommunity.playground.service.vectorstore.RagPipelineService;
@@ -53,6 +54,7 @@ import org.springaicommunity.playground.service.vectorstore.VectorStoreDocumentI
 import org.springaicommunity.playground.service.vectorstore.OfflineEtlPipelineService;
 import org.springaicommunity.playground.service.vectorstore.VectorStoreService;
 import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.ExternalLinks;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -68,9 +70,6 @@ public class NewRagPipelineDialog extends Dialog {
     private static final String FILTER_DSL_HINT =
             "Operators: == != < <= > >= && || ! · in [v1, v2] · nin [v1, v2]\n"
                     + "Strings in single quotes, booleans/numbers bare. Combine with && / ||.";
-
-    private static final String SPRING_AI_RAG_DOCS_URL =
-            "https://docs.spring.io/spring-ai/reference/api/retrieval-augmented-generation.html";
 
     private static final String INTRO_TEXT =
             "Build a retrieval pipeline by composing four independent stages: query transformation, vector "
@@ -211,14 +210,15 @@ public class NewRagPipelineDialog extends Dialog {
         this.nameField.setRequired(true);
         this.nameField.setWidthFull();
         this.descField.setWidthFull();
-        this.descField.setMaxLength(200);
+        this.descField.setMaxLength(RagPipeline.MAX_DESCRIPTION_LENGTH);
 
         this.documentsCheckGroup.setItemLabelGenerator(VectorStoreDocumentInfo::title);
         this.documentsCheckGroup.setRenderer(new ComponentRenderer<>(document -> {
             Div wrapper = new Div();
-            wrapper.getStyle().set("display", "flex").set("flex-direction", "column").set("line-height", "1.3");
+            wrapper.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+            wrapper.getStyle().set("line-height", "1.3");
             Span title = new Span(document.title());
-            title.getStyle().set("font-weight", "500");
+            title.addClassNames(LumoUtility.FontWeight.MEDIUM);
             wrapper.add(title);
             if (document.description() != null && !document.description().isBlank()) {
                 Span desc = new Span(document.description());
@@ -230,18 +230,16 @@ public class NewRagPipelineDialog extends Dialog {
             String meta = chunkCount + " chunk" + (chunkCount == 1 ? "" : "s") + " · updated "
                     + formatRelative(document.updateTimestamp());
             Span metaSpan = new Span(meta);
-            metaSpan.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)");
+            metaSpan.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
             wrapper.add(metaSpan);
             return wrapper;
         }));
         this.documentsCheckGroup.addThemeVariants(CheckboxGroupVariant.LUMO_VERTICAL);
         this.documentsCheckGroup.setWidthFull();
-        this.documentsCheckGroup.getStyle()
-                .set("max-height", "160px")
+        this.documentsCheckGroup.addClassNames(LumoUtility.BorderRadius.SMALL);
+        this.documentsCheckGroup.getStyle().set("max-height", "160px")
                 .set("overflow-y", "auto")
                 .set("border", "1px solid var(--lumo-contrast-20pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("padding", "var(--lumo-space-xs) var(--lumo-space-s)");
 
         this.rewriteTargetField.setPlaceholder(RagPipeline.PreRetrievalConfig.DEFAULT_REWRITE_TARGET);
@@ -260,12 +258,12 @@ public class NewRagPipelineDialog extends Dialog {
         this.translationLangCombo.addCustomValueSetListener(e -> this.translationLangCombo.setValue(e.getDetail()));
 
         this.multiQueryCountField.setMin(1);
-        this.multiQueryCountField.setMax(10);
+        this.multiQueryCountField.setMax(RagPipeline.PreRetrievalConfig.MAX_MULTI_QUERY_COUNT);
         this.multiQueryCountField.setStepButtonsVisible(true);
-        this.multiQueryCountField.setValue(3);
+        this.multiQueryCountField.setValue(RagPipeline.PreRetrievalConfig.DEFAULT_MULTI_QUERY_COUNT);
 
         this.topKField.setMin(1);
-        this.topKField.setMax(1000);
+        this.topKField.setMax(RagPipeline.RetrievalConfig.MAX_TOP_K);
         this.topKField.setStepButtonsVisible(true);
         this.topKField.setHelperText("Number of documents to return per query.");
 
@@ -281,7 +279,7 @@ public class NewRagPipelineDialog extends Dialog {
 
         this.reRankCheck.setValue(true);
         this.topNTruncateField.setMin(1);
-        this.topNTruncateField.setMax(1000);
+        this.topNTruncateField.setMax(RagPipeline.PostRetrievalConfig.MAX_TOP_N_TRUNCATE);
         this.topNTruncateField.setStepButtonsVisible(true);
         this.topNTruncateField.setHelperText("blank = no truncate. Keep only the top-N after re-ranking.");
 
@@ -333,21 +331,23 @@ public class NewRagPipelineDialog extends Dialog {
                 .set("border-bottom", "1px solid var(--lumo-contrast-10pct)");
 
         H6 title = new H6("Spring AI's Advanced Retrieval pipeline · Modular RAG");
-        title.getStyle().set("margin", "0").set("color", "var(--lumo-primary-text-color)");
+        title.addClassNames(LumoUtility.TextColor.PRIMARY);
+        title.getStyle().set("margin", "0");
 
-        Anchor docsLink = new Anchor(SPRING_AI_RAG_DOCS_URL, "");
+        Anchor docsLink = new Anchor(ExternalLinks.SPRING_AI_RAG_DOCS, "");
         docsLink.setTarget(AnchorTarget.BLANK);
         docsLink.add(new Span("Spring AI RAG reference"));
         Icon ext = new Icon(VaadinIcon.EXTERNAL_LINK);
         ext.setSize("0.85em");
         ext.getStyle().set("margin-left", "4px").set("vertical-align", "middle");
         docsLink.add(ext);
-        docsLink.getStyle().set("font-size", "var(--lumo-font-size-s)").set("margin-left",
-                "var(--lumo-space-m)").set("white-space", "nowrap");
+        docsLink.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.Whitespace.NOWRAP);
+        docsLink.getStyle().set("margin-left", "var(--lumo-space-m)");
 
         HorizontalLayout titleRow = new HorizontalLayout(title, docsLink);
         titleRow.setAlignItems(FlexComponent.Alignment.BASELINE);
-        titleRow.getStyle().set("flex-wrap", "wrap").set("row-gap", "4px");
+        titleRow.addClassNames(LumoUtility.FlexWrap.WRAP);
+        titleRow.getStyle().set("row-gap", "4px");
 
         Span desc = new Span(INTRO_TEXT);
         desc.getStyle().set("font-size", "var(--lumo-font-size-s)")
@@ -360,12 +360,11 @@ public class NewRagPipelineDialog extends Dialog {
 
     private Component buildIdentityHeader() {
         Div header = new Div();
-        header.getStyle()
-                .set("padding", "var(--lumo-space-m) var(--lumo-space-l)")
+        header.addClassNames(LumoUtility.Gap.MEDIUM);
+        header.getStyle().set("padding", "var(--lumo-space-m) var(--lumo-space-l)")
                 .set("border-bottom", "1px solid var(--lumo-contrast-10pct)")
                 .set("display", "grid")
                 .set("grid-template-columns", "minmax(180px, 1fr) minmax(280px, 2fr)")
-                .set("gap", "var(--lumo-space-m)")
                 .set("align-items", "start");
         this.nameField.setWidthFull();
         this.descField.setWidthFull();
@@ -380,10 +379,9 @@ public class NewRagPipelineDialog extends Dialog {
         addTab("③ Post-Retrieval", buildPostRetrievalPanel());
         addTab("④ Generation", buildGenerationPanel());
         this.tabs.setWidthFull();
-        this.tabs.getStyle()
-                .set("flex", "0 0 auto")
-                .set("padding", "0 var(--lumo-space-m)")
-                .set("box-sizing", "border-box");
+        this.tabs.addClassNames(LumoUtility.BoxSizing.BORDER);
+        this.tabs.getStyle().set("flex", "0 0 auto")
+                .set("padding", "0 var(--lumo-space-m)");
         this.tabs.addSelectedChangeListener(e -> {
             this.contentArea.removeAll();
             this.contentArea.add(this.tabPanels.get(e.getSelectedTab()));
@@ -401,11 +399,8 @@ public class NewRagPipelineDialog extends Dialog {
 
     private Div buildContentArea() {
         this.contentArea = new Div();
-        this.contentArea.getStyle()
-                .set("flex", "1 1 auto")
-                .set("min-height", "0")
-                .set("min-width", "0")
-                .set("overflow-y", "auto")
+        this.contentArea.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.MinHeight.NONE, LumoUtility.MinWidth.NONE);
+        this.contentArea.getStyle().set("overflow-y", "auto")
                 .set("overflow-x", "hidden");
         Tab firstTab = (Tab) this.tabs.getComponentAt(0);
         this.contentArea.add(this.tabPanels.get(firstTab));
@@ -497,11 +492,12 @@ public class NewRagPipelineDialog extends Dialog {
         Div wrap = new Div();
         wrap.getStyle().set("margin", "var(--lumo-space-s) 0 var(--lumo-space-xs) 0");
         Span labelSpan = new Span(label);
-        labelSpan.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-body-text-color)");
+        labelSpan.addClassNames(LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.BODY);
         Span helperSpan = new Span("  · " + helper);
-        helperSpan.getStyle().set("font-weight", "400").set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        helperSpan.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+        helperSpan.getStyle().set("font-weight", "400");
         wrap.add(labelSpan, helperSpan);
         return wrap;
     }
@@ -577,8 +573,8 @@ public class NewRagPipelineDialog extends Dialog {
 
     private static Span sectionSubLabel(String text) {
         Span span = new Span(text);
+        span.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         span.getStyle().set("display", "block")
-                .set("font-weight", "600")
                 .set("font-size", "var(--lumo-font-size-s)")
                 .set("color", "var(--lumo-body-text-color)")
                 .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
@@ -600,17 +596,15 @@ public class NewRagPipelineDialog extends Dialog {
         private boolean expanded = false;
 
         ExpandableCard(Checkbox enable, String title, String description, TextArea customField, Component extraBody) {
-            getStyle()
-                    .set("border", "1px solid var(--lumo-contrast-10pct)")
-                    .set("border-radius", "var(--lumo-border-radius-m)")
+            addClassNames(LumoUtility.BorderRadius.MEDIUM);
+            getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
                     .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                     .set("margin-bottom", "var(--lumo-space-s)")
                     .set("background", "var(--lumo-base-color)");
 
             this.chevron.setSize("0.85rem");
-            this.chevron.getStyle()
-                    .set("cursor", "pointer")
-                    .set("color", "var(--lumo-secondary-text-color)")
+            this.chevron.addClassNames(LumoUtility.TextColor.SECONDARY);
+            this.chevron.getStyle().set("cursor", "pointer")
                     .set("flex", "0 0 auto");
             this.chevron.addClickListener(e -> setExpanded(!this.expanded));
 
@@ -618,13 +612,14 @@ public class NewRagPipelineDialog extends Dialog {
             headerRow.setWidthFull();
             headerRow.setAlignItems(FlexComponent.Alignment.CENTER);
             if (enable != null) {
-                enable.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-m)")
-                        .set("flex", "1 1 auto");
+                enable.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.Flex.AUTO);
+                enable.getStyle().set("font-size", "var(--lumo-font-size-m)");
                 headerRow.add(enable);
             } else {
                 Span titleSpan = new Span(title);
-                titleSpan.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-m)")
-                        .set("flex", "1 1 auto");
+                titleSpan.addClassNames(LumoUtility.Flex.AUTO);
+                titleSpan.getStyle().set("font-weight", "600")
+                        .set("font-size", "var(--lumo-font-size-m)");
                 headerRow.add(titleSpan);
             }
             headerRow.add(this.chevron);
@@ -648,8 +643,8 @@ public class NewRagPipelineDialog extends Dialog {
             }
             Span hint = new Span("Prompt template, pre-filled with the Spring AI default. "
                     + "Edit to override; leave as-is to use the default.");
-            hint.getStyle().set("display", "block")
-                    .set("color", "var(--lumo-secondary-text-color)")
+            hint.addClassNames(LumoUtility.Display.BLOCK);
+            hint.getStyle().set("color", "var(--lumo-secondary-text-color)")
                     .set("font-size", "var(--lumo-font-size-xs)")
                     .set("margin-bottom", "var(--lumo-space-xs)");
             this.editor.add(hint, customField);
@@ -690,8 +685,9 @@ public class NewRagPipelineDialog extends Dialog {
                 .set("color", "var(--lumo-secondary-text-color)");
         pop.add(title, hint);
         Span examplesLabel = new Span("Click an example to insert:");
-        examplesLabel.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("margin-top", "var(--lumo-space-s)");
+        examplesLabel.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Margin.Top.SMALL);
         pop.add(examplesLabel);
         for (String example : List.of(
                 "country == 'KR'",
@@ -769,7 +765,7 @@ public class NewRagPipelineDialog extends Dialog {
             this.translationLangCombo.setValue("english");
             this.translationTemplateField.setValue(RagPipeline.PreRetrievalConfig.DEFAULT_TRANSLATION_TEMPLATE);
             this.multiQueryCheck.setValue(false);
-            this.multiQueryCountField.setValue(3);
+            this.multiQueryCountField.setValue(RagPipeline.PreRetrievalConfig.DEFAULT_MULTI_QUERY_COUNT);
             this.multiQueryIncludeOriginalCheck.setValue(true);
             this.multiQueryTemplateField.setValue(RagPipeline.PreRetrievalConfig.DEFAULT_MULTI_QUERY_TEMPLATE);
             this.extraFilterField.clear();

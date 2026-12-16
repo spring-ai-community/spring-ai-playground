@@ -21,6 +21,7 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
@@ -67,7 +68,8 @@ public class ResourceTemplatePrimitive extends Div {
             HorizontalLayout badges = new HorizontalLayout();
             badges.setSpacing(false);
             badges.setPadding(false);
-            badges.getStyle().set("gap", "0.3em").set("flex-wrap", "wrap")
+            badges.addClassNames(LumoUtility.FlexWrap.WRAP);
+            badges.getStyle().set("gap", "0.3em")
                     .set("margin", "0.3em 0 0 2.4em");
             badges.add(InspectorHelpers.infoBadge(template.mimeType(), "var(--lumo-primary-color)"));
             add(badges);

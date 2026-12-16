@@ -25,6 +25,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
 import org.springaicommunity.playground.service.tool.UserChoiceAnswer;
@@ -247,15 +248,14 @@ public final class ChatHumanQuestionHandler implements HumanQuestionHandler {
         }
         Span text = new Span(question.question());
         text.addClassName("hitl-question-text");
-        text.getStyle()
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("white-space", "pre-wrap")
-                .set("overflow-wrap", "anywhere")
+        text.addClassNames(LumoUtility.FontSize.SMALL,
+                LumoUtility.Whitespace.PRE_WRAP,
+                LumoUtility.BorderRadius.MEDIUM);
+        text.getStyle().set("overflow-wrap", "anywhere")
                 .set("max-height", "50vh")
                 .set("overflow-y", "auto")
                 .set("align-self", "stretch")
                 .set("background", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("padding", "var(--lumo-space-xs) var(--lumo-space-s)");
         body.add(text);
         String caution = question.caution();

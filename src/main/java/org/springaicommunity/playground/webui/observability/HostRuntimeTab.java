@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
@@ -111,19 +112,18 @@ public class HostRuntimeTab extends BaseDashboardTab {
                 processCpuTimeCard, bufferPoolsCard);
 
         Div groupedKpis = new Div();
-        groupedKpis.getStyle().set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("width", "100%");
+        groupedKpis.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.Width.FULL);
         groupedKpis.add(DashboardLayout.kpiGroupHeader("Hero — live resource state"), heroKpis);
         groupedKpis.add(DashboardLayout.kpiGroupHeader("System — capacity & lifecycle"), systemKpis);
         groupedKpis.add(DashboardLayout.kpiGroupHeader("GC — collector activity"), gcKpis);
 
         Div topRow = new Div();
+        topRow.addClassNames(LumoUtility.Gap.MEDIUM, LumoUtility.Width.FULL);
         topRow.getStyle().set("display", "grid")
                 .set("grid-template-columns", "minmax(260px, 1fr) minmax(420px, 3fr)")
-                .set("gap", "var(--lumo-space-m)")
-                .set("width", "100%")
                 .set("align-items", "stretch");
         topRow.add(stats, groupedKpis);
 
@@ -267,7 +267,7 @@ public class HostRuntimeTab extends BaseDashboardTab {
         stats.setValue(ROW_JIT, FormatUtils.formatLatencyMs(s.jvmCompilationTimeMs));
 
         threadsByStateDonut.donutChart(new LinkedHashMap<>(s.jvmThreadsByState),
-                ChartCanvas.DEFAULT_PALETTE);
+                DashboardPalette.SERIES);
 
         Map<String, Long> heapPoolMb = new LinkedHashMap<>();
         s.jvmHeapPoolUsed.forEach((pool, bytes) -> heapPoolMb.put(pool, bytes / (1024L * 1024L)));
@@ -290,7 +290,7 @@ public class HostRuntimeTab extends BaseDashboardTab {
         }
         bufferUsedBar.horizontalStackedBar(bufferStacked,
                 List.of("Used", "Free capacity"),
-                List.of(DashboardPalette.INFO, "#cfd8dc"));
+                List.of(DashboardPalette.INFO, DashboardPalette.TRACK));
 
         SystemMetricsTimeSeries.Series series = timeSeries.compute(
                 window == null ? Window.LAST_30M : window);

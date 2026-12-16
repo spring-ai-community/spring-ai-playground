@@ -31,6 +31,7 @@ import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.Autocomplete;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.treegrid.TreeGrid;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.JsSandbox;
 import org.springaicommunity.playground.service.tool.ChipListBinding;
@@ -40,6 +41,7 @@ import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.policy.SandboxPostureCalculator;
 import org.springaicommunity.playground.service.tool.policy.SandboxPostureCalculator.Explanation;
 import org.springaicommunity.playground.service.tool.policy.SandboxPostureCalculator.Inputs;
+import org.springaicommunity.playground.webui.common.UiPalette;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -149,9 +151,7 @@ public class SandboxCapabilitiesView extends Details {
         applyBasePathHelperText("off", defaultBasePath);
 
         Div basePathSuffix = new Div(useDefaultBtn, browseBtn);
-        basePathSuffix.getStyle()
-                .set("display", "flex")
-                .set("gap", "var(--lumo-space-xs)");
+        basePathSuffix.addClassNames(LumoUtility.Display.FLEX, LumoUtility.Gap.XSMALL);
         this.fsBasePathField.setSuffixComponent(basePathSuffix);
 
         this.fileModeField.addValueChangeListener(e -> {
@@ -170,11 +170,10 @@ public class SandboxCapabilitiesView extends Details {
 
         Div basePathSection = new Div(this.fsBasePathField);
         basePathSection.setWidthFull();
-        basePathSection.getStyle()
-                .set("margin-left", "var(--lumo-space-m)")
+        basePathSection.addClassNames(LumoUtility.BoxSizing.BORDER);
+        basePathSection.getStyle().set("margin-left", "var(--lumo-space-m)")
                 .set("padding-left", "var(--lumo-space-s)")
-                .set("border-left", "2px solid var(--lumo-contrast-10pct)")
-                .set("box-sizing", "border-box");
+                .set("border-left", "2px solid var(--lumo-contrast-10pct)");
         VerticalLayout fsGroup = new VerticalLayout(this.fileModeField, basePathSection);
         fsGroup.setPadding(false);
         fsGroup.setSpacing(false);
@@ -212,15 +211,14 @@ public class SandboxCapabilitiesView extends Details {
         body.setPadding(false);
         body.setSpacing(false);
         body.setWidthFull();
-        body.getStyle().set("gap", "var(--lumo-space-s)");
+        body.addClassNames(LumoUtility.Gap.SMALL);
 
         H5 title = new H5("Sandbox & Capabilities");
-        title.getStyle().set("margin", "0");
+        title.addClassNames(LumoUtility.Margin.NONE);
 
         Span separator = new Span("·");
-        separator.getStyle()
-                .set("color", "var(--lumo-tertiary-text-color)")
-                .set("margin", "0 0.6em");
+        separator.addClassNames(LumoUtility.TextColor.TERTIARY);
+        separator.getStyle().set("margin", "0 0.6em");
 
         this.postureIcon = VaadinIcon.LOCK.create();
         this.postureIcon.setSize("1.1em");
@@ -412,7 +410,7 @@ public class SandboxCapabilitiesView extends Details {
         String iconColour = switch (level) {
             case L0, L1 -> "var(--lumo-success-color)";
             case L2, L3 -> "var(--lumo-primary-color)";
-            case L4     -> "#f0a500";
+            case L4     -> UiPalette.AMBER;
             case L5     -> "var(--lumo-error-color)";
         };
         this.postureIcon.getElement().setAttribute("icon", "vaadin:" + iconKind.name().toLowerCase().replace('_', '-'));
@@ -504,8 +502,7 @@ public class SandboxCapabilitiesView extends Details {
         tree.setHeightFull();
 
         Span selectedLabel = new Span("Selected: " + rootPath);
-        selectedLabel.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        selectedLabel.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
         tree.asSingleSelect().addValueChangeListener(ev -> {
             Path p = ev.getValue();
             selectedLabel.setText("Selected: " + (p != null ? p : "(none)"));

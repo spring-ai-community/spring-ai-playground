@@ -25,6 +25,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.radiobutton.RadioGroupVariant;
 import com.vaadin.flow.component.textfield.PasswordField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessMode;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessResult;
@@ -97,8 +98,7 @@ public class McpServerAccessPanel {
         String notice = notice(localBrowser);
         if (notice != null) {
             Span noticeSpan = new Span(notice);
-            noticeSpan.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)");
+            noticeSpan.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
             root.add(noticeSpan);
         }
         refreshTokenHelper();

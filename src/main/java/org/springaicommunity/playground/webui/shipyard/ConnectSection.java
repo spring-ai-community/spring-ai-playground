@@ -26,6 +26,7 @@ import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.Tabs;
 import com.vaadin.flow.component.tabs.TabsVariant;
 import com.vaadin.flow.component.textfield.TextArea;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.bundle.BundleArtifactWriter;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.ConnectionSnippetService;
@@ -62,7 +63,8 @@ public class ConnectSection extends Div {
         String url = ConnectionSnippetService.mcpUrl(target, hostPort);
 
         Span heading = new Span("Connect");
-        heading.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-m)");
+        heading.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+        heading.getStyle().set("font-size", "var(--lumo-font-size-m)");
 
         Span endpointLabel = rowLabel("Endpoint");
         Span endpoint = monospaceValue(url);
@@ -70,13 +72,13 @@ public class ConnectSection extends Div {
         testButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
         HorizontalLayout endpointRow = new HorizontalLayout(endpointLabel, endpoint, testButton, testResult);
         endpointRow.setAlignItems(HorizontalLayout.Alignment.CENTER);
-        endpointRow.getStyle().set("gap", "var(--lumo-space-s)").set("flex-wrap", "wrap");
+        endpointRow.addClassNames(LumoUtility.Gap.SMALL, LumoUtility.FlexWrap.WRAP);
         HorizontalLayout consoleRow = consoleRow(entry.name(), console);
         HorizontalLayout tokenRow = tokenRow();
 
         HorizontalLayout oneClick = new HorizontalLayout();
-        oneClick.getStyle().set("gap", "var(--lumo-space-s)").set("flex-wrap", "wrap")
-                .set("margin", "var(--lumo-space-s) 0");
+        oneClick.addClassNames(LumoUtility.Gap.SMALL, LumoUtility.FlexWrap.WRAP);
+        oneClick.getStyle().set("margin", "var(--lumo-space-s) 0");
         Button addHere = new Button("Add to this app", VaadinIcon.BOLT.create(), e -> onAddToThisApp.run());
         addHere.addThemeVariants(ButtonVariant.LUMO_SMALL);
         oneClick.add(addHere);
@@ -113,31 +115,29 @@ public class ConnectSection extends Div {
         Span hint = new Span(authToken.isPresent()
                 ? "Includes the bearer token this server requires; treat it as a secret. " + restart
                 : restart);
-        hint.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("display", "block")
-                .set("margin-top", "var(--lumo-space-xs)");
+        hint.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Display.BLOCK,
+                LumoUtility.Margin.Top.XSMALL);
 
         add(heading, endpointRow, consoleRow, tokenRow, oneClick, snippetHeader, this.snippetArea, hint);
-        getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
-                .set("padding", "var(--lumo-space-m)").set("box-sizing", "border-box");
+        addClassNames(LumoUtility.BorderRadius.LARGE, LumoUtility.Padding.MEDIUM, LumoUtility.BoxSizing.BORDER);
+        getStyle().set("border", "1px solid var(--lumo-contrast-10pct)");
         this.snippetByTab.keySet().stream().findFirst().ifPresent(this::showSnippet);
     }
 
     private static Span rowLabel(String text) {
         Span label = new Span(text);
-        label.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        label.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
         return label;
     }
 
     private static Span monospaceValue(String text) {
         Span value = new Span(text);
+        value.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.BorderRadius.SMALL);
         value.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)")
                 .set("background", "var(--lumo-contrast-5pct)")
-                .set("padding", "2px var(--lumo-space-xs)")
-                .set("border-radius", "var(--lumo-border-radius-s)");
+                .set("padding", "2px var(--lumo-space-xs)");
         return value;
     }
 
@@ -168,8 +168,7 @@ public class ConnectSection extends Div {
             case OPEN -> "The screens are open to anyone who can reach the port";
             case LEGACY, UNKNOWN, UNAVAILABLE -> console.reasonText();
         });
-        access.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        access.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
         HorizontalLayout row = new HorizontalLayout(consoleLabel, consoleUrl, openConsole, access);
         row.setAlignItems(HorizontalLayout.Alignment.CENTER);
         row.getStyle().set("gap", "var(--lumo-space-s)").set("flex-wrap", "wrap");

@@ -23,6 +23,7 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.webui.mcp.inspector.InspectorHelpers;
 
 import java.util.ArrayList;
@@ -120,9 +121,8 @@ public class InlineResultPanel extends Div {
                 add(InspectorHelpers.simpleSectionLabel(responseLabel));
             }
             Span empty = new Span(emptyText);
-            empty.getStyle()
-                    .set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-family", "var(--lumo-font-family-monospace)")
+            empty.addClassNames(LumoUtility.TextColor.SECONDARY);
+            empty.getStyle().set("font-family", "var(--lumo-font-family-monospace)")
                     .set("font-size", "0.85em");
             add(empty);
         }

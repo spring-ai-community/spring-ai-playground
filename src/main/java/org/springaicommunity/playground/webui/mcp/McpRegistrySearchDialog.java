@@ -29,6 +29,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryClient;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryConnectionPlanner.ConnectionOption;
@@ -38,6 +39,7 @@ import org.springaicommunity.playground.service.mcp.registry.McpRegistryServer;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryService;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryService.RegistryCard;
 import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.ExternalLinks;
 import org.springaicommunity.playground.webui.common.Pills;
 
 import java.util.List;
@@ -53,7 +55,6 @@ public class McpRegistrySearchDialog extends Dialog {
     public static final String START_HINT = "Search the registry by server name. A server you add goes to "
             + "Inactive MCP first; open it there to see its risk level before anything connects.";
     public static final String EMPTY_HINT = "No server in the registry matches.";
-    public static final String OFFICIAL_SITE = "https://registry.modelcontextprotocol.io";
 
     static final int MAX_CARD_DESCRIPTION_LENGTH = 220;
 
@@ -84,7 +85,7 @@ public class McpRegistrySearchDialog extends Dialog {
 
         this.results.setPadding(false);
         this.results.setSpacing(false);
-        this.results.getStyle().set("gap", "var(--lumo-space-s)");
+        this.results.addClassNames(LumoUtility.Gap.SMALL);
         showHint(START_HINT);
 
         VerticalLayout body = new VerticalLayout(sourceLine(), searchRow, this.results);
@@ -100,10 +101,9 @@ public class McpRegistrySearchDialog extends Dialog {
 
     private Div sourceLine() {
         Div source = new Div();
-        source.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        source.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY);
         if (this.registryService.official()) {
-            Anchor official = new Anchor(OFFICIAL_SITE, "the Official MCP Registry");
+            Anchor official = new Anchor(ExternalLinks.MCP_REGISTRY, "the Official MCP Registry");
             official.setTarget(AnchorTarget.BLANK);
             official.getElement().setAttribute("rel", "noopener");
             source.add(new Span("Results come from "), official,
@@ -133,8 +133,7 @@ public class McpRegistrySearchDialog extends Dialog {
     private void showHint(String text) {
         this.results.removeAll();
         Span hint = new Span(text);
-        hint.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        hint.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
         this.results.add(hint);
     }
 
@@ -146,13 +145,13 @@ public class McpRegistrySearchDialog extends Dialog {
 
     private Div cardOf(RegistryCard card) {
         Span title = new Span(card.server().displayName());
-        title.getStyle().set("font-weight", "600");
+        title.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         Span registryName = new Span(registryLineOf(card.server()));
-        registryName.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-xs)").set("color", "var(--lumo-secondary-text-color)");
+        registryName.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+        registryName.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)");
         HorizontalLayout heading = new HorizontalLayout(title, registryName);
         heading.setAlignItems(FlexComponent.Alignment.BASELINE);
-        heading.getStyle().set("flex-wrap", "wrap").set("gap", "var(--lumo-space-s)");
+        heading.addClassNames(LumoUtility.FlexWrap.WRAP, LumoUtility.Gap.SMALL);
         if (card.catalogId().isPresent()) heading.add(Pills.pill(CATALOG_PILL, "badge success"));
         else if (card.servedByPublisher()) heading.add(Pills.pill(PUBLISHER_PILL, "badge contrast"));
 
@@ -161,7 +160,7 @@ public class McpRegistrySearchDialog extends Dialog {
         if (!description.isBlank()) {
             Div descriptionLine = new Div(new Span(description.length() > MAX_CARD_DESCRIPTION_LENGTH
                     ? description.substring(0, MAX_CARD_DESCRIPTION_LENGTH) + "..." : description));
-            descriptionLine.getStyle().set("font-size", "var(--lumo-font-size-s)");
+            descriptionLine.addClassNames(LumoUtility.FontSize.SMALL);
             cardBody.add(descriptionLine);
         }
         List<ConnectionOption> supported = card.supportedOptions();
@@ -171,10 +170,9 @@ public class McpRegistrySearchDialog extends Dialog {
         } else {
             cardBody.add(addRow(card, supported));
         }
+        cardBody.addClassNames(LumoUtility.BorderRadius.MEDIUM, LumoUtility.Width.FULL, LumoUtility.BoxSizing.BORDER);
         cardBody.getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("padding", "var(--lumo-space-s) var(--lumo-space-m)").set("width", "100%")
-                .set("box-sizing", "border-box");
+                .set("padding", "var(--lumo-space-s) var(--lumo-space-m)");
         return cardBody;
     }
 
@@ -218,8 +216,7 @@ public class McpRegistrySearchDialog extends Dialog {
 
     private static Div note(String text) {
         Div note = new Div(new Span(text));
-        note.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        note.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
         return note;
     }
 }

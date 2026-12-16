@@ -23,6 +23,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.progressbar.ProgressBar;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.chat.OllamaModelDownloadService;
 import org.springaicommunity.playground.service.chat.OllamaModelDownloadService.PullProgress;
 import reactor.core.Disposable;
@@ -48,8 +49,8 @@ class ModelDownloadDialog extends Dialog {
                 + "It must finish downloading before the chat can start.");
         this.progressBar.setWidthFull();
         this.progressBar.setVisible(false);
-        this.statusText.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        this.statusText.addClassNames(LumoUtility.FontSize.SMALL);
+        this.statusText.getStyle().set("color", "var(--lumo-secondary-text-color)");
 
         VerticalLayout body = new VerticalLayout(message, this.progressBar, this.statusText);
         body.setPadding(false);

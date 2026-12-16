@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.ToolBreakdown;
 import org.springaicommunity.playground.observability.Window;
@@ -76,10 +77,10 @@ public class ToolsTab extends BaseDashboardTab {
                 "counted as denied.");
 
         Div cardRow = new Div();
-        cardRow.getStyle().set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("width", "100%");
+        cardRow.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.Width.FULL);
         cardRow.add(DashboardLayout.kpiGroupHeader("Calls - volume"), DashboardLayout.kpiGrid(
                 tracesWithToolsCard, totalToolCallsCard, distinctToolsCard, proxiedCallsCard));
         cardRow.add(DashboardLayout.kpiGroupHeader("Outcome - quality & safety"), DashboardLayout.kpiGrid(
@@ -188,7 +189,7 @@ public class ToolsTab extends BaseDashboardTab {
         }
 
         List<LineSeries> stackedSeries = new ArrayList<>();
-        String[] palette = ChartCanvas.DEFAULT_PALETTE;
+        String[] palette = DashboardPalette.SERIES;
         int idx = 0;
         List<Map.Entry<String, long[]>> topEntries = new ArrayList<>(breakdown.callsByToolPerBucket().entrySet());
         topEntries.sort((a, e) -> Long.compare(

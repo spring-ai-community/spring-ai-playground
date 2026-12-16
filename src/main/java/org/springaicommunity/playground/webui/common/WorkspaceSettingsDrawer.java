@@ -26,6 +26,7 @@ import com.vaadin.flow.component.html.H4;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.util.function.Supplier;
 
@@ -52,26 +53,27 @@ public class WorkspaceSettingsDrawer extends Div {
 
         addClassName("workspace-settings-drawer");
         getElement().setAttribute("inert", true);
+        addClassNames(LumoUtility.BoxSizing.BORDER,
+                LumoUtility.BorderRadius.LARGE,
+                LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Overflow.HIDDEN);
         getStyle().set("position", "absolute")
                 .set("top", "var(--lumo-space-m)")
                 .set("right", "var(--lumo-space-m)")
                 .set("max-height", "calc(100% - 2 * var(--lumo-space-m))")
                 .set("width", "min(720px, calc(100% - 2 * var(--lumo-space-m)))")
-                .set("box-sizing", "border-box")
                 .set("background-color", "var(--lumo-base-color)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("box-shadow", "var(--lumo-box-shadow-xl)")
                 .set("transform", "translateX(calc(100% + var(--lumo-space-m) * 2))")
                 .set("transition", "transform 220ms ease-out, visibility 0s linear 220ms")
                 .set("visibility", "hidden")
-                .set("z-index", "21")
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("overflow", "hidden");
+                .set("z-index", "21");
 
         this.titleElement = new H4(title);
-        this.titleElement.getStyle().set("margin", "0").set("flex", "1").set("white-space", "nowrap");
+        this.titleElement.addClassNames(LumoUtility.Margin.NONE, LumoUtility.Whitespace.NOWRAP);
+        this.titleElement.getStyle().set("flex", "1");
 
         Button closeButton = new Button(styledIcon(VaadinIcon.CLOSE.create()), e -> close());
         closeButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
@@ -86,10 +88,9 @@ public class WorkspaceSettingsDrawer extends Div {
 
         this.bodyDiv = new Div();
         this.bodyDiv.setWidthFull();
+        this.bodyDiv.addClassNames(LumoUtility.BoxSizing.BORDER, LumoUtility.Padding.MEDIUM);
         this.bodyDiv.getStyle().set("flex", "0 1 auto")
-                .set("overflow-y", "auto")
-                .set("box-sizing", "border-box")
-                .set("padding", "var(--lumo-space-m)");
+                .set("overflow-y", "auto");
 
         this.footerLayout = new HorizontalLayout();
         this.footerLayout.setWidthFull();

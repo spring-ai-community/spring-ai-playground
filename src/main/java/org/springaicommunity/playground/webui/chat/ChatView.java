@@ -32,6 +32,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.analytics.UsageAnalyticsService;
@@ -327,7 +328,7 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
         VerticalLayout body = new VerticalLayout();
         body.setPadding(false);
         body.setSpacing(false);
-        body.getStyle().set("gap", "var(--lumo-space-xs)");
+        body.addClassNames(LumoUtility.Gap.XSMALL);
         body.setMaxWidth("30rem");
         if (match.matched().isEmpty()) {
             body.add(new Span("This preset has no tools that can be exposed without setup, so the built-in "
@@ -343,13 +344,12 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
         }
         if (!match.unmatched().isEmpty()) {
             Span skippedHeading = new Span("These need an API key and are skipped:");
-            skippedHeading.getStyle().set("margin-top", "var(--lumo-space-s)")
-                    .set("font-size", "var(--lumo-font-size-s)");
+            skippedHeading.addClassNames(LumoUtility.Margin.Top.SMALL, LumoUtility.FontSize.SMALL);
             body.add(skippedHeading);
             match.unmatched().forEach((name, issue) -> {
                 Span line = new Span(name + " - " + issueText(issue));
-                line.getStyle().set("color", "var(--lumo-error-text-color)")
-                        .set("font-size", "var(--lumo-font-size-s)");
+                line.addClassNames(LumoUtility.TextColor.ERROR);
+                line.getStyle().set("font-size", "var(--lumo-font-size-s)");
                 body.add(line);
             });
         }

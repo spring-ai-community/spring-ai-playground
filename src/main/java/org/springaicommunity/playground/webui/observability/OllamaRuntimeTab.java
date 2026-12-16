@@ -17,6 +17,7 @@ package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.ollama.OllamaMetricsTimeSeries;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
@@ -146,11 +147,14 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
     private Div buildRunningSection() {
         Div title = new Div();
         title.setText("Loaded models");
-        title.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-m)")
+        title.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+        title.getStyle().set("font-size", "var(--lumo-font-size-m)")
                 .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
-        runningList.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "4px")
+        runningList.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.BorderRadius.MEDIUM);
+        runningList.getStyle().set("gap", "4px")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("padding", "var(--lumo-space-s)");
         Div section = new Div(title, runningList);
         section.setWidthFull();
@@ -267,10 +271,10 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
 
         quantizationChart.donutChart(
                 countBy(models, m -> m.quantization() == null ? "(unknown)" : m.quantization()),
-                ChartCanvas.DEFAULT_PALETTE);
+                DashboardPalette.SERIES);
         familyChart.donutChart(
                 countBy(models, m -> m.family() == null ? "(unknown)" : m.family()),
-                ChartCanvas.DEFAULT_PALETTE);
+                DashboardPalette.SERIES);
 
         Map<String, Long> byCapability = new LinkedHashMap<>();
         for (InstalledModel model : models) {
@@ -314,25 +318,29 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
 
     private Div buildRunningRow(RunningModel model, InstalledModel info, Instant now) {
         Div row = new Div();
-        row.getStyle().set("display", "flex").set("align-items", "baseline").set("gap", "10px")
-                .set("padding", "2px 4px").set("font-size", "var(--lumo-font-size-s)");
+        row.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FontSize.SMALL);
+        row.getStyle().set("align-items", "baseline")
+                .set("gap", "10px")
+                .set("padding", "2px 4px");
 
         Span name = new Span(model.name());
-        name.getStyle().set("font-weight", "600").set("flex", "1 1 auto")
-                .set("font-family", "var(--lumo-font-family-monospace, monospace)");
+        name.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.Flex.AUTO);
+        name.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)");
 
         Span vram = new Span(FormatUtils.formatBytes(model.sizeVram()) + " VRAM");
-        vram.getStyle().set("flex", "0 0 auto").set("color", "var(--lumo-primary-text-color)");
+        vram.addClassNames(LumoUtility.TextColor.PRIMARY);
+        vram.getStyle().set("flex", "0 0 auto");
 
         Span expiry = new Span(unloadCountdown(model.expiresAt(), now));
-        expiry.getStyle().set("flex", "0 0 auto").set("color", "var(--lumo-secondary-text-color)");
+        expiry.addClassNames(LumoUtility.TextColor.SECONDARY);
+        expiry.getStyle().set("flex", "0 0 auto");
 
         row.add(name, vram);
         String specs = modelSpecs(info);
         if (!specs.isEmpty()) {
             Span specsSpan = new Span(specs);
-            specsSpan.getStyle().set("flex", "0 0 auto").set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)");
+            specsSpan.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+            specsSpan.getStyle().set("flex", "0 0 auto");
             row.add(specsSpan);
         }
         row.add(expiry);
@@ -369,8 +377,9 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
     private void renderEmpty(String message) {
         runningList.removeAll();
         Span empty = new Span(message);
-        empty.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-style", "italic").set("padding", "var(--lumo-space-s)");
+        empty.addClassNames(LumoUtility.TextColor.SECONDARY);
+        empty.getStyle().set("font-style", "italic")
+                .set("padding", "var(--lumo-space-s)");
         runningList.add(empty);
     }
 }

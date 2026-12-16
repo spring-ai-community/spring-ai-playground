@@ -36,4 +36,24 @@ public final class DashboardPalette {
     public static final String TOKEN_OUTPUT = SUCCESS;
     public static final String STATUS_OK = SUCCESS;
     public static final String STATUS_ERROR = ERROR;
+
+    public static final String[] SERIES = {PRIMARY, INFO, SUCCESS, WARN, SUCCESS_ALT, ERROR, ACCENT, NEUTRAL};
+
+    public static final String CHART_LABEL = "#64748b";
+    public static final String CHART_TEXT = "#475569";
+    public static final String CHART_SUBTLE = "#9aa5ad";
+    public static final String CHART_SHADOW = "rgba(0,0,0,0.4)";
+    public static final String TRACK = "#cfd8dc";
+    public static final String HEAT_LOW = "#ede7f6";
+    public static final String HEAT_HIGH = "#3f1d8c";
+
+    public static final String LOG_BACKGROUND = "#1e1f24";
+    public static final String LOG_TEXT = "#e3e6eb";
+    public static final String LOG_TIME = "#8a8f99";
+    public static final String LOG_ERROR = "#ff6b6b";
+    public static final String LOG_WARN = "#ffb74d";
+    public static final String LOG_INFO = "#64b5f6";
+    public static final String LOG_ERROR_ROW = "rgba(239,83,80,0.10)";
+    public static final String LOG_WARN_ROW = "rgba(255,167,38,0.07)";
+    public static final String LOG_HOVER_ROW = "rgba(255,255,255,0.05)";
 }

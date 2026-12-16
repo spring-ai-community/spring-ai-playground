@@ -32,6 +32,7 @@ import org.springaicommunity.playground.service.mcp.registry.McpRegistryProperti
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryServer;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryPickService;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryService;
+import org.springaicommunity.playground.webui.common.ExternalLinks;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.ObjectMapper;
 
@@ -204,7 +205,7 @@ class McpRegistrySearchDialogTest extends SpringBrowserlessTest {
         assertThat(dialog.getElement().getTextRecursively()).contains("Results come from the Official MCP Registry"
                 + ". Anyone can publish there: check the publisher and the address.");
         Anchor official = $(Anchor.class, dialog).single();
-        assertThat(official.getHref()).isEqualTo(McpRegistrySearchDialog.OFFICIAL_SITE);
+        assertThat(official.getHref()).isEqualTo(ExternalLinks.MCP_REGISTRY);
         assertThat(official.getElement().getAttribute("target")).isEqualTo("_blank");
         assertThat(official.getElement().getAttribute("rel")).isEqualTo("noopener");
     }

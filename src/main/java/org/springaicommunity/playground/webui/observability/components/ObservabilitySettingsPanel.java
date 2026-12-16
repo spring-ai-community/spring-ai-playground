@@ -28,6 +28,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.IntegerField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.Window;
 
 import java.time.Duration;
@@ -123,7 +124,7 @@ public class ObservabilitySettingsPanel extends VerticalLayout {
         row.setSpacing(false);
         row.setPadding(false);
         row.setAlignItems(FlexComponent.Alignment.END);
-        row.getStyle().set("gap", "var(--lumo-space-xs)").set("flex-wrap", "wrap");
+        row.addClassNames(LumoUtility.Gap.XSMALL, LumoUtility.FlexWrap.WRAP);
         for (int seconds : REFRESH_PRESETS_SECONDS) {
             Button chip = new Button(labelFor(seconds));
             chip.addThemeVariants(ButtonVariant.LUMO_SMALL);
@@ -154,8 +155,7 @@ public class ObservabilitySettingsPanel extends VerticalLayout {
 
         Span note = new Span(
                 "Auto-refresh runs each interval while sliding window is active. Set 0 to disable.");
-        note.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)");
+        note.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
         section.add(note);
         return section;
     }
@@ -182,19 +182,18 @@ public class ObservabilitySettingsPanel extends VerticalLayout {
         });
         section.add(modeRadio);
 
-        willApplyStatus.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-primary-text-color)")
-                .set("font-weight", "500")
-                .set("padding", "var(--lumo-space-xs) var(--lumo-space-s)")
-                .set("background", "var(--lumo-primary-color-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
-                .set("display", "block");
+        willApplyStatus.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.PRIMARY,
+                LumoUtility.FontWeight.MEDIUM,
+                LumoUtility.BorderRadius.SMALL,
+                LumoUtility.Display.BLOCK);
+        willApplyStatus.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-s)")
+                .set("background", "var(--lumo-primary-color-10pct)");
         section.add(willApplyStatus);
 
         section.add(subHeader("Quick range — sliding window"));
-        presetRow.getStyle().set("display", "flex").set("flex-wrap", "wrap")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("transition", "opacity 120ms");
+        presetRow.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP, LumoUtility.Gap.XSMALL);
+        presetRow.getStyle().set("transition", "opacity 120ms");
         for (Window w : ObservabilityGlobalSettings.WINDOW_PRESETS) {
             Button chip = new Button(ObservabilityGlobalSettings.formatDuration(w.minutes));
             chip.addThemeVariants(ButtonVariant.LUMO_SMALL);
@@ -220,8 +219,8 @@ public class ObservabilitySettingsPanel extends VerticalLayout {
         fixedBox.setPadding(false);
         fixedBox.setSpacing(false);
         fixedBox.setWidthFull();
-        fixedBox.getStyle().set("gap", "var(--lumo-space-s)")
-                .set("transition", "opacity 120ms");
+        fixedBox.addClassNames(LumoUtility.Gap.SMALL);
+        fixedBox.getStyle().set("transition", "opacity 120ms");
 
         fromPicker.setLabel("From");
         fromPicker.setStep(Duration.ofMinutes(1));
@@ -305,23 +304,22 @@ public class ObservabilitySettingsPanel extends VerticalLayout {
 
     private Component sectionHeader(VaadinIcon icon, String text) {
         Span lbl = new Span(text);
-        lbl.getStyle().set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-s)");
+        lbl.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.FontSize.SMALL);
         HorizontalLayout row = new HorizontalLayout(icon.create(), lbl);
         row.setSpacing(true);
         row.setPadding(false);
         row.setAlignItems(FlexComponent.Alignment.CENTER);
-        row.getStyle().set("color", "var(--lumo-secondary-text-color)");
+        row.addClassNames(LumoUtility.TextColor.SECONDARY);
         return row;
     }
 
     private Component subHeader(String text) {
         Span s = new Span(text);
-        s.getStyle().set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-tertiary-text-color)")
-                .set("text-transform", "uppercase")
-                .set("letter-spacing", "0.04em");
+        s.addClassNames(LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.TERTIARY,
+                LumoUtility.TextTransform.UPPERCASE);
+        s.getStyle().set("letter-spacing", "0.04em");
         return s;
     }
 
@@ -344,7 +342,7 @@ public class ObservabilitySettingsPanel extends VerticalLayout {
             setIcon(VaadinIcon.CLOCK.create());
             addThemeVariants(ButtonVariant.LUMO_TERTIARY);
             setText(settings.describeWindow());
-            getStyle().set("font-weight", "500").set("white-space", "nowrap");
+            addClassNames(LumoUtility.FontWeight.MEDIUM, LumoUtility.Whitespace.NOWRAP);
             setTooltipText("Time range — applies to every observability dashboard");
 
             addClickListener(e -> {
