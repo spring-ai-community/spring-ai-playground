@@ -24,8 +24,8 @@ import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.registry.McpRegistryPickService.Placement;
 import tools.jackson.databind.ObjectMapper;
-import java.nio.file.Files;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;

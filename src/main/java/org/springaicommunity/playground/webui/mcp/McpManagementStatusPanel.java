@@ -20,8 +20,8 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ApprovalMode;
-import org.springaicommunity.playground.service.management.ManagementStatus;
-import org.springaicommunity.playground.service.management.ManagementToolRegistrar;
+import org.springaicommunity.playground.management.ManagementStatus;
+import org.springaicommunity.playground.management.ManagementToolRegistrar;
 
 import java.util.Locale;
 

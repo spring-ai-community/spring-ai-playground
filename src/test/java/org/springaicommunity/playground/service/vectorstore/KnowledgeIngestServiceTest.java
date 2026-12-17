@@ -15,6 +15,7 @@
  */
 package org.springaicommunity.playground.service.vectorstore;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,7 +42,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import com.sun.net.httpserver.HttpServer;
 
 class KnowledgeIngestServiceTest {
 
