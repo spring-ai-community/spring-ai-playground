@@ -241,7 +241,7 @@ jobs:
       matrix:
         include:
           - name: macOS DMG (Apple Silicon)
-            runs_on: macos-14
+            runs_on: macos-15
             dist_command: npm run dist:mac:dmg
             artifact_name: spring-ai-playground-macos-arm64-dmg
             artifact_paths: |
