@@ -1,0 +1,33 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/search/repositories\\?q=spring-ai%20language%3Ajava&per_page=5&sort=stars&order=desc$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "total_count": 2,
+        "incomplete_results": false,
+        "items": [
+          {
+            "full_name": "spring-projects/spring-ai",
+            "description": "An Application Framework for AI Engineering",
+            "stargazers_count": 7412,
+            "forks_count": 1843,
+            "language": "Java",
+            "html_url": "https://github.com/spring-projects/spring-ai",
+            "updated_at": "2026-11-14T21:05:00Z"
+          },
+          {
+            "full_name": "spring-ai-community/spring-ai-playground",
+            "description": "A self-hosted web UI for Spring AI",
+            "stargazers_count": 512,
+            "forks_count": 98,
+            "language": "Java",
+            "html_url": "https://github.com/spring-ai-community/spring-ai-playground",
+            "updated_at": "2026-11-13T02:10:00Z"
+          }
+        ]
+      }
+    }
+  ]
+}

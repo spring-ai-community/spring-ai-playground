@@ -1,0 +1,107 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://apis\\.data\\.go\\.kr/1360000/VilageFcstInfoService_2\\.0/getVilageFcst\\?serviceKey=[^&]+&pageNo=1&numOfRows=1000&dataType=JSON&base_date=\\d{8}&base_time=0500&nx=60&ny=127$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "response": {
+          "header": {
+            "resultCode": "00",
+            "resultMsg": "NORMAL_SERVICE"
+          },
+          "body": {
+            "dataType": "JSON",
+            "pageNo": 1,
+            "numOfRows": 1000,
+            "totalCount": 8,
+            "items": {
+              "item": [
+                {
+                  "baseDate": "20260513",
+                  "baseTime": "0500",
+                  "category": "TMP",
+                  "fcstDate": "20260513",
+                  "fcstTime": "0600",
+                  "fcstValue": "14",
+                  "nx": 60,
+                  "ny": 127
+                },
+                {
+                  "baseDate": "20260513",
+                  "baseTime": "0500",
+                  "category": "SKY",
+                  "fcstDate": "20260513",
+                  "fcstTime": "0600",
+                  "fcstValue": "1",
+                  "nx": 60,
+                  "ny": 127
+                },
+                {
+                  "baseDate": "20260513",
+                  "baseTime": "0500",
+                  "category": "PTY",
+                  "fcstDate": "20260513",
+                  "fcstTime": "0600",
+                  "fcstValue": "0",
+                  "nx": 60,
+                  "ny": 127
+                },
+                {
+                  "baseDate": "20260513",
+                  "baseTime": "0500",
+                  "category": "POP",
+                  "fcstDate": "20260513",
+                  "fcstTime": "0600",
+                  "fcstValue": "0",
+                  "nx": 60,
+                  "ny": 127
+                },
+                {
+                  "baseDate": "20260513",
+                  "baseTime": "0500",
+                  "category": "PCP",
+                  "fcstDate": "20260513",
+                  "fcstTime": "0600",
+                  "fcstValue": "강수없음",
+                  "nx": 60,
+                  "ny": 127
+                },
+                {
+                  "baseDate": "20260513",
+                  "baseTime": "0500",
+                  "category": "REH",
+                  "fcstDate": "20260513",
+                  "fcstTime": "0600",
+                  "fcstValue": "70",
+                  "nx": 60,
+                  "ny": 127
+                },
+                {
+                  "baseDate": "20260513",
+                  "baseTime": "0500",
+                  "category": "TMP",
+                  "fcstDate": "20260513",
+                  "fcstTime": "0700",
+                  "fcstValue": "15",
+                  "nx": 60,
+                  "ny": 127
+                },
+                {
+                  "baseDate": "20260513",
+                  "baseTime": "0500",
+                  "category": "SKY",
+                  "fcstDate": "20260513",
+                  "fcstTime": "0700",
+                  "fcstValue": "3",
+                  "nx": 60,
+                  "ny": 127
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

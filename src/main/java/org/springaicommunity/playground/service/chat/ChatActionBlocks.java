@@ -57,6 +57,28 @@ public final class ChatActionBlocks {
         return missing;
     }
 
+    public static String withoutImageData(String block) {
+        int bodyStart = block == null ? -1 : block.indexOf('\n');
+        int bodyEnd = block == null ? -1 : block.lastIndexOf("\n```");
+        if (bodyStart < 0 || bodyEnd <= bodyStart) return block;
+        try {
+            JsonNode card = MAPPER.readTree(block.substring(bodyStart + 1, bodyEnd));
+            JsonNode url = card == null ? null : card.get("url");
+            if (url == null || !url.isTextual() || !url.asText().strip().startsWith("data:")) return block;
+            return "[Image card shown in the app: " + captionOf(card) + "]";
+        } catch (RuntimeException e) {
+            return block;
+        }
+    }
+
+    private static String captionOf(JsonNode card) {
+        for (String field : List.of("caption", "alt", "title")) {
+            JsonNode value = card.get(field);
+            if (value != null && value.isTextual() && !value.asText().isBlank()) return value.asText().strip();
+        }
+        return "image";
+    }
+
     private static String unwrapContent(String text) {
         String trimmed = text.trim();
         if (!trimmed.startsWith("[") && !trimmed.startsWith("{") && !trimmed.startsWith("\"")) return text;

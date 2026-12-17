@@ -49,7 +49,7 @@ import java.net.http.HttpResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = { "vaadin.productionMode=true",
+        properties = { "server.address=127.0.0.1", "vaadin.productionMode=true",
                 "spring.ai.playground.user-home=${java.io.tmpdir}/saip-mcp-token-runtime-test" })
 class McpServerAuthTokenRuntimeTest {
 
@@ -84,6 +84,10 @@ class McpServerAuthTokenRuntimeTest {
 
     private boolean loopbackConnects() {
         return this.mcpClientService.testConnection(this.mcpServerInfoService.getDefaultMcpServerInfo()).ok();
+    }
+
+    private boolean defaultClientConnected() {
+        return this.mcpClientService.isConnecting(this.mcpServerInfoService.getDefaultMcpServerInfo());
     }
 
     private boolean inspectorRunsBuiltInTool(McpServerInfo serverInfo) {
@@ -154,14 +158,17 @@ class McpServerAuthTokenRuntimeTest {
         assertThat(mcpStatus("Bearer first-runtime-token")).isNotEqualTo(401);
         assertThat(this.mcpServerInfoService.builtInServerTokenRequired()).isTrue();
         assertThat(loopbackConnects()).isTrue();
+        assertThat(defaultClientConnected()).isTrue();
 
         this.authTokenService.requireToken("second-runtime-token");
         assertThat(mcpStatus("Bearer first-runtime-token")).isEqualTo(401);
         assertThat(mcpStatus("Bearer second-runtime-token")).isNotEqualTo(401);
         assertThat(loopbackConnects()).isTrue();
+        assertThat(defaultClientConnected()).isTrue();
 
         this.authTokenService.open();
         assertThat(mcpStatus(null)).isNotEqualTo(401);
         assertThat(loopbackConnects()).isTrue();
+        assertThat(defaultClientConnected()).isTrue();
     }
 }

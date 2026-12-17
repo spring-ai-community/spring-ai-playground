@@ -22,6 +22,7 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.chat.ChatHistoryService;
@@ -190,13 +191,10 @@ class HomeSurfaceCards extends Div {
     private static Component createSurfaceCard(String title, String description,
             VaadinIcon icon, Class<? extends Component> target, Span status) {
         Div card = new Div();
-        card.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.5rem")
+        card.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.BorderRadius.LARGE);
+        card.getStyle().set("gap", "0.5rem")
                 .set("padding", "1rem 1.1rem")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("background-color", "var(--lumo-base-color)")
                 .set("cursor", "pointer")
                 .set("transition", "transform 0.15s ease, border-color 0.15s, box-shadow 0.15s");
@@ -212,13 +210,12 @@ class HomeSurfaceCards extends Div {
         card.addClickListener(e -> UI.getCurrent().navigate(target));
 
         Div iconBadge = new Div();
-        iconBadge.getStyle()
-                .set("display", "flex")
-                .set("align-items", "center")
-                .set("justify-content", "center")
+        iconBadge.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.AlignItems.CENTER,
+                LumoUtility.BorderRadius.MEDIUM);
+        iconBadge.getStyle().set("justify-content", "center")
                 .set("width", "2.2rem")
                 .set("height", "2.2rem")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("background-color", "var(--lumo-primary-color-10pct)");
         Icon cardIcon = icon.create();
         cardIcon.getStyle()
@@ -228,15 +225,12 @@ class HomeSurfaceCards extends Div {
         iconBadge.add(cardIcon);
 
         Span titleSpan = new Span(title);
-        titleSpan.getStyle()
-                .set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-m)");
+        titleSpan.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+        titleSpan.getStyle().set("font-size", "var(--lumo-font-size-m)");
 
         Span descriptionSpan = new Span(description);
-        descriptionSpan.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("line-height", "1.35");
+        descriptionSpan.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
+        descriptionSpan.getStyle().set("line-height", "1.35");
 
         card.add(iconBadge, titleSpan, descriptionSpan);
         if (status != null) {
@@ -247,9 +241,8 @@ class HomeSurfaceCards extends Div {
 
     private static Span cardStatusSpan() {
         Span span = new Span("");
-        span.getStyle()
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)")
+        span.addClassNames(LumoUtility.FontSize.SMALL);
+        span.getStyle().set("color", "var(--lumo-secondary-text-color)")
                 .set("margin-top", "0.25rem")
                 .set("padding-top", "0.55rem")
                 .set("border-top", "1px solid var(--lumo-contrast-10pct)");

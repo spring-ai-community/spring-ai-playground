@@ -1,0 +1,54 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://world\\.openbeautyfacts\\.org/api/v2/search\\?search_terms=snail%20mucin%20essence&page_size=5&fields=[^&]+&countries_tags_en=south-korea$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "count": 2,
+        "page": 1,
+        "page_count": 2,
+        "page_size": 5,
+        "products": [
+          {
+            "code": "8809416470000",
+            "product_name": "Advanced Snail 96 Mucin Power Essence",
+            "brands": "COSRX",
+            "countries_tags": [
+              "en:south-korea",
+              "en:united-states"
+            ],
+            "categories_tags": [
+              "en:skincare",
+              "en:face-serums"
+            ],
+            "allergens_tags": [],
+            "ingredients_text": "Snail Secretion Filtrate, Betaine, Butylene Glycol, 1,2-Hexanediol, Sodium Polyacrylate, Phenoxyethanol, Sodium Hyaluronate, Allantoin, Ethyl Hexanediol, Carbomer, Panthenol, Arginine",
+            "packaging": "Bottle",
+            "image_front_url": "https://images.openbeautyfacts.org/images/products/880/941/647/0000/front_en.3.400.jpg",
+            "url": "https://world.openbeautyfacts.org/product/8809416470000/advanced-snail-96-mucin-power-essence-cosrx"
+          },
+          {
+            "code": "8809598450000",
+            "product_name": "Snail Truecica Miracle Repair Serum",
+            "brands": "SOME BY MI",
+            "countries_tags": [
+              "en:south-korea"
+            ],
+            "categories_tags": [
+              "en:skincare"
+            ],
+            "allergens_tags": [
+              "en:fragrance"
+            ],
+            "ingredients_text": "Snail Secretion Filtrate, Water, Niacinamide, Butylene Glycol, Glycerin",
+            "packaging": "Bottle, Plastic",
+            "image_front_small_url": "https://images.openbeautyfacts.org/images/products/880/959/845/0000/front_en.5.200.jpg",
+            "url": "https://world.openbeautyfacts.org/product/8809598450000/snail-truecica-miracle-repair-serum-some-by-mi"
+          }
+        ],
+        "skip": 0
+      }
+    }
+  ]
+}

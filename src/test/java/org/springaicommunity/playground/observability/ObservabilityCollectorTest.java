@@ -21,12 +21,14 @@ import io.micrometer.observation.ObservationView;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.TraceContext;
 import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.handler.TracingObservationHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
 import org.slf4j.MDC;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.chat.ChatService;
 import org.springaicommunity.playground.service.vectorstore.VectorStoreService;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -348,7 +350,7 @@ class ObservabilityCollectorTest {
         ObservabilityCollector collector = new ObservabilityCollector(buffer,
                 absent(), absent(), absent(), props, vectorOperationLog);
         Observation.Context toolIndexSearch = ctx("db.vector.client.operation");
-        toolIndexSearch.addLowCardinalityKeyValue(KeyValue.of(ToolIndexVectorObservationConvention.STORE_ROLE_KEY,
+        toolIndexSearch.addLowCardinalityKeyValue(KeyValue.of(PlaygroundConventions.VECTOR_STORE_ROLE,
                 ToolIndexVectorObservationConvention.TOOL_INDEX_ROLE));
 
         collector.onStart(toolIndexSearch);
@@ -396,14 +398,14 @@ class ObservabilityCollectorTest {
         root.addHighCardinalityKeyValue(KeyValue.of("gen_ai.usage.input_tokens", "100"));
         Observation.Context embedding = ctx("gen_ai.client.operation");
         embedding.setParentObservation(viewOf(root));
-        embedding.addLowCardinalityKeyValue(KeyValue.of("gen_ai.operation.name", "embedding"));
+        embedding.addLowCardinalityKeyValue(KeyValue.of("gen_ai.operation.name", "embeddings"));
         embedding.addLowCardinalityKeyValue(KeyValue.of("gen_ai.request.model", "embedding-model"));
         embedding.addHighCardinalityKeyValue(KeyValue.of("gen_ai.usage.input_tokens", "7"));
         model.addLowCardinalityKeyValue(KeyValue.of("gen_ai.request.model", "chat-model"));
         Observation.Context toolIndexSearch = ctx("db.vector.client.operation");
         toolIndexSearch.setParentObservation(viewOf(root));
         toolIndexSearch.addLowCardinalityKeyValue(KeyValue.of(
-                ToolIndexVectorObservationConvention.STORE_ROLE_KEY,
+                PlaygroundConventions.VECTOR_STORE_ROLE,
                 ToolIndexVectorObservationConvention.TOOL_INDEX_ROLE));
 
         collector.onStart(root);
@@ -578,6 +580,31 @@ class ObservabilityCollectorTest {
     }
 
     @Test
+    void aModelCallThatEndsAfterTheChatStillNamesTheProviderModelAndFinishReason() {
+        Tracer tracer = mockTracer("roottrace", List.of("r1", "model1"));
+        ObservabilityCollector collector = new ObservabilityCollector(buffer,
+                absent(), present(tracer), absent(), props, vectorOperationLog);
+
+        Observation.Context root = ctx("spring.ai.chat.client");
+        root.addLowCardinalityKeyValue(KeyValue.of("gen_ai.system", "spring_ai"));
+        Observation.Context modelCall = ctx("gen_ai.client.operation");
+        modelCall.addLowCardinalityKeyValue(KeyValue.of("gen_ai.system", "ollama"));
+        modelCall.addLowCardinalityKeyValue(KeyValue.of("gen_ai.request.model", "qwen3.5:9b"));
+        modelCall.addHighCardinalityKeyValue(KeyValue.of("gen_ai.response.finish_reasons", "stop"));
+
+        collector.onStart(root);
+        collector.onStart(modelCall);
+        collector.onStop(root);
+        collector.onStop(modelCall);
+
+        assertThat(buffer.snapshot()).singleElement().satisfies(trace -> {
+            assertThat(trace.provider()).isEqualTo("ollama");
+            assertThat(trace.model()).isEqualTo("qwen3.5:9b");
+            assertThat(trace.finishReason()).isEqualTo("stop");
+        });
+    }
+
+    @Test
     void lateSpanOnBufferMissDoesNotOverwritePersistedRoot() {
         ObservabilityProperties smallProps = new ObservabilityProperties();
         smallProps.setPersist(true);
@@ -678,6 +705,25 @@ class ObservabilityCollectorTest {
                 .containsEntry("gen_ai.prompt.truncated_messages", "1")
                 .containsEntry("gen_ai.prompt.0.content", "first")
                 .doesNotContainKey("gen_ai.prompt.1.content");
+    }
+
+    @Test
+    void prefersTheSpanTheTracingHandlerAttachedOverTheAmbientSpan() {
+        Tracer tracer = mockTracer("ambient", List.of("ambientspan"));
+        ObservabilityCollector collector = new ObservabilityCollector(buffer,
+                absent(), present(tracer), absent(), props, vectorOperationLog);
+        Observation.Context root = ctx("spring.ai.chat.client");
+        TracingObservationHandler.TracingContext tracingContext = new TracingObservationHandler.TracingContext();
+        tracingContext.setSpan(mockSpan("handled", "handledspan"));
+        root.put(TracingObservationHandler.TracingContext.class, tracingContext);
+
+        collector.onStart(root);
+        collector.onStop(root);
+
+        List<TraceRecord> snapshot = buffer.snapshot();
+        assertThat(snapshot).hasSize(1);
+        assertThat(snapshot.get(0).traceId()).isEqualTo("handled");
+        assertThat(snapshot.get(0).spans()).extracting(SpanRecord::spanId).containsExactly("handledspan");
     }
 
     private Observation.Context ctx(String name) {

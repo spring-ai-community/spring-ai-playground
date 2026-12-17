@@ -1,0 +1,148 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://data\\.iana\\.org/rdap/dns\\.json$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "description": "RDAP bootstrap file for Domain Name System registrations",
+        "publication": "2026-11-10T17:00:01Z",
+        "version": "1.0",
+        "services": [
+          [
+            [
+              "com",
+              "net"
+            ],
+            [
+              "https://rdap.verisign.com/com/v1/"
+            ]
+          ],
+          [
+            [
+              "org"
+            ],
+            [
+              "https://rdap.publicinterestregistry.org/rdap/"
+            ]
+          ],
+          [
+            [
+              "io"
+            ],
+            [
+              "https://rdap.identitydigital.services/rdap/"
+            ]
+          ],
+          [
+            [
+              "kr"
+            ],
+            [
+              "https://ssl.kisa.or.kr/"
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "pattern": "^https://rdap\\.verisign\\.com/com/v1/domain/example\\.com$",
+      "status": 200,
+      "contentType": "application/rdap+json",
+      "json": {
+        "objectClassName": "domain",
+        "handle": "2336799_DOMAIN_COM-VRSN",
+        "ldhName": "EXAMPLE.COM",
+        "links": [
+          {
+            "value": "https://rdap.verisign.com/com/v1/domain/EXAMPLE.COM",
+            "rel": "self",
+            "href": "https://rdap.verisign.com/com/v1/domain/EXAMPLE.COM",
+            "type": "application/rdap+json"
+          }
+        ],
+        "status": [
+          "client delete prohibited",
+          "client transfer prohibited",
+          "client update prohibited"
+        ],
+        "entities": [
+          {
+            "objectClassName": "entity",
+            "handle": "376",
+            "roles": [
+              "registrar"
+            ],
+            "publicIds": [
+              {
+                "type": "IANA Registrar ID",
+                "identifier": "376"
+              }
+            ],
+            "vcardArray": [
+              "vcard",
+              [
+                [
+                  "version",
+                  {},
+                  "text",
+                  "4.0"
+                ],
+                [
+                  "fn",
+                  {},
+                  "text",
+                  "RESERVED-Internet Assigned Numbers Authority"
+                ]
+              ]
+            ]
+          }
+        ],
+        "events": [
+          {
+            "eventAction": "registration",
+            "eventDate": "1995-08-14T04:00:00Z"
+          },
+          {
+            "eventAction": "expiration",
+            "eventDate": "2027-08-13T04:00:00Z"
+          },
+          {
+            "eventAction": "last changed",
+            "eventDate": "2026-08-14T07:01:34Z"
+          },
+          {
+            "eventAction": "last update of RDAP database",
+            "eventDate": "2026-11-15T02:11:20Z"
+          }
+        ],
+        "secureDNS": {
+          "delegationSigned": true,
+          "dsData": [
+            {
+              "keyTag": 370,
+              "algorithm": 13,
+              "digestType": 2,
+              "digest": "BE74359954660069D5C63D200C39F5603827D7DD02B56F120EE9F3A86764247C"
+            }
+          ]
+        },
+        "nameservers": [
+          {
+            "objectClassName": "nameserver",
+            "ldhName": "A.IANA-SERVERS.NET"
+          },
+          {
+            "objectClassName": "nameserver",
+            "ldhName": "B.IANA-SERVERS.NET"
+          }
+        ],
+        "rdapConformance": [
+          "rdap_level_0",
+          "icann_rdap_technical_implementation_guide_1",
+          "icann_rdap_response_profile_1"
+        ]
+      }
+    }
+  ]
+}

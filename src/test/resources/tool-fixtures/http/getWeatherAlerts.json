@@ -1,0 +1,71 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.weather\\.gov/alerts/active\\?area=CA$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "@context": [
+          "https://geojson.org/geojson-ld/geojson-context.jsonld",
+          {
+            "@version": "1.1"
+          }
+        ],
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.abc.001.1",
+            "type": "Feature",
+            "geometry": null,
+            "properties": {
+              "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.abc.001.1",
+              "areaDesc": "Ventura County Mountains; Los Angeles County Mountains",
+              "sent": "2026-11-14T13:12:00-08:00",
+              "effective": "2026-11-14T13:12:00-08:00",
+              "onset": "2026-11-15T03:00:00-08:00",
+              "expires": "2026-11-15T05:00:00-08:00",
+              "ends": "2026-11-16T18:00:00-08:00",
+              "status": "Actual",
+              "messageType": "Alert",
+              "category": "Met",
+              "severity": "Severe",
+              "certainty": "Likely",
+              "urgency": "Expected",
+              "event": "Red Flag Warning",
+              "senderName": "NWS Los Angeles/Oxnard CA",
+              "headline": "Red Flag Warning issued November 14 at 1:12PM PST until November 16 at 6:00PM PST by NWS Los Angeles/Oxnard CA",
+              "description": "* WIND...Northeast 20 to 35 mph with gusts up to 60 mph.\n\n* HUMIDITY...As low as 8 percent.",
+              "instruction": "A Red Flag Warning means that critical fire weather conditions are either occurring now or will shortly."
+            }
+          },
+          {
+            "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.abc.002.1",
+            "type": "Feature",
+            "geometry": null,
+            "properties": {
+              "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.abc.002.1",
+              "areaDesc": "San Francisco Bay Shoreline",
+              "sent": "2026-11-14T09:00:00-08:00",
+              "effective": "2026-11-14T09:00:00-08:00",
+              "expires": "2026-11-14T21:00:00-08:00",
+              "ends": null,
+              "status": "Actual",
+              "messageType": "Alert",
+              "category": "Met",
+              "severity": "Minor",
+              "certainty": "Likely",
+              "urgency": "Expected",
+              "event": "Beach Hazards Statement",
+              "senderName": "NWS San Francisco CA",
+              "headline": "Beach Hazards Statement issued November 14 at 9:00AM PST by NWS San Francisco CA",
+              "description": "* WHAT...Sneaker waves possible.",
+              "instruction": null
+            }
+          }
+        ],
+        "title": "Current watches, warnings, and advisories for California",
+        "updated": "2026-11-14T21:00:00+00:00"
+      }
+    }
+  ]
+}

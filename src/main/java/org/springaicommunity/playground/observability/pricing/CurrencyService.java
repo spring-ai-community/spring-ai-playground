@@ -188,7 +188,7 @@ public class CurrencyService {
 
     public BigDecimal convertFromUsd(BigDecimal usd) {
         if (usd == null) return BigDecimal.ZERO;
-        return usd.multiply(getActiveRate().rateFromUsd()).setScale(4, RoundingMode.HALF_UP);
+        return usd.multiply(getActiveRate().rateFromUsd()).setScale(6, RoundingMode.HALF_UP);
     }
 
     private void saveAsync() {

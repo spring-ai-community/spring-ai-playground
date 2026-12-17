@@ -1,0 +1,43 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://apis\\.data\\.go\\.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo\\?serviceKey=[^&]+&numOfRows=10&pageNo=1&resultType=json&basDt=20260512&itmsNm=%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "response": {
+          "header": {
+            "resultCode": "00",
+            "resultMsg": "NORMAL SERVICE."
+          },
+          "body": {
+            "numOfRows": 10,
+            "pageNo": 1,
+            "totalCount": 1,
+            "items": {
+              "item": [
+                {
+                  "basDt": "20260512",
+                  "srtnCd": "005930",
+                  "isinCd": "KR7005930003",
+                  "itmsNm": "삼성전자",
+                  "mrktCtg": "KOSPI",
+                  "clpr": "78500",
+                  "vs": "-500",
+                  "fltRt": "-.63",
+                  "mkp": "79000",
+                  "hipr": "79300",
+                  "lopr": "78200",
+                  "trqu": "12345678",
+                  "trPrc": "970512345600",
+                  "lstgStCnt": "5969782550",
+                  "mrktTotAmt": "468627930175000"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

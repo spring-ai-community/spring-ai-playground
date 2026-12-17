@@ -16,6 +16,9 @@
 package org.springaicommunity.playground.webui.common;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.Key;
+import com.vaadin.flow.component.ShortcutRegistration;
+import com.vaadin.flow.component.Shortcuts;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Div;
@@ -23,6 +26,7 @@ import com.vaadin.flow.component.html.H4;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.util.function.Supplier;
 
@@ -42,32 +46,34 @@ public class WorkspaceSettingsDrawer extends Div {
     private Runnable currentApplyAction;
     private boolean applyAutoCloses = true;
     private boolean opened;
+    private ShortcutRegistration escapeRegistration;
 
     public WorkspaceSettingsDrawer(String title) {
         this.scrim = buildScrim();
 
         addClassName("workspace-settings-drawer");
         getElement().setAttribute("inert", true);
+        addClassNames(LumoUtility.BoxSizing.BORDER,
+                LumoUtility.BorderRadius.LARGE,
+                LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Overflow.HIDDEN);
         getStyle().set("position", "absolute")
                 .set("top", "var(--lumo-space-m)")
                 .set("right", "var(--lumo-space-m)")
                 .set("max-height", "calc(100% - 2 * var(--lumo-space-m))")
                 .set("width", "min(720px, calc(100% - 2 * var(--lumo-space-m)))")
-                .set("box-sizing", "border-box")
                 .set("background-color", "var(--lumo-base-color)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("box-shadow", "var(--lumo-box-shadow-xl)")
                 .set("transform", "translateX(calc(100% + var(--lumo-space-m) * 2))")
                 .set("transition", "transform 220ms ease-out, visibility 0s linear 220ms")
                 .set("visibility", "hidden")
-                .set("z-index", "21")
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("overflow", "hidden");
+                .set("z-index", "21");
 
         this.titleElement = new H4(title);
-        this.titleElement.getStyle().set("margin", "0").set("flex", "1").set("white-space", "nowrap");
+        this.titleElement.addClassNames(LumoUtility.Margin.NONE, LumoUtility.Whitespace.NOWRAP);
+        this.titleElement.getStyle().set("flex", "1");
 
         Button closeButton = new Button(styledIcon(VaadinIcon.CLOSE.create()), e -> close());
         closeButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
@@ -82,10 +88,9 @@ public class WorkspaceSettingsDrawer extends Div {
 
         this.bodyDiv = new Div();
         this.bodyDiv.setWidthFull();
+        this.bodyDiv.addClassNames(LumoUtility.BoxSizing.BORDER, LumoUtility.Padding.MEDIUM);
         this.bodyDiv.getStyle().set("flex", "0 1 auto")
-                .set("overflow-y", "auto")
-                .set("box-sizing", "border-box")
-                .set("padding", "var(--lumo-space-m)");
+                .set("overflow-y", "auto");
 
         this.footerLayout = new HorizontalLayout();
         this.footerLayout.setWidthFull();
@@ -188,6 +193,9 @@ public class WorkspaceSettingsDrawer extends Div {
         getElement().removeAttribute("inert");
         getStyle().set("visibility", "visible").set("transition", "transform 220ms ease-out")
                 .set("transform", "translateX(0)");
+        if (escapeRegistration == null) {
+            escapeRegistration = Shortcuts.addShortcutListener(this, this::close, Key.ESCAPE);
+        }
         opened = true;
     }
 
@@ -197,7 +205,15 @@ public class WorkspaceSettingsDrawer extends Div {
                 .set("visibility", "hidden");
         getElement().setAttribute("inert", true);
         scrim.getStyle().set("display", "none");
+        if (escapeRegistration != null) {
+            escapeRegistration.remove();
+            escapeRegistration = null;
+        }
         opened = false;
+    }
+
+    boolean closesOnEscape() {
+        return escapeRegistration != null;
     }
 
     public void toggle() {

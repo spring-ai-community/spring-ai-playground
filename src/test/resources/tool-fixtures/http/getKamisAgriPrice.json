@@ -1,0 +1,51 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://www\\.kamis\\.or\\.kr/service/price/xml\\.do\\?action=periodProductList&p_cert_key=[^&]+&p_cert_id=[^&]+&p_returntype=json&p_productclscode=02&p_itemcode=411&p_startday=2026-05-01&p_endday=2026-05-13&p_itemcategorycode=400$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "condition": [
+          {
+            "p_startday": "2026-05-01",
+            "p_endday": "2026-05-13",
+            "p_itemcategorycode": "400",
+            "p_itemcode": "411",
+            "p_kindcode": "",
+            "p_productrankcode": "",
+            "p_countycode": "",
+            "p_convert_kg_yn": "N",
+            "p_key": "browserless-test-value",
+            "p_id": "browserless-test-value",
+            "p_returntype": "json"
+          }
+        ],
+        "data": {
+          "error_code": "000",
+          "item": [
+            {
+              "itemname": "사과",
+              "kindname": "후지(10kg)",
+              "countyname": "평균",
+              "marketname": "",
+              "yyyy": "2026",
+              "regday": "05/01",
+              "price": "58,240",
+              "unit": "10kg"
+            },
+            {
+              "itemname": "사과",
+              "kindname": "후지(10kg)",
+              "countyname": "평균",
+              "marketname": "",
+              "yyyy": "2026",
+              "regday": "05/02",
+              "price": "57,980",
+              "unit": "10kg"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

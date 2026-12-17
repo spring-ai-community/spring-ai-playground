@@ -1,12 +1,12 @@
 videos: bonus
 title: Overview
-description: The Observability landing dashboard - eight KPI cards, fifteen charts across six sections, and a live activity grid summarising every other tab's headline number.
+description: The Observability landing dashboard - eight KPI cards, fifteen charts across six sections, and a live activity grid summarizing every other tab's headline number.
 
 # Overview
 
 ![Overview dashboard populated after a multi-turn chat session - eight KPI cards along the top (Calls, Tokens, Cost USD, Error rate, p95 latency, Heap used, Process CPU, Active LLM ops), the Request rate chart below showing per-minute spikes, followed by sections for LLM, Tokens & Cost, Tools / MCP, Vector / RAG, System, Logs & outcome, and a recent activity grid](../../assets/images/observability/overview-full.png)
 
-*Overview after a brief chat session - one card or chart per concern, with every section linking conceptually to the dedicated tab that owns it. The eight KPI cards at the top stay visible regardless of activity; the charts below fill in as data accumulates.*
+*Overview after a brief chat session - one card or chart per concern, almost all of them opening the dedicated tab that owns the number. The eight KPI cards at the top stay visible regardless of activity; the charts below fill in as data accumulates.*
 
 **Route** - sidebar → top item → `observability?tab=overview`
 
@@ -14,8 +14,8 @@ description: The Observability landing dashboard - eight KPI cards, fifteen char
 
 ## When to look here
 
-- *"Has anything changed in the last 30 minutes?"* - every KPI has a sparkline showing the trend across the window.
-- *"Where do I drill in?"* - every section header links conceptually to a dedicated tab (Tokens & Cost, MCP Servers, etc.). Spot the anomaly here, then jump.
+- *"Has anything changed in the last 30 minutes?"* - the KPI sparklines show the trend.
+- *"Where do I drill in?"* - click a KPI card, or the **Open the full dashboard for this widget** button on a chart. Spot the anomaly here, then jump.
 - *"What's the system doing right now?"* - heap, CPU, active LLM ops gauges live on this page.
 - *"Last 10 traces"* - the activity grid at the bottom shows the most recent traces; click any row to open Trace Detail.
 
@@ -25,18 +25,18 @@ All dashboards share the [Observability global settings](index.md#global-setting
 
 ## KPI cards (eight)
 
-Each headline metric carries a 60-sample sparkline showing the trend:
+Every card except Active LLM ops carries a sparkline: one point per minute of the window for the trace-based cards, the last 60 samples for heap and CPU. The Cost card plots the cost of each minute in US dollars.
 
 | Card | Shows | Source |
 |---|---|---|
 | Calls | Total chat turns in the window | `TraceRecord` count |
 | Tokens | Sum of input + output tokens | `TraceRecord.totalTokens` (falls back to `inputTokens` + `outputTokens` when total is null) |
-| Cost (USD) | Total cost across the window | `ModelPricingService.cost()` × token counts |
+| Cost (USD) | Total cost across the window, in the active display currency (the label follows it) | `ModelPricingService.cost()` × token counts |
 | Error rate | Percentage of traces with `status=ERROR` | `TraceRecord.status` |
 | p95 latency | 95th-percentile turn duration | `ObservabilityTimeSeries.compute().p95LatencyMs` |
-| Heap used | Current JVM heap utilisation (live gauge) | `MeterRegistry` `jvm.memory.used` (heap area) |
-| Process CPU | Current process CPU percentage (live gauge) | `MeterRegistry` `process.cpu.usage` |
-| Active LLM ops | Number of in-flight Spring AI operations | `MeterRegistry` `LongTaskTimer` active counts (ChatClient + Advisor + Vector store) |
+| Heap used | Current JVM heap utilization (live gauge) | `MeterRegistry` `jvm.memory.used` (heap area) |
+| Process CPU | Current process CPU percentage (live gauge) | `MeterRegistry` `jvm.cpu.recent_utilization` |
+| Active LLM ops | Model and vector store calls in flight | The `gen_ai.client.operation` and `db.vector.client.operation` observations running now, counted in the app and not exported |
 
 A ninth card, **Projected cost / month**, sits under the Tokens & Cost charts rather than in the top row: it extrapolates the spend in the current window to a day and a month, and reads `$0.00` until at least one priced LLM call lands in the window.
 
@@ -72,7 +72,7 @@ Each section maps to one dedicated tab.
 
 | Chart | Type | Reading |
 |---|---|---|
-| Vector ops / minute | Line - `db.vector.client.operation` spans | Drop to zero → RAG offline; sustained high → expensive retrieval |
+| Vector ops / minute | Line, from the vector operation log | Drop to zero → RAG offline; sustained high → expensive retrieval |
 | top_k distribution | Horizontal bar | Sanity-check the `top_k` parameter spread; outliers indicate misconfigured agents |
 
 ### System section → [Host](runtime/host.md)
@@ -87,11 +87,11 @@ Each section maps to one dedicated tab.
 | Chart | Type | Reading |
 |---|---|---|
 | Logback events by level | Horizontal bar - lifetime totals | Sudden growth in ERROR/WARN → drill into Logs tab |
-| Outcome mix | Stacked bar - OK / Error per bucket | Visualises trend rather than absolute level |
+| Outcome mix | Stacked bar - OK / Error per bucket | Visualizes trend rather than absolute level |
 
 ## Recent activity table
 
-The bottom of the page is a grid of the **most recent 10 traces**, refreshed in real time from the ring buffer's live stream:
+The bottom of the page is a grid of the **most recent 10 traces**, reread from the ring buffer on each dashboard refresh:
 
 | Column | Source |
 |---|---|

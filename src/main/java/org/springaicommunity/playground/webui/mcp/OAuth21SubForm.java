@@ -27,12 +27,21 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticClient;
+import org.springaicommunity.playground.webui.VaadinUtils;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -40,6 +49,7 @@ public class OAuth21SubForm extends VerticalLayout {
 
     private static final String CLIENT_AUTH_PKCE = "none";
     private static final String CLIENT_AUTH_SECRET_BASIC = "client_secret_basic";
+    private static final DateTimeFormatter REGISTERED_AT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final TextField issuerUriField = new TextField("Issuer URI");
     private final TextField authorizationUriField = new TextField("Authorization endpoint");
@@ -49,16 +59,30 @@ public class OAuth21SubForm extends VerticalLayout {
     private final TextField scopesField = new TextField("Scopes");
     private final RadioButtonGroup<String> authMethodRadio = new RadioButtonGroup<>();
     private final Span redirectInfo = new Span();
+    private final Span automaticClientStatus = new Span();
+    private final Button registerAgainButton = new Button("Register again", VaadinIcon.REFRESH.create());
+    private final HorizontalLayout automaticClientRow =
+            new HorizontalLayout(automaticClientStatus, registerAgainButton);
     private final Button authorizeButton = new Button("Authorize", VaadinIcon.UNLOCK.create());
     private final Details advanced = new Details();
     private final Runnable onChange;
     private final Supplier<String> registrationIdSupplier;
+    private final Supplier<Optional<McpOAuthAutomaticClient>> automaticClientSupplier;
+    private final Function<String, List<String>> redirectUris;
+    private final CompletableFuture<ZoneId> clientZone = new CompletableFuture<>();
+    private boolean clientZoneRequested;
 
-    public OAuth21SubForm(Runnable onChange, Supplier<String> registrationIdSupplier) {
+    public OAuth21SubForm(Runnable onChange, Supplier<String> registrationIdSupplier,
+            Supplier<Optional<McpOAuthAutomaticClient>> automaticClientSupplier, Runnable onRegisterAgain,
+            Function<String, List<String>> redirectUris) {
         this.onChange = onChange;
         this.registrationIdSupplier = registrationIdSupplier;
+        this.automaticClientSupplier = automaticClientSupplier;
+        this.redirectUris = redirectUris;
         buildLayout();
         wireChangeListeners();
+        registerAgainButton.addClickListener(e -> onRegisterAgain.run());
+        addAttachListener(e -> requestClientZone());
     }
 
     private void buildLayout() {
@@ -67,17 +91,17 @@ public class OAuth21SubForm extends VerticalLayout {
         setWidthFull();
         getStyle().set("padding-top", "var(--lumo-space-s)");
 
-        Span helpText = new Span(
-                "Use ${ENV_VAR} in any value. Click Authorize after Save & Connect to grant access in your browser.");
+        Span helpText = new Span("Leave Client ID blank and Save & Connect registers this app with the server "
+                + "automatically, for servers that support it. Then click Authorize to grant access in your browser. "
+                + "Use ${ENV_VAR} in any value.");
+        helpText.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.Display.BLOCK);
         helpText.getStyle().set("font-size", "0.85em")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("display", "block")
                 .set("margin-bottom", "var(--lumo-space-s)");
 
-        clientIdField.setLabel("Client ID *");
-        clientIdField.setPlaceholder("your-client-id or ${ENV_VAR}");
+        clientIdField.setPlaceholder("blank = register automatically");
+        clientIdField.setHelperText("Only for an OAuth app you registered with the vendor yourself.");
         clientIdField.setWidthFull();
-        issuerUriField.setPlaceholder("https://accounts.example.com");
+        issuerUriField.setPlaceholder("blank = the server's own OAuth server");
         issuerUriField.setHelperText(
                 "OIDC discovery (.well-known) - auto-resolves the authorization/token endpoints.");
         issuerUriField.setWidthFull();
@@ -104,10 +128,20 @@ public class OAuth21SubForm extends VerticalLayout {
                 ? "PKCE (no secret)" : "client_secret_basic");
         authMethodRadio.setValue(CLIENT_AUTH_PKCE);
 
-        redirectInfo.getStyle().set("font-size", "0.85em")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("display", "block");
+        redirectInfo.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.Display.BLOCK);
+        redirectInfo.getStyle().set("font-size", "0.85em");
         updateRedirectInfo();
+
+        automaticClientStatus.addClassNames(LumoUtility.TextColor.SECONDARY);
+        automaticClientStatus.getStyle().set("font-size", "0.85em")
+                .set("overflow-wrap", "anywhere");
+        registerAgainButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
+        registerAgainButton.setTooltipText("Drop the automatically registered client and register a new one, "
+                + "then authorize again");
+        automaticClientRow.setAlignItems(Alignment.CENTER);
+        automaticClientRow.setSpacing(true);
+        automaticClientRow.setWidthFull();
+        automaticClientRow.addClassNames(LumoUtility.Margin.Top.XSMALL);
 
         authorizeButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
         authorizeButton.setEnabled(false);
@@ -130,13 +164,13 @@ public class OAuth21SubForm extends VerticalLayout {
         advanced.add(advancedForm);
         advanced.setOpened(false);
         advanced.setWidthFull();
-        advanced.getStyle().set("margin-top", "var(--lumo-space-s)");
+        advanced.addClassNames(LumoUtility.Margin.Top.SMALL);
 
         HorizontalLayout actions = new HorizontalLayout(authorizeButton);
         actions.setSpacing(true);
-        actions.getStyle().set("margin-top", "var(--lumo-space-s)");
+        actions.addClassNames(LumoUtility.Margin.Top.SMALL);
 
-        add(helpText, primaryForm, advanced, redirectInfo, actions);
+        add(helpText, primaryForm, advanced, automaticClientRow, redirectInfo, actions);
     }
 
     private void wireChangeListeners() {
@@ -146,7 +180,7 @@ public class OAuth21SubForm extends VerticalLayout {
                     field.setInvalid(false);
                     field.setErrorMessage(null);
                     onChange.run();
-                    updateAuthorizeButtonState();
+                    refreshRedirectInfo();
                 }));
         authMethodRadio.addValueChangeListener(e -> {
             onChange.run();
@@ -166,31 +200,58 @@ public class OAuth21SubForm extends VerticalLayout {
     private void updateAuthorizeButtonState() {
         String regId = registrationIdSupplier.get();
         boolean hasRegId = regId != null && !regId.isBlank();
-        boolean hasClientId = hasText(clientIdField.getValue());
+        boolean registersAutomatically = !hasText(clientIdField.getValue());
         boolean hasIssuer = hasText(issuerUriField.getValue());
         boolean hasManualPair = hasText(authorizationUriField.getValue()) && hasText(tokenUriField.getValue());
-        boolean enabled = hasRegId && hasClientId && (hasIssuer || hasManualPair);
+        boolean enabled = hasRegId && (registersAutomatically
+                ? automaticClientSupplier.get().isPresent() : hasIssuer || hasManualPair);
         authorizeButton.setEnabled(enabled);
-        if (!enabled) {
-            authorizeButton.setTooltipText(
-                    "Fill the server name, Client ID, and an Issuer URI (or Authorization + Token endpoints) first, then Save & Connect.");
+        if (!enabled && registersAutomatically) {
+            authorizeButton.setTooltipText("Save & Connect registers this app with the server first.");
+        } else if (!enabled) {
+            authorizeButton.setTooltipText("Fill the server name, and with a Client ID an Issuer URI (or "
+                    + "Authorization + Token endpoints) first, then Save & Connect.");
         } else {
             authorizeButton.setTooltipText(
                     "Opens the issuer's consent page in your system browser. Make sure you've clicked Save & Connect first.");
         }
     }
 
+    private void updateAutomaticClientStatus() {
+        boolean registersAutomatically = !hasText(clientIdField.getValue());
+        automaticClientRow.setVisible(registersAutomatically);
+        redirectInfo.setVisible(!registersAutomatically);
+        if (!registersAutomatically) return;
+        Optional<McpOAuthAutomaticClient> registered = automaticClientSupplier.get();
+        registerAgainButton.setVisible(registered.isPresent());
+        automaticClientStatus.setText(registered
+                .map(client -> "Registered automatically with " + client.issuer() + " as client "
+                        + client.clientId() + " on " + REGISTERED_AT_FORMAT.format(Instant.ofEpochMilli(
+                                client.registeredAtEpochMs()).atZone(clientZone.getNow(ZoneId.systemDefault()))) + ".")
+                .orElse("Not registered yet. Save & Connect registers this app with the server automatically."));
+    }
+
+    private void requestClientZone() {
+        if (clientZoneRequested) return;
+        clientZoneRequested = true;
+        VaadinUtils.buildClientZoneIdFuture(clientZone).thenRun(this::updateAutomaticClientStatus);
+    }
+
     private void updateRedirectInfo() {
         String regId = registrationIdSupplier.get();
-        String redirect = regId == null || regId.isBlank()
-                ? "(after save) http://localhost:<port>/login/oauth2/code/<registration-id>"
-                : "http://localhost:<port>/login/oauth2/code/" + regId;
-        redirectInfo.setText("Redirect URI: " + redirect);
+        boolean saved = regId != null && !regId.isBlank();
+        String redirect = String.join(" or ", redirectUris.apply(saved ? regId : "<registration-id>"));
+        redirectInfo.setText("Redirect URI: " + (saved ? redirect : "(after save) " + redirect));
     }
 
     public void refreshRedirectInfo() {
         updateRedirectInfo();
         updateAuthorizeButtonState();
+        updateAutomaticClientStatus();
+    }
+
+    public List<String> scopes() {
+        return parseScopes(scopesField.getValue());
     }
 
     public HttpConnectionParametersWithExtras.OAuth toRecord() {
@@ -199,11 +260,7 @@ public class OAuth21SubForm extends VerticalLayout {
         String tokenUri = trimToNull(tokenUriField.getValue());
         String clientId = trimToNull(clientIdField.getValue());
         String clientSecret = trimToNull(clientSecretField.getValue());
-        List<String> scopes = parseScopes(scopesField.getValue());
-        if (issuer == null && authUri == null && tokenUri == null && clientId == null
-                && clientSecret == null && scopes.isEmpty()) {
-            return null;
-        }
+        List<String> scopes = scopes();
         return new HttpConnectionParametersWithExtras.OAuth(issuer, authUri, tokenUri, clientId, clientSecret, scopes,
                 authMethodRadio.getValue());
     }
@@ -226,8 +283,7 @@ public class OAuth21SubForm extends VerticalLayout {
                 || hasText(oauth.clientSecret())
                 || (authMethod != null && !CLIENT_AUTH_PKCE.equals(authMethod));
         if (hasAdvancedData) advanced.setOpened(true);
-        updateRedirectInfo();
-        updateAuthorizeButtonState();
+        refreshRedirectInfo();
     }
 
     public void clearFields() {
@@ -240,17 +296,12 @@ public class OAuth21SubForm extends VerticalLayout {
         scopesField.clear();
         authMethodRadio.setValue(CLIENT_AUTH_PKCE);
         advanced.setOpened(false);
-        updateRedirectInfo();
-        updateAuthorizeButtonState();
+        refreshRedirectInfo();
     }
 
     public boolean validateForSave() {
         clearAllInvalid();
-        HttpConnectionParametersWithExtras.OAuth record = toRecord();
-        if (record == null) {
-            record = new HttpConnectionParametersWithExtras.OAuth(null, null, null, null, null, null, null);
-        }
-        Map<String, String> errors = record.validationErrors();
+        Map<String, String> errors = toRecord().validationErrors();
         errors.forEach((field, message) -> {
             TextField target = switch (field) {
                 case HttpConnectionParametersWithExtras.OAuth.CLIENT_ID_FIELD -> clientIdField;

@@ -1,0 +1,25 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://ipapi\\.co/8\\.8\\.8\\.8/json/$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "ip": "8.8.8.8",
+        "network": "8.8.8.0/24",
+        "version": "IPv4",
+        "city": "Mountain View",
+        "region": "California",
+        "region_code": "CA",
+        "country": "US",
+        "country_name": "United States",
+        "country_code": "US",
+        "latitude": 37.42301,
+        "longitude": -122.083352,
+        "timezone": "America/Los_Angeles",
+        "asn": "AS15169",
+        "org": "GOOGLE"
+      }
+    }
+  ]
+}

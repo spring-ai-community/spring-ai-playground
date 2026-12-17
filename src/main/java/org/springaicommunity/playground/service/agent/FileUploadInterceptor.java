@@ -20,12 +20,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.FileUploadHandler;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 final class FileUploadInterceptor implements AgentRoundInterceptor {
 
@@ -33,11 +35,23 @@ final class FileUploadInterceptor implements AgentRoundInterceptor {
 
     private static final Logger logger = LoggerFactory.getLogger(FileUploadInterceptor.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final Pattern ACCEPT_LIST = Pattern.compile("[\\w.*/+-]+(\\s*,\\s*[\\w.*/+-]+)*");
 
     private final MeterRegistry meterRegistry;
 
     FileUploadInterceptor(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
+    }
+
+    @Override
+    public boolean answersInApp() {
+        return true;
+    }
+
+    @Override
+    public boolean asks(ToolCall call, Map<String, Object> toolContext) {
+        return REQUEST_FILE_UPLOAD_TOOL.equals(call.name()) && toolContext != null
+                && toolContext.get(FileUploadHandler.TOOL_CONTEXT_KEY) instanceof FileUploadHandler;
     }
 
     @Override
@@ -49,16 +63,17 @@ final class FileUploadInterceptor implements AgentRoundInterceptor {
         Map<String, Interception> claims = new LinkedHashMap<>();
         for (ToolCall call : calls) {
             if (!REQUEST_FILE_UPLOAD_TOOL.equals(call.name())) continue;
-            claims.put(call.id(), Interception.of(resolve(call, turn, handler)));
+            claims.put(call.id(), resolve(call, turn, handler));
         }
         return claims;
     }
 
-    private String resolve(ToolCall call, AgentTurn turn, FileUploadHandler handler) {
+    private Interception resolve(ToolCall call, AgentTurn turn, FileUploadHandler handler) {
         if (!turn.tryInteract()) {
             logger.info("file-upload.deferred reason=interaction-budget");
-            this.meterRegistry.counter("chat.tool.loop", "outcome", "interaction-budget").increment();
-            return AgentTurnMessages.interactionBudget(call.name());
+            this.meterRegistry.counter(PlaygroundConventions.AGENT_TOOL_LOOP,
+                    PlaygroundConventions.AGENT_TOOL_LOOP_OUTCOME, "interaction-budget").increment();
+            return Interception.refused(AgentTurnMessages.interactionBudget(call.name()), "interaction-budget");
         }
         FileUploadHandler.Result result;
         try {
@@ -67,11 +82,11 @@ final class FileUploadInterceptor implements AgentRoundInterceptor {
             logger.warn("file-upload.request-failed error={}", e.getMessage());
             result = FileUploadHandler.Result.none("The file upload could not be completed.");
         }
-        if (result != null && result.uploaded()) return uploadedMessage(result);
-        turn.markDeclined(call.name());
+        if (result != null && result.uploaded()) return Interception.of(uploadedMessage(result));
         String note = result == null || result.note() == null ? "The user did not upload a file."
                 : result.note();
-        return AgentTurnMessages.notCompleted(call.name(), note);
+        turn.markSkipped(call.name(), note);
+        return Interception.refused(AgentTurnMessages.notCompleted(call.name(), note), "not-uploaded");
     }
 
     static FileUploadHandler.Request parseUploadRequest(String arguments) {
@@ -81,7 +96,9 @@ final class FileUploadInterceptor implements AgentRoundInterceptor {
             try {
                 JsonNode node = MAPPER.readTree(arguments);
                 if (node.has("prompt") && node.get("prompt").isTextual()) prompt = node.get("prompt").asText();
-                if (node.has("accept") && node.get("accept").isTextual()) accept = node.get("accept").asText();
+                String requestedAccept = node.has("accept") && node.get("accept").isTextual()
+                        ? node.get("accept").asText().strip() : null;
+                if (requestedAccept != null && ACCEPT_LIST.matcher(requestedAccept).matches()) accept = requestedAccept;
             } catch (RuntimeException ignore) {
             }
         }

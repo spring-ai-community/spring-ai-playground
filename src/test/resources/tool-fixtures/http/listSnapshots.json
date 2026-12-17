@@ -1,0 +1,46 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://web\\.archive\\.org/cdx/search/cdx\\?url=example\\.com&output=json&fl=timestamp,original,mimetype,statuscode,length&matchType=exact&limit=10&from=2010&to=2012&collapse=timestamp:6&filter=statuscode:200$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        [
+          "timestamp",
+          "original",
+          "mimetype",
+          "statuscode",
+          "length"
+        ],
+        [
+          "20100102030405",
+          "http://example.com/",
+          "text/html",
+          "200",
+          "1287"
+        ],
+        [
+          "20100201104422",
+          "http://www.example.com/",
+          "text/html",
+          "200",
+          "1290"
+        ],
+        [
+          "20110315220911",
+          "http://example.com/",
+          "text/html",
+          "200",
+          "-"
+        ],
+        [
+          "20120708000102",
+          "http://example.com:80/",
+          "text/html",
+          "200",
+          "1301"
+        ]
+      ]
+    }
+  ]
+}

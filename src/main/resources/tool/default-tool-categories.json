@@ -8,8 +8,10 @@
   { "id": "SECURITY",     "displayName": "Security",        "order": 70,  "icon": "shield",          "description": "Secret detection, PII scanning, integrity checks" },
   { "id": "FILE",         "displayName": "Files",           "order": 75,  "icon": "folder-open",     "description": "Filesystem read tools (grep, find, slice, sort) inside the configured base path" },
   { "id": "WEB",          "displayName": "Web",             "order": 80,  "icon": "globe",           "description": "External content retrieval (fetch, search, scrape)" },
+  { "id": "VISUALIZATION", "displayName": "Visualization",  "order": 85,  "icon": "chart-bar",       "description": "Chat cards: charts, maps, diagrams, tables, images" },
   { "id": "PRODUCTIVITY", "displayName": "Productivity",    "order": 90,  "icon": "envelope-open",   "description": "Email, calendar, notes, task managers" },
   { "id": "MESSAGING",    "displayName": "Messaging",       "order": 100, "icon": "comments",        "description": "Chat / messaging / notifications" },
   { "id": "AI",           "displayName": "AI APIs",         "order": 110, "icon": "magic",           "description": "LLM and ML provider integrations" },
+  { "id": "AGENT",        "displayName": "Agent Support",   "order": 120, "icon": "robot",           "description": "Agent support: memory, user interaction, reasoning aids" },
   { "id": "CUSTOM",       "displayName": "Custom",          "order": 999, "icon": "plus",            "description": "User-defined tools without catalog match" }
 ]

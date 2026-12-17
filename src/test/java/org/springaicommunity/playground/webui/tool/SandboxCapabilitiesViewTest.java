@@ -15,19 +15,24 @@
  */
 package org.springaicommunity.playground.webui.tool;
 
+import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.textfield.TextField;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.tool.ToolSpec.SandboxOverrides;
 import org.springaicommunity.playground.service.tool.policy.SandboxPostureCalculator;
 
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SandboxCapabilitiesViewTest {
 
     private SandboxCapabilitiesView newView() {
-        return new SandboxCapabilitiesView(null, new SandboxPostureCalculator());
+        return new SandboxCapabilitiesView(null, new SandboxPostureCalculator(), "/tmp/saip-workspace");
     }
 
     private static SandboxOverrides overridesWithDestructive(Boolean destructive) {
@@ -74,5 +79,35 @@ class SandboxCapabilitiesViewTest {
 
         assertEquals("Nothing raises the risk above the sandbox baseline.",
                 SandboxCapabilitiesView.reasonsText(explanation));
+    }
+
+    @Test
+    void basePathButtonsUseTheSmallIconThemeAndBrowseIsPrimary() {
+        SandboxCapabilitiesView view = newView();
+
+        Button useDefault = buttonTitled(view, "Use default");
+        Button browse = buttonTitled(view, "Browse for directory");
+
+        assertTrue(useDefault.getThemeNames().containsAll(Set.of("icon", "small")));
+        assertTrue(browse.getThemeNames().containsAll(Set.of("icon", "small", "primary")));
+    }
+
+    @Test
+    void basePathNamesTheWorkspaceFolderToolsUseWhenNothingIsSet() {
+        TextField basePath = descendants(newView()).filter(TextField.class::isInstance).map(TextField.class::cast)
+                .filter(field -> "Base path".equals(field.getLabel())).findFirst().orElseThrow();
+
+        assertEquals("/tmp/saip-workspace", basePath.getPlaceholder());
+        assertTrue(basePath.getHelperText().endsWith("(default: /tmp/saip-workspace)"));
+    }
+
+    private static Button buttonTitled(Component root, String title) {
+        return descendants(root).filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button -> title.equals(button.getElement().getProperty("title")))
+                .findFirst().orElseThrow();
+    }
+
+    private static Stream<Component> descendants(Component root) {
+        return Stream.concat(Stream.of(root), root.getChildren().flatMap(SandboxCapabilitiesViewTest::descendants));
     }
 }

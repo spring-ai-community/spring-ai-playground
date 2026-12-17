@@ -28,9 +28,13 @@ import com.vaadin.flow.component.html.Pre;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.SpanRecord;
 import org.springaicommunity.playground.observability.TraceRecord;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.webui.observability.components.FormatUtils;
 import org.springaicommunity.playground.webui.observability.components.ObservabilityNavLinks;
 import org.springaicommunity.playground.webui.observability.components.SpanTimelineCanvas;
@@ -99,12 +103,10 @@ public class TraceDetailDialog extends Dialog {
 
     private Div buildSummary(TraceRecord trace) {
         Div div = new Div();
+        div.addClassNames(LumoUtility.Gap.SMALL, LumoUtility.Padding.MEDIUM, LumoUtility.BorderRadius.MEDIUM);
         div.getStyle().set("display", "grid")
                 .set("grid-template-columns", "repeat(2, minmax(0, 1fr))")
-                .set("gap", "var(--lumo-space-s)")
-                .set("padding", "var(--lumo-space-m)")
-                .set("background", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)");
+                .set("background", "var(--lumo-contrast-5pct)");
 
         div.add(line("Provider", nullSafe(trace.provider())));
         div.add(line("Model", nullSafe(trace.model())));
@@ -123,9 +125,10 @@ public class TraceDetailDialog extends Dialog {
 
     private HorizontalLayout line(String label, String value) {
         Span k = new Span(label);
-        k.getStyle().set("color", "var(--lumo-secondary-text-color)").set("min-width", "8rem");
+        k.addClassNames(LumoUtility.TextColor.SECONDARY);
+        k.getStyle().set("min-width", "8rem");
         Span v = new Span(value);
-        v.getStyle().set("font-weight", "500");
+        v.addClassNames(LumoUtility.FontWeight.MEDIUM);
         HorizontalLayout row = new HorizontalLayout(k, v);
         row.setSpacing(true);
         return row;
@@ -133,7 +136,7 @@ public class TraceDetailDialog extends Dialog {
 
     private Div buildSpansList(TraceRecord trace) {
         Div container = new Div();
-        container.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "var(--lumo-space-xs)");
+        container.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.Gap.XSMALL);
         if (trace.spans() == null) return container;
         for (SpanRecord s : trace.spans()) {
             container.add(buildSpanCard(s));
@@ -156,7 +159,7 @@ public class TraceDetailDialog extends Dialog {
 
         Span head = new Span(String.format(Locale.ROOT, "%s  ·  %s ms  ·  status=%s",
                 s.name(), s.durationMs(), s.status()));
-        head.getStyle().set("font-weight", "600");
+        head.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         row.add(head);
 
         Map<String, String> attrs = s.attributes();
@@ -164,20 +167,22 @@ public class TraceDetailDialog extends Dialog {
 
         Set<String> highlightKeys = new LinkedHashSet<>();
         for (String k : new String[] {
-                "gen_ai.system", "gen_ai.request.model", "gen_ai.response.model",
-                "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
-                "gen_ai.response.finish_reasons",
-                "spring.ai.tool.definition.name", "saip.mcp.server",
-                "mcp.method.name", "network.transport", "network.protocol.name",
-                "db.system", "db.vector.query.top_k",
-                "error.type", "error.message"
+                SpringObservationNames.GEN_AI_SYSTEM,
+                SemanticConventions.GEN_AI_REQUEST_MODEL, SemanticConventions.GEN_AI_RESPONSE_MODEL,
+                SemanticConventions.GEN_AI_USAGE_INPUT_TOKENS, SemanticConventions.GEN_AI_USAGE_OUTPUT_TOKENS,
+                SemanticConventions.GEN_AI_RESPONSE_FINISH_REASONS,
+                SpringObservationNames.TOOL_DEFINITION_NAME, PlaygroundConventions.MCP_SERVER,
+                SemanticConventions.MCP_METHOD_NAME,
+                SemanticConventions.NETWORK_TRANSPORT, SemanticConventions.NETWORK_PROTOCOL_NAME,
+                SpringObservationNames.DB_SYSTEM, SpringObservationNames.DB_VECTOR_QUERY_TOP_K,
+                SemanticConventions.ERROR_TYPE, SemanticConventions.ERROR_MESSAGE
         }) {
             if (attrs.containsKey(k)) highlightKeys.add(k);
         }
         if (!highlightKeys.isEmpty()) {
             Div meta = new Div();
-            meta.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("padding-left", "var(--lumo-space-s)");
+            meta.addClassNames(LumoUtility.TextColor.SECONDARY);
+            meta.getStyle().set("padding-left", "var(--lumo-space-s)");
             StringBuilder sb = new StringBuilder();
             for (String k : highlightKeys) {
                 if (sb.length() > 0) sb.append(" · ");
@@ -191,11 +196,12 @@ public class TraceDetailDialog extends Dialog {
 
         Set<String> remaining = new LinkedHashSet<>(attrs.keySet());
         remaining.removeAll(highlightKeys);
-        remaining.removeIf(k -> k.startsWith("gen_ai.prompt.") || k.startsWith("gen_ai.completion."));
+        remaining.removeIf(attribute -> attribute.startsWith(SemanticConventions.GEN_AI_PROMPT_PREFIX)
+                || attribute.startsWith(SemanticConventions.GEN_AI_COMPLETION_PREFIX));
         if (!remaining.isEmpty()) {
             Div pre = new Div();
+            pre.addClassNames(LumoUtility.TextColor.SECONDARY);
             pre.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)")
                     .set("white-space", "pre-wrap")
                     .set("word-break", "break-word")
                     .set("padding-left", "var(--lumo-space-s)");
@@ -213,26 +219,25 @@ public class TraceDetailDialog extends Dialog {
     }
 
     private void addContentBlocks(Div row, Map<String, String> attrs) {
-        String countStr = attrs.get("gen_ai.prompt.count");
+        String countStr = attrs.get(SemanticConventions.GEN_AI_PROMPT_COUNT);
         int count = parseIntSafe(countStr);
         for (int i = 0; i < count; i++) {
-            String role = attrs.get("gen_ai.prompt." + i + ".role");
-            String content = attrs.get("gen_ai.prompt." + i + ".content");
+            String role = attrs.get(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".role");
+            String content = attrs.get(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".content");
             if (role == null && content == null) continue;
             row.add(buildContentBlock("prompt[" + i + "] " + (role == null ? "?" : role), content));
         }
-        String truncated = attrs.get("gen_ai.prompt.truncated_messages");
+        String truncated = attrs.get(SemanticConventions.GEN_AI_PROMPT_TRUNCATED_MESSAGES);
         if (truncated != null && !"0".equals(truncated)) {
             Span hint = new Span("(+ " + truncated + " older messages not captured)");
-            hint.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-style", "italic")
+            hint.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+            hint.getStyle().set("font-style", "italic")
                     .set("padding-left", "var(--lumo-space-s)");
             row.add(hint);
         }
-        String complRole = attrs.get("gen_ai.completion.0.role");
-        String complContent = attrs.get("gen_ai.completion.0.content");
-        String toolCalls = attrs.get("gen_ai.completion.0.tool_calls");
+        String complRole = attrs.get(SemanticConventions.GEN_AI_COMPLETION_ROLE);
+        String complContent = attrs.get(SemanticConventions.GEN_AI_COMPLETION_CONTENT);
+        String toolCalls = attrs.get(SemanticConventions.GEN_AI_COMPLETION_TOOL_CALLS);
         if (complRole != null || complContent != null || toolCalls != null) {
             row.add(buildContentBlock("completion " + (complRole == null ? "assistant" : complRole),
                     complContent != null ? complContent : ("tool_calls: " + toolCalls)));
@@ -241,21 +246,20 @@ public class TraceDetailDialog extends Dialog {
 
     private Div buildContentBlock(String label, String content) {
         Div block = new Div();
+        block.addClassNames(LumoUtility.BorderRadius.SMALL);
         block.getStyle().set("background", "var(--lumo-contrast-5pct)")
                 .set("border-left", "2px solid var(--lumo-primary-color-50pct)")
-                .set("padding", "var(--lumo-space-xs) var(--lumo-space-s)")
-                .set("border-radius", "var(--lumo-border-radius-s)");
+                .set("padding", "var(--lumo-space-xs) var(--lumo-space-s)");
         Span tag = new Span(label);
+        tag.addClassNames(LumoUtility.FontSize.XXSMALL, LumoUtility.Display.BLOCK);
         tag.getStyle().set("color", "var(--lumo-contrast-60pct)")
-                .set("font-size", "var(--lumo-font-size-xxs)")
                 .set("font-weight", "700")
                 .set("letter-spacing", "0.05em")
-                .set("display", "block")
                 .set("margin-bottom", "var(--lumo-space-xs)");
         Div body = new Div();
         body.setText(content == null ? "(empty)" : content);
-        body.getStyle().set("white-space", "pre-wrap")
-                .set("word-break", "break-word")
+        body.addClassNames(LumoUtility.Whitespace.PRE_WRAP);
+        body.getStyle().set("word-break", "break-word")
                 .set("max-height", "200px")
                 .set("overflow-y", "auto");
         block.add(tag, body);

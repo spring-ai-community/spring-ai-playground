@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.agent;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class AgentTurn {
 
     public static final String TOOL_CONTEXT_KEY = "playgroundAgentTurn";
+    public static final int MAX_IMAGE_CARDS = 8;
 
     public enum RoundVerdict { CONTINUE, WRAP_UP, HARD_STOP, CANCELLED }
 
@@ -34,6 +36,8 @@ public final class AgentTurn {
     private final AtomicInteger interactionsThisRound = new AtomicInteger();
     private final Map<String, AtomicInteger> callCounts = new ConcurrentHashMap<>();
     private final Set<String> declinedTools = ConcurrentHashMap.newKeySet();
+    private final Map<String, String> skippedTools = new ConcurrentHashMap<>();
+    private final AtomicInteger imageCards = new AtomicInteger();
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private volatile RoundVerdict verdict = RoundVerdict.CONTINUE;
 
@@ -71,6 +75,18 @@ public final class AgentTurn {
 
     public boolean isDeclined(String toolName) {
         return this.declinedTools.contains(toolName);
+    }
+
+    public void markSkipped(String toolName, String note) {
+        this.skippedTools.put(toolName, note);
+    }
+
+    public Optional<String> skippedNote(String toolName) {
+        return Optional.ofNullable(this.skippedTools.get(toolName));
+    }
+
+    public boolean tryShowImageCard() {
+        return this.imageCards.incrementAndGet() <= MAX_IMAGE_CARDS;
     }
 
     public int maxIdenticalCalls() {

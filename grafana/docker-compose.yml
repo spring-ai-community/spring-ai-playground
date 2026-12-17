@@ -1,0 +1,22 @@
+# Grafana LGTM stack (Grafana, OpenTelemetry Collector, Tempo, Prometheus, Loki) for Spring AI Playground.
+#
+#   docker compose -f grafana/docker-compose.yml up -d
+#   OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 <start the app>
+#
+# Grafana: http://localhost:3000 (anonymous admin, published on this machine only). The dashboards under
+# ./dashboards are provisioned into the "Spring AI Playground" folder next to the image's own RED and JVM
+# dashboards. The OTLP receivers listen on every interface, so containers can reach them (Shipyard servers
+# need this on Linux), and so can other machines on your network.
+services:
+  otel-lgtm:
+    image: grafana/otel-lgtm:0.39.0
+    container_name: saip-otel-lgtm
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "4317:4317"
+      - "4318:4318"
+    environment:
+      ENABLE_LOGS_ALL: "false"
+    volumes:
+      - ./provisioning/dashboards/spring-ai-playground.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/spring-ai-playground.yaml:ro
+      - ./dashboards:/otel-lgtm/grafana/dashboards/spring-ai-playground:ro

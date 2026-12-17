@@ -18,7 +18,7 @@ package org.springaicommunity.playground.service.mcp;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
-import org.springaicommunity.playground.service.oauth.OAuthTokenEncryptor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -27,11 +27,9 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.EnumSet;
 import java.util.Optional;
 
 @Service
@@ -51,6 +49,8 @@ public class McpServerAuthTokenService {
 
     public enum Source { NONE, CONFIGURATION, STORED, UNREADABLE }
 
+    public record AuthTokenChangingEvent(AccessMode accessMode) {}
+
     public record AuthTokenChangedEvent(AccessMode accessMode) {}
 
     public record AccessSettings(AccessMode mode, String token) {
@@ -66,14 +66,14 @@ public class McpServerAuthTokenService {
 
     private record State(Source source, String token) {}
 
-    private final OAuthTokenEncryptor tokenEncryptor;
+    private final SecretEncryptor tokenEncryptor;
     private final ApplicationEventPublisher eventPublisher;
     private final Path tokenPath;
     private final SecureRandom secureRandom = new SecureRandom();
     private volatile State state;
 
     public McpServerAuthTokenService(SpringAiPlaygroundOptions playgroundOptions, Path springAiPlaygroundHomeDir,
-            OAuthTokenEncryptor tokenEncryptor, ApplicationEventPublisher eventPublisher) {
+            SecretEncryptor tokenEncryptor, ApplicationEventPublisher eventPublisher) {
         this.tokenEncryptor = tokenEncryptor;
         this.eventPublisher = eventPublisher;
         this.tokenPath = springAiPlaygroundHomeDir.resolve(SECURITY_DIR_NAME).resolve(TOKEN_FILE_NAME);
@@ -159,14 +159,11 @@ public class McpServerAuthTokenService {
         try {
             Files.createDirectories(this.tokenPath.getParent());
             Files.writeString(this.tokenPath, this.tokenEncryptor.encrypt(trimmedToken), StandardCharsets.UTF_8);
-            try {
-                Files.setPosixFilePermissions(this.tokenPath,
-                        EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-            } catch (UnsupportedOperationException ignore) {
-            }
+            SecretEncryptor.ownerOnly(this.tokenPath);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        this.eventPublisher.publishEvent(new AuthTokenChangingEvent(AccessMode.BEARER_TOKEN));
         this.state = new State(Source.STORED, trimmedToken);
         this.eventPublisher.publishEvent(new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
     }
@@ -178,6 +175,7 @@ public class McpServerAuthTokenService {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        this.eventPublisher.publishEvent(new AuthTokenChangingEvent(AccessMode.NONE));
         this.state = new State(Source.NONE, null);
         this.eventPublisher.publishEvent(new AuthTokenChangedEvent(AccessMode.NONE));
     }

@@ -20,6 +20,7 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.ObservabilityProperties;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
@@ -28,6 +29,7 @@ import org.springaicommunity.playground.observability.query.ObservabilityQuerySe
 import org.springaicommunity.playground.observability.ObservabilityTimeSeries;
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.SpanRecord;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 import org.springaicommunity.playground.observability.TraceRecord;
 import org.springaicommunity.playground.observability.pricing.CurrencyService;
@@ -151,11 +153,11 @@ public class OverviewTab extends BaseDashboardTab {
         Div kpiRow = DashboardLayout.kpiGrid(callsCard, tokensCard, costCard, errorRateCard,
                 p95LatencyCard, heapCard, cpuCard, activeOpsCard);
 
-        storageStatus.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
+        storageStatus.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.BorderRadius.SMALL);
+        storageStatus.getStyle().set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                 .set("background", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
                 .set("text-align", "center");
 
@@ -220,10 +222,10 @@ public class OverviewTab extends BaseDashboardTab {
         Div systemGrid = DashboardLayout.chartGrid();
         systemGrid.add(
                 DashboardLayout.chartCard("Heap used (MB)", "rolling sample",
-                        "jvm.memory.used (area=heap) sampled at refresh intervals (~60 samples retained).",
+                        "jvm.memory.used (jvm.memory.type=heap) sampled at refresh intervals (~60 samples retained).",
                         heapChart, goHost),
                 DashboardLayout.chartCard("Process CPU (%)", "rolling sample",
-                        "process.cpu.usage × 100, sampled at refresh intervals.",
+                        "jvm.cpu.recent_utilization × 100, sampled at refresh intervals.",
                         cpuChart, goHost)
         );
 
@@ -291,7 +293,7 @@ public class OverviewTab extends BaseDashboardTab {
         costCard.setLabel("Cost (" + activeCurrency + ")");
         costCard.setValue(formatUsd(totalCost),
                 "Σ ModelPricingService.cost(model, in, out) · active currency (" + activeCurrency + ")");
-        costCard.setSparkline(DashboardData.toNumberList(s.calls()));
+        costCard.setSparkline(DashboardData.toNumberListD(queryService.costBreakdown(window).costPerBucket()));
 
         errorRateCard.setValue(String.format(Locale.ROOT, "%.1f%%", errPct),
                 "errors / total calls — error = TraceRecord.status == ERROR");
@@ -305,16 +307,18 @@ public class OverviewTab extends BaseDashboardTab {
                 : sys.jvmHeapUsedBytes * 100.0 / sys.jvmHeapMaxBytes;
         heapCard.setValue(String.format(Locale.ROOT, "%.0f%% (%s)",
                 heapPct, FormatUtils.formatBytes((long) sys.jvmHeapUsedBytes)),
-                "% of max heap used · jvm.memory.used{area=heap} / jvm.memory.max{area=heap}");
+                "% of max heap used · jvm.memory.used{jvm.memory.type=heap} / jvm.memory.limit{jvm.memory.type=heap}");
         heapCard.setSparkline(historyToSparkline(heapHistory, 0));
 
         cpuCard.setValue(String.format(Locale.ROOT, "%.1f%%", sys.processCpuUsage * 100),
-                "process.cpu.usage × 100 (fraction of CPU used by this JVM)");
+                "jvm.cpu.recent_utilization × 100 (fraction of CPU used by this JVM)");
         cpuCard.setSparkline(historyToSparkline(cpuHistory, 0));
 
-        long active = sys.activeChatClient + sys.activeChatModel + sys.activeAdvisor + sys.activeVector;
+        long active = sys.activeChatModel + sys.activeVector;
         activeOpsCard.setValue(String.valueOf(active),
-                "Σ active LongTaskTimers · ChatClient + ChatModel + Advisor + VectorStore");
+                "Model and vector store calls running now, counted in the app from the "
+                        + SpringObservationNames.MODEL_OPERATION + " and "
+                        + SpringObservationNames.VECTOR_STORE_OPERATION + " observations");
 
         callsChart.lineChart(labels, "Calls", DashboardData.toDouble(s.calls()), DashboardPalette.PRIMARY, "");
         latencyChart.multiLineChart(labels, List.of(
@@ -322,7 +326,7 @@ public class OverviewTab extends BaseDashboardTab {
                 new ChartCanvas.LineSeries("p95", s.p95LatencyMs(), DashboardPalette.WARN),
                 new ChartCanvas.LineSeries("p99", s.p99LatencyMs(), DashboardPalette.ERROR)
         ), "ms");
-        providerDonut.donutChart(s.totalCallsByProvider(), ChartCanvas.DEFAULT_PALETTE);
+        providerDonut.donutChart(s.totalCallsByProvider(), DashboardPalette.SERIES);
         topModelsBar.horizontalBarChart(s.totalCallsByModel(), DashboardPalette.SUCCESS, 6);
 
         tokensChart.stackedBarChart(labels,
@@ -331,7 +335,7 @@ public class OverviewTab extends BaseDashboardTab {
 
         ToolMcpBreakdown tm = queryService.toolMcpBreakdown(window);
         toolCallsChart.lineChart(labels, "Tool calls", DashboardData.toDouble(s.toolCalls()), DashboardPalette.SUCCESS, "");
-        transportDonut.donutChart(tm.transportCounts(), ChartCanvas.DEFAULT_PALETTE);
+        transportDonut.donutChart(tm.transportCounts(), DashboardPalette.SERIES);
         topToolsBar.horizontalBarChart(tm.toolCounts(), DashboardPalette.SUCCESS, 6);
         topMcpServersBar.horizontalBarChart(tm.serverCounts(), DashboardPalette.PRIMARY, 6);
 
@@ -489,10 +493,9 @@ public class OverviewTab extends BaseDashboardTab {
 
     private static H3 sectionHeader(String title, String subtitle) {
         H3 h = new H3(title + (subtitle == null ? "" : " — " + subtitle));
+        h.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontWeight.SEMIBOLD);
         h.getStyle().set("margin", "var(--lumo-space-l) 0 var(--lumo-space-xs) 0")
-                .set("font-size", "var(--lumo-font-size-l)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-weight", "600");
+                .set("font-size", "var(--lumo-font-size-l)");
         return h;
     }
 

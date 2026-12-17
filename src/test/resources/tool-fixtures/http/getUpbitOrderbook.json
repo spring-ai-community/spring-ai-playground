@@ -1,0 +1,53 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.upbit\\.com/v1/orderbook\\?markets=KRW-BTC%2CKRW-ETH$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "market": "KRW-BTC",
+          "timestamp": 1778649150321,
+          "total_ask_size": 4.21983311,
+          "total_bid_size": 6.10241985,
+          "orderbook_units": [
+            {
+              "ask_price": 145240000.0,
+              "bid_price": 145230000.0,
+              "ask_size": 0.10234511,
+              "bid_size": 0.31254
+            },
+            {
+              "ask_price": 145250000.0,
+              "bid_price": 145220000.0,
+              "ask_size": 0.02,
+              "bid_size": 0.0812
+            }
+          ],
+          "level": 0
+        },
+        {
+          "market": "KRW-ETH",
+          "timestamp": 1778649150288,
+          "total_ask_size": 182.334,
+          "total_bid_size": 240.917,
+          "orderbook_units": [
+            {
+              "ask_price": 5124000.0,
+              "bid_price": 5123000.0,
+              "ask_size": 3.1021,
+              "bid_size": 5.98
+            },
+            {
+              "ask_price": 5125000.0,
+              "bid_price": 5122000.0,
+              "ask_size": 1.5,
+              "bid_size": 0.7743
+            }
+          ],
+          "level": 0
+        }
+      ]
+    }
+  ]
+}

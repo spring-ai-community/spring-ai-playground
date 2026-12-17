@@ -40,4 +40,17 @@ class WorkspaceSettingsDrawerTest {
         assertThat(drawer.getStyle().get("visibility")).isEqualTo("hidden");
         assertThat(drawer.getStyle().get("transition")).contains("visibility 0s linear 220ms");
     }
+
+    @Test
+    void escapeClosesTheDrawerOnlyWhileItIsOpen() {
+        WorkspaceSettingsDrawer drawer = new WorkspaceSettingsDrawer("Settings");
+        assertThat(drawer.closesOnEscape()).isFalse();
+
+        drawer.open();
+        drawer.open();
+        assertThat(drawer.closesOnEscape()).isTrue();
+
+        drawer.close();
+        assertThat(drawer.closesOnEscape()).isFalse();
+    }
 }

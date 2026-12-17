@@ -23,15 +23,21 @@ import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.SharedDataReader;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessMode;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AuthTokenChangedEvent;
+import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AuthTokenChangingEvent;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogEntry;
 import org.springaicommunity.playground.service.mcp.catalog.McpCatalogService;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
 import org.springaicommunity.playground.service.mcp.client.McpClientPropertiesService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
+import org.springaicommunity.playground.service.mcp.client.McpEndpointPath;
+import org.springaicommunity.playground.service.mcp.client.McpStreamableEndpoint;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.oauth.McpClientRegistrationRepository;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticClient;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticRegistrationService;
 import org.springaicommunity.playground.service.oauth.OAuthClientRegistrations;
+import org.springaicommunity.playground.service.util.EnvVarResolver;
 import org.springaicommunity.playground.service.util.SecretMasking;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpStreamableHttpClientProperties;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties;
@@ -51,6 +57,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -72,6 +79,7 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
     private final McpCatalogService mcpCatalogService;
     private final ObjectProvider<McpServerInfoPersistenceService> mcpServerInfoPersistenceServiceProvider;
     private final McpClientRegistrationRepository mcpClientRegistrationRepository;
+    private final McpOAuthAutomaticRegistrationService automaticOAuthRegistration;
     private final String defaultMcpServerName;
     private final String builtInServerDescription;
     private final McpServerAuthTokenService authTokenService;
@@ -85,6 +93,7 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
             McpClientService mcpClientService, McpCatalogService mcpCatalogService,
             ObjectProvider<McpServerInfoPersistenceService> mcpServerInfoPersistenceServiceProvider,
             McpClientRegistrationRepository mcpClientRegistrationRepository,
+            McpOAuthAutomaticRegistrationService automaticOAuthRegistration,
             @Value("${server.port:8282}") int serverPort, McpServerProperties mcpServerProperties,
             SpringAiPlaygroundOptions playgroundOptions, McpServerAuthTokenService authTokenService) {
         this.objectMapper = objectMapper;
@@ -92,6 +101,7 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         this.mcpCatalogService = mcpCatalogService;
         this.mcpServerInfoPersistenceServiceProvider = mcpServerInfoPersistenceServiceProvider;
         this.mcpClientRegistrationRepository = mcpClientRegistrationRepository;
+        this.automaticOAuthRegistration = automaticOAuthRegistration;
         this.defaultMcpServerName = playgroundOptions.builtInMcpServer().name();
         this.builtInServerDescription = playgroundOptions.builtInMcpServer().description();
         this.authTokenService = authTokenService;
@@ -124,11 +134,25 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
     }
 
     @EventListener
+    public void onAuthTokenChanging(AuthTokenChangingEvent event) {
+        if (this.stdioServerMode || Objects.isNull(this.defaultMcpServerInfo)) return;
+        this.mcpClientService.disconnectMcpClient(this.defaultMcpServerInfo);
+    }
+
+    @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void onAuthTokenChanged(AuthTokenChangedEvent event) {
         if (this.stdioServerMode || Objects.isNull(this.defaultMcpServerInfo)) return;
         this.defaultMcpServerInfo = buildDefaultMcpServerInfo(this.serverPort);
         updateMcpServerInfo(this.defaultMcpServerInfo.mcpTransportType(), this.defaultMcpServerInfo.serverName(),
                 this.defaultMcpServerInfo);
+    }
+
+    @EventListener
+    @Order(Ordered.LOWEST_PRECEDENCE)
+    public void onAuthTokenSettled(AuthTokenChangedEvent event) {
+        if (this.stdioServerMode || Objects.isNull(this.defaultMcpServerInfo)
+                || this.mcpClientService.isConnecting(this.defaultMcpServerInfo)) return;
         updateDefaultMcpTool();
     }
 
@@ -274,9 +298,11 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
                 registration.description(), existing == null ? now : existing.createTimestamp(), now,
                 registration.connectionJson(), registration.category(), registration.tags(),
                 existing == null ? null : existing.lastUsedAtEpochMs());
+        prepareOAuthRegistration(info);
         try {
             this.mcpClientService.startMcpClient(info);
         } catch (RuntimeException e) {
+            restoreOAuthRegistration(info);
             String raw = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             throw new IllegalStateException("Failed to connect : "
                     + SecretMasking.mask(raw, SecretMasking.collectFromTemplate(info.connectionAsJson())), e);
@@ -290,6 +316,11 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         });
         McpConnectionSpec spec = McpConnectionSpec.from(registration.transport(), registration.connectionJson());
         if (spec.isHttp() && !spec.hasUrl()) throw new IllegalArgumentException("URL is required for HTTP/SSE transport");
+        if (spec.isHttp()) {
+            McpEndpointPath.error(spec.endpoint()).ifPresent(error -> {
+                throw new IllegalArgumentException(error);
+            });
+        }
         if (spec.isHttp() && pointsAtThisApp(spec)) {
             throw new IllegalArgumentException("This URL is this app's own MCP endpoint; registering it as an "
                     + "upstream server would loop the app back onto itself.");
@@ -311,12 +342,12 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
 
     private boolean pointsAtThisApp(McpConnectionSpec spec) {
         try {
-            URI uri = URI.create(spec.url().trim());
+            URI uri = URI.create(McpEndpointPath.address(spec.url(), spec.endpoint()).trim());
             String host = uri.getHost();
             int port = uri.getPort() >= 0 ? uri.getPort() : ("https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80);
             boolean loopback = host != null && (host.equalsIgnoreCase("localhost") || host.equals("127.0.0.1")
                     || host.equals("::1") || host.equals("[::1]") || host.equals("0.0.0.0"));
-            String path = (uri.getPath() == null ? "" : uri.getPath()) + (spec.endpoint() == null ? "" : spec.endpoint());
+            String path = uri.getPath() == null ? "" : uri.getPath();
             return loopback && port == this.serverPort && (path.isEmpty() || path.startsWith("/mcp")
                     || path.startsWith("/sse"));
         } catch (IllegalArgumentException e) {
@@ -351,6 +382,25 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         return read().stream().filter(info -> serverName.equals(info.serverName())).findFirst();
     }
 
+    public Optional<McpServerInfo> findBySameConnection(McpServerInfo candidate) {
+        Optional<String> key = connectionKey(candidate);
+        if (key.isEmpty()) return Optional.empty();
+        return read().stream().filter(server -> key.equals(connectionKey(server))).findFirst();
+    }
+
+    private static Optional<String> connectionKey(McpServerInfo server) {
+        McpTransportType transport = server.mcpTransportType();
+        if (transport == null) return Optional.empty();
+        McpConnectionSpec spec = McpConnectionSpec.from(transport, server.connectionAsJson());
+        if (transport == McpTransportType.STDIO) {
+            if (spec.command() == null || spec.command().isBlank()) return Optional.empty();
+            return Optional.of(transport + " " + spec.command().strip() + " " + String.join(" ", spec.args()));
+        }
+        String address = McpEndpointPath.address(spec.url(), spec.endpoint());
+        if (address == null || address.isBlank()) return Optional.empty();
+        return Optional.of(transport + " " + address.strip().toLowerCase(Locale.ROOT).replaceAll("/+$", ""));
+    }
+
     public Optional<String> deleteBlocker(String serverName) {
         if (this.defaultMcpServerInfo != null && this.defaultMcpServerInfo.serverName().equals(serverName)) {
             return Optional.of("Built-in MCP server cannot be deleted.");
@@ -370,7 +420,23 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         McpServerInfo target = findByServerName(serverName).orElseThrow();
         this.mcpClientService.deleteConnectingMcpServer(target);
         deleteMcpServerInfo(target.mcpTransportType(), target.serverName());
+        this.automaticOAuthRegistration.forget(OAuthClientRegistrations.registrationId(target));
         return target;
+    }
+
+    public Optional<McpOAuthAutomaticClient> automaticOAuthClient(McpServerInfo server) {
+        return this.automaticOAuthRegistration.registeredClient(OAuthClientRegistrations.registrationId(server));
+    }
+
+    public List<String> oauthRedirectUris(String registrationId) {
+        return this.automaticOAuthRegistration.redirectUris(registrationId);
+    }
+
+    public Optional<McpOAuthAutomaticClient> registerOAuthClientAgain(McpServerInfo server) {
+        this.automaticOAuthRegistration.forget(OAuthClientRegistrations.registrationId(server));
+        syncOAuthRegistration(server);
+        this.mcpClientService.startMcpClient(server);
+        return automaticOAuthClient(server);
     }
 
     public void deleteMcpServerInfo(McpTransportType transportType, String serverName) {
@@ -432,11 +498,37 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         return updateMcpServerInfo;
     }
 
-    private void syncOAuthRegistration(McpServerInfo server) {
+    private void restoreOAuthRegistration(McpServerInfo attempted) {
+        McpServerInfo saved = this.typeMcpServerInfosMap.getOrDefault(attempted.mcpTransportType(), Map.of())
+                .get(attempted.serverName());
+        if (saved != null) {
+            syncOAuthRegistration(saved);
+            return;
+        }
+        String registrationId = OAuthClientRegistrations.registrationId(attempted);
+        this.mcpClientRegistrationRepository.unregister(registrationId);
+        this.automaticOAuthRegistration.forget(registrationId);
+    }
+
+    private void prepareOAuthRegistration(McpServerInfo attempted) {
+        applyOAuthRegistration(attempted, false);
+    }
+
+    private void syncOAuthRegistration(McpServerInfo saved) {
+        applyOAuthRegistration(saved, true);
+    }
+
+    private void applyOAuthRegistration(McpServerInfo server, boolean forgetUnusedAutomaticClient) {
         if (server.equals(this.defaultMcpServerInfo)) return;
         String regId = OAuthClientRegistrations.registrationId(server);
         try {
-            HttpConnectionParametersWithExtras.OAuth oauth = parseOAuthConfig(server);
+            OAuthTarget target = parseOAuthTarget(server);
+            HttpConnectionParametersWithExtras.OAuth oauth = target == null ? null : target.oauth();
+            if (oauth != null && oauth.registersClientAutomatically()) {
+                syncAutomaticOAuthRegistration(regId, target);
+                return;
+            }
+            if (forgetUnusedAutomaticClient) this.automaticOAuthRegistration.forget(regId);
             ClientRegistration registration = OAuthClientRegistrations.toClientRegistration(server, oauth);
             if (registration != null) {
                 this.mcpClientRegistrationRepository.register(registration);
@@ -449,14 +541,36 @@ public class McpServerInfoService implements SharedDataReader<List<McpServerInfo
         }
     }
 
-    private HttpConnectionParametersWithExtras.OAuth parseOAuthConfig(McpServerInfo server)
-            throws JacksonException {
+    private void syncAutomaticOAuthRegistration(String registrationId, OAuthTarget target) {
+        Optional<ClientRegistration> stored = this.automaticOAuthRegistration.storedRegistration(registrationId,
+                target.resourceUrl(), target.oauth());
+        if (stored.isPresent()) {
+            this.mcpClientRegistrationRepository.register(stored.get());
+        } else {
+            this.mcpClientRegistrationRepository.registerOnDemand(registrationId, () ->
+                    this.automaticOAuthRegistration.ensureRegistered(registrationId, target.resourceUrl(),
+                            target.oauth()));
+        }
+    }
+
+    private record OAuthTarget(HttpConnectionParametersWithExtras.OAuth oauth, String resourceUrl) {}
+
+    private OAuthTarget parseOAuthTarget(McpServerInfo server) throws JacksonException {
         if (server.connectionAsJson() == null || server.connectionAsJson().isBlank()) return null;
         return switch (server.mcpTransportType()) {
-            case STREAMABLE_HTTP -> objectMapper.readValue(server.connectionAsJson(),
-                    HttpConnectionParametersWithExtras.StreamableHttp.class).oauth();
-            case SSE -> objectMapper.readValue(server.connectionAsJson(),
-                    HttpConnectionParametersWithExtras.Sse.class).oauth();
+            case STREAMABLE_HTTP -> {
+                HttpConnectionParametersWithExtras.StreamableHttp params = objectMapper.readValue(
+                        server.connectionAsJson(), HttpConnectionParametersWithExtras.StreamableHttp.class);
+                yield params.oauth() == null ? null : new OAuthTarget(params.oauth(), McpStreamableEndpoint.of(
+                        EnvVarResolver.substitute(params.url()), EnvVarResolver.substitute(params.endpoint()))
+                        .resolved().toString());
+            }
+            case SSE -> {
+                HttpConnectionParametersWithExtras.Sse params = objectMapper.readValue(
+                        server.connectionAsJson(), HttpConnectionParametersWithExtras.Sse.class);
+                yield params.oauth() == null ? null
+                        : new OAuthTarget(params.oauth(), EnvVarResolver.substitute(params.url()));
+            }
             case STDIO -> null;
         };
     }

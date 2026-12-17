@@ -33,7 +33,6 @@ import org.springframework.ai.reader.markdown.config.MarkdownDocumentReaderConfi
 import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.ai.reader.pdf.ParagraphPdfDocumentReader;
 import org.springframework.ai.reader.pdf.config.PdfDocumentReaderConfig;
-import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.transformer.splitter.TextSplitter;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.beans.factory.ObjectProvider;
@@ -57,6 +56,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.Locale;
 import java.util.Map;
@@ -134,7 +134,10 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
     public record EnrichOptions(boolean keywordEnabled, int keywordCount, boolean summaryEnabled,
                                 boolean summaryPrevious, boolean summaryNext) {
 
-        public static final EnrichOptions NONE = new EnrichOptions(false, 5, false, false, false);
+        public static final int DEFAULT_KEYWORD_COUNT = 5;
+        public static final int MAX_KEYWORD_COUNT = 20;
+        public static final EnrichOptions NONE =
+                new EnrichOptions(false, DEFAULT_KEYWORD_COUNT, false, false, false);
 
         public int llmCallsPerChunk() {
             return (keywordEnabled ? 1 : 0) + (summaryEnabled ? 1 : 0);
@@ -290,6 +293,11 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
         return documentInfo;
     }
 
+    public Optional<VectorStoreDocumentInfo> deleteDocumentIfIndexed(String docInfoId) {
+        if (!this.documentInfos.containsKey(docInfoId)) return Optional.empty();
+        return Optional.of(deleteDocument(docInfoId));
+    }
+
     public VectorStoreDocumentInfo promoteToKnowledgeBase(VectorStoreDocumentInfo vectorStoreDocumentInfo) {
         VectorStoreDocumentInfo promoted = vectorStoreDocumentInfo.promoted();
         this.documentInfos.put(promoted.docInfoId(), promoted);
@@ -324,7 +332,7 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
 
     DocumentReader newDocumentReader(Resource resource, ExtractOptions options) {
         if (options == null || options.readerType() == null || options.readerType() == ReaderType.TIKA)
-            return new TikaDocumentReader(resource);
+            return new TikaTextDocumentReader(resource);
         return switch (options.readerType()) {
             case TEXT -> {
                 TextReader textReader = new TextReader(resource);
@@ -354,7 +362,7 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
             case PDF_PAGE -> new PagePdfDocumentReader(resource, PdfDocumentReaderConfig.builder()
                     .withPagesPerDocument(Math.max(1, options.pdfPagesPerDocument())).build());
             case PDF_PARAGRAPH -> new ParagraphPdfDocumentReader(resource, PdfDocumentReaderConfig.builder().build());
-            case TIKA -> new TikaDocumentReader(resource);
+            case TIKA -> new TikaTextDocumentReader(resource);
         };
     }
 
@@ -426,7 +434,7 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
     }
 
     private List<Document> split(Resource resource, TextSplitter textSplitter) {
-        return split(textSplitter, new TikaDocumentReader(resource));
+        return split(textSplitter, new TikaTextDocumentReader(resource));
     }
 
     private List<Document> split(TextSplitter textSplitter, DocumentReader documentReader) {
@@ -438,7 +446,7 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
 
     public List<Document> split(Resource resource, TokenTextSplitInfo tokenTextSplitInfo) {
         return split(this.splitters.computeIfAbsent(tokenTextSplitInfo.toString(),
-                key -> newTokenTextSplitter(tokenTextSplitInfo)), new TikaDocumentReader(resource));
+                key -> newTokenTextSplitter(tokenTextSplitInfo)), new TikaTextDocumentReader(resource));
     }
 
     public TokenTextSplitter newTokenTextSplitter(TokenTextSplitInfo tokenTextSplitInfo) {
@@ -510,6 +518,13 @@ public class OfflineEtlPipelineService implements SharedDataReader<List<VectorSt
         if (!Boolean.TRUE.equals(this.skipPersist.get()))
             this.vectorStoreDocumentPersistenceServiceProvider.getObject().saveAsync(updateVectorStoreDocumentInfo);
         return updateVectorStoreDocumentInfo;
+    }
+
+    public Optional<VectorStoreDocumentInfo> updateIndexedDocumentInfo(String docInfoId, String title,
+            String description) {
+        VectorStoreDocumentInfo current = this.documentInfos.get(docInfoId);
+        if (current == null) return Optional.empty();
+        return Optional.of(updateDocumentInfo(current, title, description));
     }
 
     public void deleteDocumentInfo(VectorStoreDocumentInfo vectorStoreDocumentInfo) {

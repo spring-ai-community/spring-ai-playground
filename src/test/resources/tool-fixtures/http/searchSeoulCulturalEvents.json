@@ -1,0 +1,68 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://openapi\\.seoul\\.go\\.kr:8088/[^/]+/json/culturalEventInfo/1/10$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "culturalEventInfo": {
+          "list_total_count": 3412,
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다"
+          },
+          "row": [
+            {
+              "CODENAME": "전시/미술",
+              "GUNAME": "종로구",
+              "TITLE": "서울 공예 박물관 기획전",
+              "DATE": "2026-05-01~2026-06-30",
+              "PLACE": "서울공예박물관",
+              "ORG_NAME": "서울공예박물관",
+              "USE_TGT": "누구나",
+              "USE_FEE": "",
+              "PLAYER": "",
+              "PROGRAM": "",
+              "ETC_DESC": "",
+              "ORG_LINK": "https://craftmuseum.seoul.go.kr",
+              "MAIN_IMG": "https://culture.seoul.go.kr/cmmn/file/getImage.do?atchFileId=abc&thumb=Y",
+              "RGSTDATE": "2026-04-20",
+              "TICKET": "시민",
+              "STRTDATE": "2026-05-01 00:00:00.0",
+              "END_DATE": "2026-06-30 00:00:00.0",
+              "THEMECODE": "기타",
+              "LOT": "126.9837",
+              "LAT": "37.5768",
+              "IS_FREE": "무료",
+              "HMPG_ADDR": "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=150001"
+            },
+            {
+              "CODENAME": "클래식",
+              "GUNAME": "서초구",
+              "TITLE": "봄의 교향곡",
+              "DATE": "2026-05-20~2026-05-20",
+              "PLACE": "예술의전당 콘서트홀",
+              "ORG_NAME": "예술의전당",
+              "USE_TGT": "8세 이상",
+              "USE_FEE": "R석 80,000원 / S석 60,000원",
+              "PLAYER": "서울시향",
+              "PROGRAM": "브람스 교향곡 1번",
+              "ETC_DESC": "",
+              "ORG_LINK": "https://www.sac.or.kr",
+              "MAIN_IMG": "https://culture.seoul.go.kr/cmmn/file/getImage.do?atchFileId=def&thumb=Y",
+              "RGSTDATE": "2026-04-25",
+              "TICKET": "기관",
+              "STRTDATE": "2026-05-20 00:00:00.0",
+              "END_DATE": "2026-05-20 00:00:00.0",
+              "THEMECODE": "기타",
+              "LOT": "127.0141",
+              "LAT": "37.4786",
+              "IS_FREE": "유료",
+              "HMPG_ADDR": "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=150002"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

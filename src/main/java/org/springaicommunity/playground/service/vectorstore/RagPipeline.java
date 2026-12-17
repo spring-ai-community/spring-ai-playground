@@ -26,6 +26,8 @@ public record RagPipeline(String id, String name, String description, List<Strin
                           PostRetrievalConfig postRetrieval, GenerationConfig generation,
                           long createdAt, long updatedAt) {
 
+    public static final int MAX_DESCRIPTION_LENGTH = 200;
+
     public RagPipeline {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(name, "name");
@@ -86,6 +88,9 @@ public record RagPipeline(String id, String name, String description, List<Strin
                     multiQueryIncludeOriginal, multiQueryPromptTemplate, null);
         }
 
+        public static final int DEFAULT_MULTI_QUERY_COUNT = 3;
+        public static final int MAX_MULTI_QUERY_COUNT = 10;
+
         public static final String DEFAULT_REWRITE_TARGET = "vector store";
 
         public static final String DEFAULT_REWRITE_TEMPLATE =
@@ -130,6 +135,10 @@ public record RagPipeline(String id, String name, String description, List<Strin
                     ? DEFAULT_COMPRESSION_TEMPLATE : this.compressionPromptTemplate;
         }
 
+        public static String normalizeTranslationTemplate(String template) {
+            return template == null ? null : template.replace("{target}", "{targetLanguage}");
+        }
+
         public String effectiveTranslationPromptTemplate() {
             return this.translationPromptTemplate == null
                     ? DEFAULT_TRANSLATION_TEMPLATE : this.translationPromptTemplate;
@@ -146,6 +155,8 @@ public record RagPipeline(String id, String name, String description, List<Strin
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record RetrievalConfig(String extraFilterExpression, Integer topK, Double similarityThreshold) {
+        public static final int MAX_TOP_K = 1000;
+
         public RetrievalConfig(String extraFilterExpression) {
             this(extraFilterExpression, null, null);
         }
@@ -156,6 +167,8 @@ public record RagPipeline(String id, String name, String description, List<Strin
     }
 
     public record PostRetrievalConfig(boolean reRankByScore, Integer topNTruncate) {
+        public static final int MAX_TOP_N_TRUNCATE = 1000;
+
         public static PostRetrievalConfig defaults() {
             return new PostRetrievalConfig(true, null);
         }

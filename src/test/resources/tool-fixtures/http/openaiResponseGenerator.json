@@ -1,0 +1,46 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.openai\\.com/v1/responses$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "id": "resp_67ccd2bed1ec8190b14f964abc0542670bb6a6b452d3795b",
+        "object": "response",
+        "created_at": 1741476542,
+        "status": "completed",
+        "model": "gpt-5.4-mini",
+        "output": [
+          {
+            "id": "rs_67ccd2bf1a7c8190",
+            "type": "reasoning",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "Summarising the framework's purpose and main features."
+              }
+            ]
+          },
+          {
+            "id": "msg_67ccd2bf17f0819081ff3bb2cf6508e6",
+            "type": "message",
+            "status": "completed",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "annotations": [],
+                "text": "Spring AI is a Spring framework for building AI applications with portable APIs for chat, embeddings, vector stores and tool calling across many model providers."
+              }
+            ]
+          }
+        ],
+        "usage": {
+          "input_tokens": 14,
+          "output_tokens": 48,
+          "total_tokens": 62
+        }
+      }
+    }
+  ]
+}

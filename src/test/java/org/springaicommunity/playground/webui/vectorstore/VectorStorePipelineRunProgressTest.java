@@ -130,4 +130,21 @@ class VectorStorePipelineRunProgressTest extends SpringBrowserlessTest {
         }
         return value;
     }
+
+    private List<String> headerButtonsOf(boolean shippable) {
+        RagPipelineExecutor executor = mock(RagPipelineExecutor.class);
+        when(executor.newSession()).thenReturn(mock(RagPipelineExecutor.Session.class));
+        VectorStorePipelineRunView view = new VectorStorePipelineRunView(executor, shippable);
+        UI.getCurrent().add(view);
+        view.showPipeline(new RagPipeline("p1", "naive", null, List.of(), null, null, null,
+                new RagPipeline.GenerationConfig(true, null, null, true, null), 0L, 0L));
+        roundTrip();
+        return $(Button.class, view).all().stream().map(Button::getText).toList();
+    }
+
+    @Test
+    void aPipelineOnAShippedServerCanBeEditedButNotShippedAgain() {
+        assertThat(headerButtonsOf(true)).contains("Edit", "Ship");
+        assertThat(headerButtonsOf(false)).contains("Edit").doesNotContain("Ship");
+    }
 }

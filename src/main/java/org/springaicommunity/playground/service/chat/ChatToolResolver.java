@@ -15,11 +15,13 @@
  */
 package org.springaicommunity.playground.service.chat;
 
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.SharedDataReader;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.risk.McpCompositionToolCallbackProvider;
+import org.springaicommunity.playground.service.mcp.risk.WrappedExternalToolCallback;
 import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springframework.ai.tool.ToolCallback;
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -52,6 +55,10 @@ public class ChatToolResolver {
         this.mcpServerInfosReader = mcpServerInfosReader;
     }
 
+    public McpClientService mcpClientService() {
+        return this.mcpClientService;
+    }
+
     public List<McpServerInfo> externalServers() {
         McpServerInfo builtin = this.mcpServerInfoService.getDefaultMcpServerInfo();
         String builtinName = builtin == null ? null : builtin.serverName();
@@ -67,6 +74,27 @@ public class ChatToolResolver {
                 .filter(info -> preferences.mcpServerNames().getOrDefault(info.mcpTransportType(), List.of())
                         .contains(info.serverName()))
                 .toList();
+    }
+
+    public List<McpServerInfo> turnServers(ChatToolPreferences preferences) {
+        ChatToolPreferences effective = preferences == null ? ChatToolPreferences.defaults() : preferences;
+        Set<String> ids = effective.exposedToolIds() == null ? Set.of() : effective.exposedToolIds();
+        Set<String> upstreamNames = new LinkedHashSet<>();
+        if (effective.dynamicTools() || effective.useBuiltinMcp()) {
+            for (ToolSpec spec : this.toolSpecService.getExternalToolSpecs()) {
+                if (!effective.dynamicTools() && !ids.contains(spec.toolId())) continue;
+                if (spec.toolCallback() instanceof WrappedExternalToolCallback wrapped) {
+                    String upstream = wrapped.upstreamDimensions().get(PlaygroundConventions.UPSTREAM_SERVER);
+                    if (upstream != null && !upstream.isBlank()) upstreamNames.add(upstream.toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        Set<McpServerInfo> servers = new LinkedHashSet<>(selectedServers(effective));
+        externalServers().stream()
+                .filter(info -> info.serverName() != null
+                        && upstreamNames.contains(info.serverName().toLowerCase(Locale.ROOT)))
+                .forEach(servers::add);
+        return List.copyOf(servers);
     }
 
     public long searchablePoolSize() {

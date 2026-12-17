@@ -1,0 +1,38 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://nominatim\\.openstreetmap\\.org/search\\?q=Seoul%2C%20South%20Korea&format=json&limit=3&addressdetails=1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "place_id": 2471163,
+          "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+          "osm_type": "relation",
+          "osm_id": 2297418,
+          "lat": "37.5666791",
+          "lon": "126.9782914",
+          "class": "boundary",
+          "type": "administrative",
+          "place_rank": 8,
+          "importance": 0.8186,
+          "addresstype": "city",
+          "name": "Seoul",
+          "display_name": "Seoul, South Korea",
+          "address": {
+            "city": "Seoul",
+            "ISO3166-2-lvl4": "KR-11",
+            "country": "South Korea",
+            "country_code": "kr"
+          },
+          "boundingbox": [
+            "37.4285424",
+            "37.7014794",
+            "126.7643200",
+            "127.1839319"
+          ]
+        }
+      ]
+    }
+  ]
+}

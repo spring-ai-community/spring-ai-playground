@@ -1,0 +1,71 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/advisories\\?ecosystem=npm&affects=lodash&per_page=5$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "ghsa_id": "GHSA-35jh-r3h4-6jhm",
+          "cve_id": "CVE-2021-23337",
+          "url": "https://api.github.com/advisories/GHSA-35jh-r3h4-6jhm",
+          "html_url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm",
+          "summary": "Command Injection in lodash",
+          "type": "reviewed",
+          "severity": "high",
+          "published_at": "2021-05-06T16:05:51Z",
+          "updated_at": "2025-09-29T18:07:42Z",
+          "withdrawn_at": null,
+          "cvss": {
+            "vector_string": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+            "score": 7.2
+          },
+          "vulnerabilities": [
+            {
+              "package": {
+                "ecosystem": "npm",
+                "name": "lodash"
+              },
+              "vulnerable_version_range": "< 4.17.21",
+              "first_patched_version": "4.17.21",
+              "vulnerable_functions": [
+                "template"
+              ]
+            }
+          ]
+        },
+        {
+          "ghsa_id": "GHSA-p6mc-m468-83gw",
+          "cve_id": "CVE-2020-8203",
+          "url": "https://api.github.com/advisories/GHSA-p6mc-m468-83gw",
+          "html_url": "https://github.com/advisories/GHSA-p6mc-m468-83gw",
+          "summary": "Prototype Pollution in lodash",
+          "type": "reviewed",
+          "severity": "high",
+          "published_at": "2020-07-15T19:15:48Z",
+          "updated_at": "2025-10-10T05:21:17Z",
+          "withdrawn_at": null,
+          "cvss": {
+            "vector_string": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H",
+            "score": 7.4
+          },
+          "vulnerabilities": [
+            {
+              "package": {
+                "ecosystem": "npm",
+                "name": "lodash"
+              },
+              "vulnerable_version_range": ">= 3.7.0, < 4.17.19",
+              "first_patched_version": {
+                "identifier": "4.17.19"
+              },
+              "vulnerable_functions": [
+                "zipObjectDeep"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

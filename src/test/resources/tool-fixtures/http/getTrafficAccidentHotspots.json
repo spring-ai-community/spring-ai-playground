@@ -1,0 +1,71 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://apis\\.data\\.go\\.kr/B552061/frequentzoneLg/getRestFrequentzoneLg\\?serviceKey=[^&]+&searchYearCd=2024&siDo=11&guGun=680&type=json&numOfRows=10&pageNo=1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "resultCode": "00",
+        "resultMsg": "NORMAL_CODE",
+        "items": {
+          "item": [
+            {
+              "afos_fid": 7112345,
+              "afos_id": "2025119",
+              "bjd_cd": "1168010100",
+              "spot_cd": "11680001",
+              "sido_sgg_nm": "서울특별시 강남구1",
+              "spot_nm": "서울특별시 강남구 역삼동(역삼역 부근)",
+              "occrrnc_cnt": 12,
+              "caslt_cnt": 17,
+              "dth_dnv_cnt": 0,
+              "se_dnv_cnt": 4,
+              "sl_dnv_cnt": 11,
+              "wnd_dnv_cnt": 2,
+              "lo_crd": "127.036421",
+              "la_crd": "37.500617",
+              "geom_json": "{\"type\":\"Polygon\",\"coordinates\":[[[127.0354,37.5011],[127.0374,37.5011],[127.0374,37.5001],[127.0354,37.5011]]]}"
+            },
+            {
+              "afos_fid": 7112346,
+              "afos_id": "2025119",
+              "bjd_cd": "1168010800",
+              "spot_cd": "11680002",
+              "sido_sgg_nm": "서울특별시 강남구2",
+              "spot_nm": "서울특별시 강남구 논현동(신논현역 부근)",
+              "occrrnc_cnt": 9,
+              "caslt_cnt": 13,
+              "dth_dnv_cnt": 1,
+              "se_dnv_cnt": 3,
+              "sl_dnv_cnt": 8,
+              "wnd_dnv_cnt": 1,
+              "lo_crd": "127.025078",
+              "la_crd": "37.504503",
+              "geom_json": "{\"type\":\"Polygon\",\"coordinates\":[[[127.0241,37.5050],[127.0261,37.5050],[127.0261,37.5040],[127.0241,37.5050]]]}"
+            },
+            {
+              "afos_fid": 7112347,
+              "afos_id": "2025119",
+              "bjd_cd": "1168011800",
+              "spot_cd": "11680003",
+              "sido_sgg_nm": "서울특별시 강남구3",
+              "spot_nm": "서울특별시 강남구 도곡동(도곡역 부근)",
+              "occrrnc_cnt": 7,
+              "caslt_cnt": 9,
+              "dth_dnv_cnt": 0,
+              "se_dnv_cnt": 2,
+              "sl_dnv_cnt": 6,
+              "wnd_dnv_cnt": 1,
+              "lo_crd": "127.055912",
+              "la_crd": "37.490934",
+              "geom_json": "{\"type\":\"Polygon\",\"coordinates\":[[[127.0549,37.4914],[127.0569,37.4914],[127.0569,37.4904],[127.0549,37.4914]]]}"
+            }
+          ]
+        },
+        "totalCount": 3,
+        "numOfRows": 10,
+        "pageNo": 1
+      }
+    }
+  ]
+}

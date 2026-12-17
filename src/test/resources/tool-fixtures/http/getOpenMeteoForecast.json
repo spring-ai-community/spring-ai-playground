@@ -1,0 +1,77 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.open-meteo\\.com/v1/forecast\\?latitude=37\\.5665&longitude=126\\.978&forecast_days=3&timezone=Asia%2FSeoul&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&hourly=temperature_2m,precipitation_probability$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "latitude": 37.55,
+        "longitude": 127.0,
+        "generationtime_ms": 0.08,
+        "utc_offset_seconds": 32400,
+        "timezone": "Asia/Seoul",
+        "timezone_abbreviation": "GMT+9",
+        "elevation": 38.0,
+        "hourly_units": {
+          "time": "iso8601",
+          "temperature_2m": "°C",
+          "precipitation_probability": "%"
+        },
+        "hourly": {
+          "time": [
+            "2026-11-15T00:00",
+            "2026-11-15T01:00",
+            "2026-11-15T02:00",
+            "2026-11-15T03:00"
+          ],
+          "temperature_2m": [
+            6.1,
+            5.8,
+            5.4,
+            5.1
+          ],
+          "precipitation_probability": [
+            0,
+            0,
+            5,
+            10
+          ]
+        },
+        "daily_units": {
+          "time": "iso8601",
+          "temperature_2m_max": "°C",
+          "temperature_2m_min": "°C",
+          "precipitation_sum": "mm",
+          "wind_speed_10m_max": "km/h"
+        },
+        "daily": {
+          "time": [
+            "2026-11-15",
+            "2026-11-16",
+            "2026-11-17"
+          ],
+          "temperature_2m_max": [
+            13.2,
+            11.8,
+            9.4
+          ],
+          "temperature_2m_min": [
+            4.9,
+            5.6,
+            2.1
+          ],
+          "precipitation_sum": [
+            0.0,
+            2.3,
+            0.0
+          ],
+          "wind_speed_10m_max": [
+            9.7,
+            14.2,
+            18.5
+          ]
+        }
+      }
+    }
+  ]
+}

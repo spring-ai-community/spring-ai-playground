@@ -1,0 +1,10 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://spring\\.io/projects/spring-ai$",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Spring AI</title><script>window.dataLayer = [];</script></head>\n<body>\n<header><nav><a href=\"/projects\">Projects</a></nav></header>\n<main>\n<article>\n<h1>Spring AI</h1>\n<p>Spring AI is an application framework for AI engineering. Its goal is to apply to the AI domain Spring ecosystem design principles such as portability and modular design.</p>\n<p>It supports all major <a href=\"https://docs.spring.io/spring-ai/reference/api/chatmodel.html\" title=\"Chat Model API\">AI model providers</a> and vector databases.</p>\n<h2>Features</h2>\n<ul><li>Portable API support across AI providers</li><li>Structured outputs</li><li>Tools / function calling</li></ul>\n<a href=\"https://github.com/spring-projects/spring-ai\">GitHub</a>\n</article>\n</main>\n<footer><p>Copyright Broadcom</p></footer>\n</body>\n</html>"
+    }
+  ]
+}

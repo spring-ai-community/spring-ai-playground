@@ -1,0 +1,875 @@
+{
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.2.0"
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "stat",
+      "name": "Stat",
+      "version": "10.2.0"
+    },
+    {
+      "type": "panel",
+      "id": "table",
+      "name": "Table",
+      "version": "10.2.0"
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": "10.2.0"
+    }
+  ],
+  "id": null,
+  "uid": "saip-fleet",
+  "title": "Spring AI Playground - Fleet",
+  "description": "The desktop app and every Shipyard server, told apart by saip.source.kind and the Shipyard target, with their agent runs, tokens, tool calls, approvals and risk counts.",
+  "tags": [
+    "spring-ai-playground",
+    "opentelemetry",
+    "spring-ai"
+  ],
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "timezone": "browser",
+  "graphTooltip": 1,
+  "templating": {
+    "list": [
+      {
+        "name": "prometheus",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "includeAll": false,
+        "multi": false,
+        "current": {}
+      },
+      {
+        "name": "source_kind",
+        "label": "Source kind",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "sort": 1,
+        "regex": "",
+        "hide": 0,
+        "query": {
+          "query": "label_values(target_info, saip_source_kind)",
+          "refId": "var-source_kind"
+        },
+        "definition": "label_values(target_info, saip_source_kind)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "job",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "sort": 1,
+        "regex": "",
+        "hide": 0,
+        "query": {
+          "query": "label_values(target_info{saip_source_kind=~\"$source_kind\"}, job)",
+          "refId": "var-job"
+        },
+        "definition": "label_values(target_info{saip_source_kind=~\"$source_kind\"}, job)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "instance",
+        "label": "Instance",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "sort": 1,
+        "regex": "",
+        "hide": 0,
+        "query": {
+          "query": "label_values(target_info{saip_source_kind=~\"$source_kind\", job=~\"$job\"}, instance)",
+          "refId": "var-instance"
+        },
+        "definition": "label_values(target_info{saip_source_kind=~\"$source_kind\", job=~\"$job\"}, instance)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Spring AI Playground",
+      "tags": [
+        "spring-ai-playground"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    },
+    {
+      "type": "dashboards",
+      "title": "GenAI Monitoring",
+      "tags": [
+        "genai-monitoring"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Desktop apps",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "count(count by (job, instance) (last_over_time(target_info{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[2m])) unless on (job, instance) group by (job, instance) (last_over_time({__name__=~\"otelcol_.+\"}[2m])) and on (job, instance) target_info{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_source_kind=\"local\"}) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 1
+    },
+    {
+      "type": "stat",
+      "title": "Shipyard servers",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "count(count by (job, instance) (last_over_time(target_info{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[2m])) unless on (job, instance) group by (job, instance) (last_over_time({__name__=~\"otelcol_.+\"}[2m])) and on (job, instance) target_info{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_source_kind=\"shipyard\"}) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "HITL decisions",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum ((((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Risk signals",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum ((((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 4
+    },
+    {
+      "type": "table",
+      "title": "Sources",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "seen",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "count by (job, instance, saip_source_kind, saip_shipyard_target) (last_over_time(target_info{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "count by (job, instance) (last_over_time(target_info{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[2m])) unless on (job, instance) group by (job, instance) (last_over_time({__name__=~\"otelcol_.+\"}[2m]))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "agents",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_agent_invocation_root=\"true\"}[$__range]) - ((last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_agent_invocation_root=\"true\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_agent_invocation_root=\"true\"}[1d] offset $__range) > min_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_agent_invocation_root=\"true\"}[$__range])))) or last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_agent_invocation_root=\"true\"}[$__range])) unless resets(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_agent_invocation_root=\"true\"}[$__range]) > 0) or increase(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_agent_invocation_root=\"true\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "tokens",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]))))) + (((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", gen_ai_token_type=\"output\"}[$__range])))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "tools",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "hitl",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "denied",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range]) - ((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[1d] offset $__range) > min_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range])))) or last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range])) unless resets(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range]) > 0) or increase(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\", saip_hitl_outcome!=\"approved\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "risk",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "blocked",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) - ((last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > time() - $__range_s)) unless (last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset $__range) > min_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))) or last_over_time(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])) unless resets(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range]) > 0) or increase(saip_tool_studio_sandbox_blocked_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "minWidth": 60,
+            "wrapHeaderText": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 310
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Instance"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Up"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kind"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Target"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Up"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "up",
+                        "color": "green"
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "down",
+                        "color": "red"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Overview for this source",
+                    "url": "/d/genai-overview/overview?var-job=${__data.fields.Service}&var-instance=${__data.fields.Instance}&var-prometheus=${prometheus}&${__url_time_range}"
+                  },
+                  {
+                    "title": "Open Traces for this source",
+                    "url": "/d/genai-traces/traces?var-job=${__data.fields.Service}&var-instance=${__data.fields.Instance}&var-prometheus=${prometheus}&${__url_time_range}"
+                  },
+                  {
+                    "title": "Open Logs for this source",
+                    "url": "/d/genai-logs/logs?var-job=${__data.fields.Service}&var-instance=${__data.fields.Instance}&var-prometheus=${prometheus}&${__url_time_range}"
+                  },
+                  {
+                    "title": "Open Safety for this source",
+                    "url": "/d/saip-safety/safety?var-job=${__data.fields.Service}&var-instance=${__data.fields.Instance}&var-prometheus=${prometheus}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "description": "saip.source.kind tells the desktop app (local) from the MCP servers Shipyard deployed (shipyard), with the Shipyard target they run on.",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #seen": true
+            },
+            "indexByName": {
+              "saip_source_kind": 0,
+              "job": 1,
+              "instance": 2,
+              "saip_shipyard_target": 3,
+              "Value #up": 4,
+              "Value #agents": 5,
+              "Value #tokens": 6,
+              "Value #tools": 7,
+              "Value #hitl": 8,
+              "Value #denied": 9,
+              "Value #risk": 10,
+              "Value #blocked": 11
+            },
+            "renameByName": {
+              "saip_source_kind": "Kind",
+              "job": "Service",
+              "instance": "Instance",
+              "saip_shipyard_target": "Target",
+              "Value #up": "Up",
+              "Value #agents": "Agent runs",
+              "Value #tokens": "Tokens",
+              "Value #tools": "Tool calls",
+              "Value #hitl": "HITL",
+              "Value #denied": "Not approved",
+              "Value #risk": "Risk signals",
+              "Value #blocked": "Sandbox blocks"
+            }
+          }
+        }
+      ],
+      "id": 5
+    },
+    {
+      "type": "timeseries",
+      "title": "HITL decisions / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance, saip_hitl_outcome) ((((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_hitl_decision_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{job}} {{saip_hitl_outcome}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 6
+    },
+    {
+      "type": "timeseries",
+      "title": "Risk signals / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance, saip_risk_signal_type) ((((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) - ((last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > time() - 300)) unless (last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[1d] offset 5m) > min_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))) or last_over_time(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])) unless resets(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m]) > 0) or increase(saip_risk_signal_total{job=~\"$job\", instance=~\"$instance\", saip_source_kind=~\"$source_kind\"}[5m])))",
+          "legendFormat": "{{job}} {{saip_risk_signal_type}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 7
+    }
+  ]
+}

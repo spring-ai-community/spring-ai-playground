@@ -20,6 +20,8 @@ import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardServer;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ShipyardTarget;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.DeployTarget.Origin;
@@ -27,6 +29,7 @@ import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.Cont
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerStatus;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.DockerAvailability;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.DockerContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
@@ -43,6 +46,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 @Service
 public class DeployTargetService {
@@ -66,13 +70,15 @@ public class DeployTargetService {
     private final Path targetsFile;
     private final Path deploymentsFile;
     private final Environment environment;
+    private final ApplicationEventPublisher eventPublisher;
     private volatile List<DeployTarget> cachedContexts;
     private volatile long contextsReadAt;
 
     public DeployTargetService(DockerCliService dockerCliService, SpringAiPlaygroundOptions playgroundOptions,
-            Path springAiPlaygroundHomeDir, Environment environment) {
+            Path springAiPlaygroundHomeDir, Environment environment, ApplicationEventPublisher eventPublisher) {
         this.dockerCliService = dockerCliService;
         this.environment = environment;
+        this.eventPublisher = eventPublisher;
         this.configuredTargets = playgroundOptions.shipyard().targets();
         this.configuredServers = playgroundOptions.shipyard().servers();
         Path mcpDir = springAiPlaygroundHomeDir.resolve("mcp");
@@ -168,6 +174,10 @@ public class DeployTargetService {
     }
 
     public void run(BundleEntry entry, DeployTarget target, Map<String, String> env) {
+        ServerLocks.run(entry.name(), () -> start(entry, target, env));
+    }
+
+    private void start(BundleEntry entry, DeployTarget target, Map<String, String> env) {
         Optional<String> configured = configuredTargetName(entry.name());
         if (configured.isPresent() && !configured.get().equals(target.name())) {
             throw new IllegalArgumentException("'" + entry.name() + "' runs on target '" + configured.get()
@@ -175,16 +185,36 @@ public class DeployTargetService {
         }
         Map<String, String> effective = new LinkedHashMap<>(env);
         RUN_SETTINGS.forEach(name -> configuredRunSetting(name).ifPresent(value -> effective.put(name, value)));
+        effective.putAll(shippedIdentity(entry.name(), target).runEnvironment());
+        effective.putAll(collectorFor(target).containerEnvironment());
         if (target.isRemote() && Optional.ofNullable(effective.get(DockerCliService.AUTH_TOKEN_ENV))
                 .filter(token -> !token.isBlank()).isEmpty()) {
             throw new IllegalArgumentException("A server on a remote target must require a bearer token");
         }
         this.dockerCliService.up(target, entry.dir(), entry.name(), effective);
         remember(entry.name(), target.name());
+        this.eventPublisher.publishEvent(new ShipyardServerStarted(entry.name()));
+    }
+
+    public SourceIdentity shippedIdentity(String serverName, DeployTarget target) {
+        return SourceIdentity.forShippedServer(serverName, target.name(),
+                this.environment.getProperty(SourceIdentity.ENVIRONMENT_PROPERTY),
+                this.environment.getProperty(SourceIdentity.INSTANCE_ID_PROPERTY));
+    }
+
+    public OtlpCollector collector() {
+        return OtlpCollector.resolve(this.environment);
+    }
+
+    public OtlpCollector collectorFor(DeployTarget target) {
+        return target.isRemote()
+                ? collector().reachableThrough(endpoint -> !RunPlanner.loopbackUrl(endpoint), UnaryOperator.identity())
+                : collector().reachableThrough(endpoint -> true, RunPlanner::reachableFromContainer);
     }
 
     public void stop(BundleEntry entry) {
-        this.dockerCliService.down(targetOf(entry.name()), entry.dir(), entry.name());
+        ServerLocks.run(entry.name(),
+                () -> this.dockerCliService.down(targetOf(entry.name()), entry.dir(), entry.name()));
     }
 
     public ContainerStatus status(String serverName) {
@@ -209,6 +239,7 @@ public class DeployTargetService {
     }
 
     public synchronized void forget(String serverName) {
+        this.dockerCliService.forget(serverName);
         Map<String, String> deployments = readDeployments();
         if (deployments.remove(serverName) != null) {
             write(this.deploymentsFile, deployments);

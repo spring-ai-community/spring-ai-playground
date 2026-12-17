@@ -29,6 +29,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.shared.Tooltip;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.McpServerHitlToolGate;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
@@ -37,6 +38,7 @@ import org.springaicommunity.playground.service.mcp.client.McpNotificationStore;
 import org.springaicommunity.playground.service.mcp.risk.McpToolPoisoningScanner;
 import org.springaicommunity.playground.service.mcp.risk.McpToolRiskEvaluator;
 import org.springaicommunity.playground.webui.CountdownLabel;
+import org.springaicommunity.playground.webui.common.UiPalette;
 import org.springaicommunity.playground.webui.mcp.McpRiskChip;
 import org.springaicommunity.playground.webui.mcp.inspector.InspectorHelpers;
 import org.springaicommunity.playground.webui.mcp.inspector.InspectorHelpers.ToolInfo;
@@ -55,6 +57,7 @@ public class ToolPrimitive extends Div {
     private final ToolInfo tool;
     private final McpServerInfo serverInfo;
     private static final String PROGRESS_TOKEN_META_KEY = "progressToken";
+    static final String CALL_CLOCK_PAUSED = "the call clock is paused while the server waits for your answer.";
 
     private final McpClientService clientService;
     private final Map<String, AbstractField<?, ?>> fields = new LinkedHashMap<>();
@@ -66,6 +69,8 @@ public class ToolPrimitive extends Div {
     private String lastTimestamp;
     private boolean rawView = false;
     private boolean running = false;
+    private boolean awaitsApproval;
+
     private final Div runningHint = new Div();
     private final Div approvalPanel = new Div();
     private String pendingApprovalId;
@@ -124,14 +129,18 @@ public class ToolPrimitive extends Div {
         }
 
         runningHint.setVisible(false);
-        runningHint.getStyle().set("display", "flex").set("gap", "0.4em").set("flex-wrap", "wrap")
-                .set("margin", "0.5em 0 0 2.4em")
-                .set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-s)");
+        runningHint.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexWrap.WRAP,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.SMALL);
+        runningHint.getStyle().set("gap", "0.4em")
+                .set("margin", "0.5em 0 0 2.4em");
         add(runningHint);
         approvalPanel.setVisible(false);
-        approvalPanel.getStyle().set("margin", "0.5em 0 0 2.4em").set("padding", "0.6em 0.8em")
+        approvalPanel.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+        approvalPanel.getStyle().set("margin", "0.5em 0 0 2.4em")
+                .set("padding", "0.6em 0.8em")
                 .set("border", "1px solid var(--lumo-primary-color-50pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("background-color", "var(--lumo-primary-color-10pct)");
         add(approvalPanel);
         inlineResultPanel.setOnDismiss(this::clearLastResultState);
@@ -145,12 +154,14 @@ public class ToolPrimitive extends Div {
     public void showApprovalRequest(McpNotificationStore.PendingElicitation pending, Runnable openElicitationTab) {
         this.pendingApprovalId = pending.id();
         this.approvalPanel.removeAll();
-        Span text = new Span("Approval needed: " + pending.request().message());
-        text.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-s)");
+        Span text = new Span(InspectorHelpers.promptHeadline(pending.request()));
+        text.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontSize.SMALL);
         HorizontalLayout actions = new HorizontalLayout();
         actions.setPadding(false);
         actions.setAlignItems(FlexComponent.Alignment.CENTER);
-        actions.getStyle().set("margin-top", "0.4em").set("gap", "0.6em").set("flex-wrap", "wrap");
+        actions.addClassNames(LumoUtility.FlexWrap.WRAP);
+        actions.getStyle().set("margin-top", "0.4em")
+                .set("gap", "0.6em");
         if (InspectorHelpers.isConfirmation(pending.request())) {
             Button accept = new Button("Accept", VaadinIcon.CHECK.create(), click -> answer(pending,
                     InspectorHelpers.acceptance(pending.request())));
@@ -166,6 +177,7 @@ public class ToolPrimitive extends Div {
         actions.add(review);
         this.approvalPanel.add(text, actions);
         this.approvalPanel.setVisible(true);
+        if (this.running && !this.awaitsApproval) showCallClock(true);
     }
 
     public void clearApprovalRequest(String pendingId) {
@@ -179,9 +191,11 @@ public class ToolPrimitive extends Div {
     }
 
     private void hideApprovalPanel() {
+        boolean questionWasOpen = this.pendingApprovalId != null;
         this.pendingApprovalId = null;
         this.approvalPanel.removeAll();
         this.approvalPanel.setVisible(false);
+        if (this.running && !this.awaitsApproval && questionWasOpen) showCallClock(false);
     }
 
     public boolean matches(String needle) {
@@ -217,7 +231,7 @@ public class ToolPrimitive extends Div {
         Map<String, String> callerMdc = MDC.getCopyOfContextMap();
         setRunning(true);
         long startNs = System.nanoTime();
-        Thread.ofVirtual().name("mcp-inspector-tool-call").start(() -> {
+        Thread.ofVirtual().name("mcp-inspector-tool-call").start(this.clientService.inCallerTrace(() -> {
             if (callerMdc != null) MDC.setContextMap(callerMdc);
             McpSchema.CallToolResult result = null;
             String error = null;
@@ -238,7 +252,7 @@ public class ToolPrimitive extends Div {
                 ui.access(() -> showCallOutcome(args, finalResult, finalError, elapsedMs));
             } catch (UIDetachedException ignore) {
             }
-        });
+        }));
     }
 
     private void showCallOutcome(Map<String, Object> args, McpSchema.CallToolResult result, String error,
@@ -254,21 +268,31 @@ public class ToolPrimitive extends Div {
 
     private void setRunning(boolean running) {
         this.running = running;
-        this.runningHint.removeAll();
+        this.awaitsApproval = running
+                && this.clientService.inspectorCallAwaitsApproval(this.serverInfo, this.tool.name());
         if (running) {
-            if (this.clientService.inspectorCallAwaitsApproval(this.serverInfo, this.tool.name())) {
-                this.runningHint.add(new Span(
-                        "Running... answer any Sampling or Elicitation request from its tab while this call waits."),
-                        new CountdownLabel(this.clientService.approvalWait(), " left to approve"));
-            } else {
-                this.runningHint.add(new Span(
-                        "Running... answer any Sampling or Elicitation request from its tab "
-                                + "before the call times out."),
-                        new CountdownLabel(this.clientService.requestTimeout(), " left before the call times out"));
-            }
+            showCallClock(false);
+        } else {
+            this.runningHint.removeAll();
         }
         this.runningHint.setVisible(running);
         if (!running) hideApprovalPanel();
+    }
+
+    private void showCallClock(boolean questionOpen) {
+        this.runningHint.removeAll();
+        if (this.awaitsApproval) {
+            this.runningHint.add(new Span(
+                    "Running... answer any Sampling or Elicitation request from its tab while this call waits."),
+                    new CountdownLabel(this.clientService.approvalWait(), " left to approve"));
+        } else if (questionOpen) {
+            this.runningHint.add(new Span("Running... " + CALL_CLOCK_PAUSED));
+        } else {
+            this.runningHint.add(new Span(
+                    "Running... answer any Sampling or Elicitation request from its tab "
+                            + "before the call times out."),
+                    new CountdownLabel(this.clientService.requestTimeout(), " left before the call times out"));
+        }
     }
 
     private void renderInline() {
@@ -378,15 +402,15 @@ public class ToolPrimitive extends Div {
             text.append(match.pattern().name());
             first = false;
         }
-        text.append(". Publish blocked.");
+        text.append(". Read the description before you expose this tool.");
         Div warning = new Div();
         warning.setText(text.toString());
         warning.getStyle()
                 .set("margin", "0.5em 0 0 2.4em")
                 .set("padding", "0.4em 0.7em")
-                .set("background-color", "#fdecea")
-                .set("color", "#b71c1c")
-                .set("border-left", "3px solid #e53935")
+                .set("background-color", UiPalette.ERROR_BOX_BACKGROUND)
+                .set("color", UiPalette.ERROR_BOX_TEXT)
+                .set("border-left", "3px solid " + UiPalette.ERROR_BOX_BORDER)
                 .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("font-size", "12px")
                 .set("font-weight", "600");

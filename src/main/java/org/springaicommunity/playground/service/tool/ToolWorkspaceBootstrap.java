@@ -31,7 +31,8 @@ import java.nio.file.Path;
 public class ToolWorkspaceBootstrap {
 
     private static final Logger log = LoggerFactory.getLogger(ToolWorkspaceBootstrap.class);
-    private static final String SAMPLE_RESOURCES_PATTERN = "classpath*:tool/workspace-samples/*";
+    private static final String SAMPLE_RESOURCES_ROOT = "tool/workspace-samples/";
+    private static final String SAMPLE_RESOURCES_PATTERN = "classpath*:" + SAMPLE_RESOURCES_ROOT + "**";
 
     private final ToolWorkspace toolWorkspace;
     private final PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
@@ -54,16 +55,17 @@ public class ToolWorkspaceBootstrap {
         try {
             Resource[] resources = resolver.getResources(SAMPLE_RESOURCES_PATTERN);
             for (Resource resource : resources) {
-                String filename = resource.getFilename();
-                if (filename == null || filename.isBlank()) continue;
-                Path dest = basePath.resolve(filename);
+                String samplePath = samplePathOf(resource);
+                if (samplePath == null) continue;
+                Path dest = basePath.resolve(samplePath);
                 if (Files.exists(dest)) continue;
                 try (InputStream in = resource.getInputStream()) {
+                    Files.createDirectories(dest.getParent());
                     Files.copy(in, dest);
                     seeded++;
                     log.info("Seeded sample file: {}", dest);
                 } catch (IOException e) {
-                    log.warn("Failed to seed {}: {}", filename, e.getMessage());
+                    log.warn("Failed to seed {}: {}", samplePath, e.getMessage());
                 }
             }
         } catch (IOException e) {
@@ -72,6 +74,15 @@ public class ToolWorkspaceBootstrap {
         if (seeded > 0) {
             log.info("Tool workspace bootstrap seeded {} sample file(s) at {}", seeded, basePath);
         }
+    }
+
+    private static String samplePathOf(Resource resource) throws IOException {
+        if (!resource.isReadable()) return null;
+        String location = resource.getURL().toString();
+        int rootStart = location.lastIndexOf(SAMPLE_RESOURCES_ROOT);
+        if (rootStart < 0) return null;
+        String samplePath = location.substring(rootStart + SAMPLE_RESOURCES_ROOT.length());
+        return samplePath.isEmpty() || samplePath.endsWith("/") ? null : samplePath;
     }
 
     private void migrateLegacyWorkspace(Path basePath) {

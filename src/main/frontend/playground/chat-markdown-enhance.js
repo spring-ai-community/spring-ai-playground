@@ -590,6 +590,88 @@ function polishChartOption(option) {
     return option;
 }
 
+const TOOLTIP_MARKUP_KEYS = ['extraCssText', 'className'];
+const CHART_LINK_KEYS = ['link', 'sublink'];
+
+function hasMarkup(text) {
+    return typeof text === 'string' && /[<>&]/.test(text);
+}
+
+function isWebLink(link) {
+    return typeof link === 'string' && /^https?:\/\//i.test(link.trim());
+}
+
+function withoutChartMarkup(value) {
+    if (Array.isArray(value)) return value.map(withoutChartMarkup);
+    if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    const copy = {};
+    Object.keys(value).forEach((key) => {
+        if (key === '__proto__') return;
+        if (CHART_LINK_KEYS.indexOf(key) !== -1) {
+            if (isWebLink(value[key])) copy[key] = value[key];
+        } else if (key === 'tooltip') {
+            if (!hasMarkup(value[key])) copy[key] = plainTooltip(value[key]);
+        } else if (key === 'dataView') {
+            copy[key] = plainDataView(value[key]);
+        } else {
+            copy[key] = withoutChartMarkup(value[key]);
+        }
+    });
+    return copy;
+}
+
+function plainTooltip(tooltip) {
+    if (Array.isArray(tooltip)) return tooltip.filter((entry) => !hasMarkup(entry)).map(plainTooltip);
+    const copy = withoutChartMarkup(tooltip);
+    if (copy === tooltip) return tooltip;
+    TOOLTIP_MARKUP_KEYS.forEach((key) => delete copy[key]);
+    if (hasMarkup(copy.formatter)) delete copy.formatter;
+    return copy;
+}
+
+function plainDataView(dataView) {
+    if (Array.isArray(dataView)) return dataView.map(plainDataView);
+    const copy = withoutChartMarkup(dataView);
+    if (copy === dataView) return dataView;
+    if (!Array.isArray(copy.lang) || copy.lang.some((text) => typeof text !== 'string' || hasMarkup(text))) {
+        delete copy.lang;
+    }
+    if (hasMarkup(copy.title)) delete copy.title;
+    return copy;
+}
+
+function textElement(text) {
+    const element = document.createElement('span');
+    element.textContent = text;
+    return element;
+}
+
+const VISUALIZATION_SWEEP_MS = 5000;
+const liveVisualizations = new Set();
+let visualizationSweep = null;
+
+function trackVisualization(element, dispose) {
+    liveVisualizations.add({ element, dispose, missed: 0 });
+    if (!visualizationSweep) visualizationSweep = setInterval(sweepVisualizations, VISUALIZATION_SWEEP_MS);
+}
+
+function sweepVisualizations() {
+    liveVisualizations.forEach((entry) => {
+        if (entry.element.isConnected) {
+            entry.missed = 0;
+            return;
+        }
+        entry.missed += 1;
+        if (entry.missed < 2) return;
+        liveVisualizations.delete(entry);
+        try { entry.dispose(); } catch (e) { }
+    });
+    if (!liveVisualizations.size) {
+        clearInterval(visualizationSweep);
+        visualizationSweep = null;
+    }
+}
+
 function echartsCard(icon, title, option) {
     const card = actionCardShell(icon, title || 'Chart');
     const box = document.createElement('div');
@@ -597,8 +679,13 @@ function echartsCard(icon, title, option) {
     card.appendChild(box);
     try {
         const chart = echarts.init(box, null, { renderer: 'canvas' });
-        chart.setOption(polishChartOption(option));
-        if (window.ResizeObserver) new ResizeObserver(() => chart.resize()).observe(box);
+        chart.setOption(polishChartOption(withoutChartMarkup(option)));
+        const resizeObserver = window.ResizeObserver ? new ResizeObserver(() => chart.resize()) : null;
+        if (resizeObserver) resizeObserver.observe(box);
+        trackVisualization(box, () => {
+            if (resizeObserver) resizeObserver.disconnect();
+            chart.dispose();
+        });
         setTimeout(() => chart.resize(), 80);
         addImageExport(card, () => chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' }),
             fileSlug(title, 'chart') + '.png');
@@ -899,7 +986,9 @@ function buildChoroplethOption(data, mapName) {
     return {
         tooltip: {
             trigger: 'item',
-            formatter: (p) => p.name + ': ' + (p.value == null || isNaN(p.value) ? 'n/a' : p.value),
+            formatter: (params) => echarts.format.encodeHTML(String(params.name)) + ': '
+                + (params.value == null || isNaN(params.value)
+                    ? 'n/a' : echarts.format.encodeHTML(String(params.value))),
         },
         textStyle: { fontFamily: 'inherit' },
         visualMap: {
@@ -985,17 +1074,20 @@ registerActionCard('pointmap', (data) => {
         const map = L.map(box, {
             worldCopyJump: true, scrollWheelZoom: false, preferCanvas: true,
         });
+        trackVisualization(box, () => map.remove());
         map.attributionControl.setPrefix('');
         basemapLayer().addTo(map);
         applyBasemapStyle(map, box);
         const latlngs = [];
-        points.forEach((p) => {
-            const w = typeof p.weight === 'number' ? p.weight : (typeof p.mag === 'number' ? p.mag : null);
-            const r = w == null ? 6 : 4 + Math.max(0, w - 4) * 3.5;
-            L.circleMarker([p.lat, p.lng], { radius: r, color: '#fff', weight: 1.2, fillColor: weightColor(w), fillOpacity: 0.9 })
-                .bindTooltip(String(p.label || '') + (w != null ? ' · ' + w : ''))
+        points.forEach((point) => {
+            const magnitude = typeof point.weight === 'number' ? point.weight
+                : (typeof point.mag === 'number' ? point.mag : null);
+            const radius = magnitude == null ? 6 : 4 + Math.max(0, magnitude - 4) * 3.5;
+            L.circleMarker([point.lat, point.lng],
+                { radius, color: '#fff', weight: 1.2, fillColor: weightColor(magnitude), fillOpacity: 0.9 })
+                .bindTooltip(textElement(String(point.label || '') + (magnitude != null ? ' · ' + magnitude : '')))
                 .addTo(map);
-            latlngs.push([p.lat, p.lng]);
+            latlngs.push([point.lat, point.lng]);
         });
         const fitView = () => {
             if (latlngs.length > 1) map.fitBounds(latlngs, { padding: [28, 28], maxZoom: 6 });
@@ -1112,6 +1204,7 @@ registerActionCard('geoheat', (data) => {
         const map = L.map(box, {
             worldCopyJump: true, scrollWheelZoom: false, preferCanvas: true,
         });
+        trackVisualization(box, () => map.remove());
         map.attributionControl.setPrefix('');
         basemapLayer().addTo(map);
         applyBasemapStyle(map, box);
@@ -1154,9 +1247,51 @@ registerActionCard('geoheat', (data) => {
     return card;
 });
 
+const IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/;
+const IMAGE_DATA_MAX_BYTES = 2 * 1024 * 1024;
+const IMAGE_DATA_EXTENSIONS = { png: 'png', jpeg: 'jpg', webp: 'webp', 'svg+xml': 'svg' };
+
+function imageDataUrlSubtype(src) {
+    const match = IMAGE_DATA_URL.exec(src);
+    if (!match) return null;
+    const payload = match[2];
+    if (payload.length % 4 !== 0) return null;
+    const padding = payload.endsWith('==') ? 2 : (payload.endsWith('=') ? 1 : 0);
+    return payload.length / 4 * 3 - padding <= IMAGE_DATA_MAX_BYTES ? match[1] : null;
+}
+
+function rasterizeImage(img) {
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (!width || !height) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+    return canvas.toDataURL('image/png');
+}
+
+function imageLoadFailure(src, isData) {
+    const fail = document.createElement('div');
+    fail.className = 'saip-visualization-failed';
+    if (isData) {
+        fail.textContent = 'Image could not be displayed.';
+        return fail;
+    }
+    const link = document.createElement('a');
+    link.href = src;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Image could not be loaded. Open in new tab';
+    fail.appendChild(link);
+    return fail;
+}
+
 registerActionCard('image', (data) => {
     const src = String(data.url || '').trim();
-    if (!/^https?:\/\//i.test(src)) return null;
+    const isData = /^data:/i.test(src);
+    const dataSubtype = isData ? imageDataUrlSubtype(src) : null;
+    if (isData ? !dataSubtype : !/^https?:\/\//i.test(src)) return null;
     const card = actionCardShell('🖼️', data.caption || data.title || 'Image');
     const img = document.createElement('img');
     img.className = 'saip-action-image';
@@ -1165,18 +1300,25 @@ registerActionCard('image', (data) => {
     img.alt = String(data.alt || data.caption || 'image');
     img.addEventListener('error', () => {
         img.remove();
-        const fail = document.createElement('div');
-        fail.className = 'saip-visualization-failed';
-        const link = document.createElement('a');
-        link.href = src;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Image could not be loaded. Open in new tab';
-        fail.appendChild(link);
-        card.appendChild(fail);
+        card.appendChild(imageLoadFailure(src, isData));
     });
     img.src = src;
     card.appendChild(img);
+    const slug = fileSlug(data.caption || data.title, 'image');
+    const slot = card.querySelector('.saip-action-head-actions');
+    if (dataSubtype === 'svg+xml') {
+        const pngBtn = exportButton('PNG', 'Download image as PNG', () => {
+            let url = null;
+            try { url = rasterizeImage(img); } catch (e) { url = null; }
+            if (url) downloadDataUrl(url, slug + '.png');
+            else flashButton(pngBtn, 'N/A');
+        });
+        slot.appendChild(pngBtn);
+    } else if (dataSubtype) {
+        const extension = IMAGE_DATA_EXTENSIONS[dataSubtype];
+        slot.appendChild(exportButton(extension.toUpperCase(), 'Download image',
+            () => downloadDataUrl(src, slug + '.' + extension)));
+    }
     return card;
 });
 

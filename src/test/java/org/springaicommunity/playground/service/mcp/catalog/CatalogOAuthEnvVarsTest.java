@@ -18,22 +18,35 @@ package org.springaicommunity.playground.service.mcp.catalog;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CatalogOAuthEnvVarsTest {
 
     private final McpCatalogService catalogService = new McpCatalogService(new ObjectMapper());
 
+    private static final Set<String> AUTOMATIC_REGISTRATION = Set.of("Notion", "Dropbox", "Linear", "Atlassian",
+            "Sentry", "Monday", "GitLab", "Cloudflare", "Vercel", "Netlify", "Heroku", "Neon", "Supabase",
+            "PlanetScale", "Airtable", "Stripe", "PayPal", "Square", "Intercom", "Mixpanel", "Figma", "Canva",
+            "Webflow", "Zapier");
+
     @Test
-    void everyOAuthEntryDeclaresPerServiceClientIdVar() {
+    void oauthEntriesWithoutAutomaticRegistrationDeclarePerServiceClientIdVar() {
         for (McpCatalogEntry entry : catalogService.getCatalog()) {
             for (McpCatalogEntry.TransportSpec transport : entry.transports()) {
                 String auth = transport.auth();
                 if (!"OAUTH".equals(auth) && !"OAUTH_OR_PAT".equals(auth)) continue;
                 String expectedClientId = entry.id().replace("-", "_").toUpperCase() + "_OAUTH_CLIENT_ID";
-                assertThat(transport.requiredEnv())
-                        .as("OAuth entry %s declares per-service env var %s", entry.id(), expectedClientId)
-                        .contains(expectedClientId);
+                if (AUTOMATIC_REGISTRATION.contains(entry.id())) {
+                    assertThat(transport.requiredEnv())
+                            .as("OAuth entry %s registers its client automatically", entry.id())
+                            .doesNotContain(expectedClientId);
+                } else {
+                    assertThat(transport.requiredEnv())
+                            .as("OAuth entry %s declares per-service env var %s", entry.id(), expectedClientId)
+                            .contains(expectedClientId);
+                }
             }
         }
     }
@@ -70,10 +83,10 @@ class CatalogOAuthEnvVarsTest {
     }
 
     @Test
-    void notionEntryDeclaresClientIdEnvVar() {
+    void notionEntryNeedsNoEnvVarBecauseItRegistersAutomatically() {
         McpCatalogEntry entry = catalogService.findById("Notion").orElseThrow();
         McpCatalogEntry.TransportSpec transport = entry.transports().getFirst();
-        assertThat(transport.requiredEnv()).containsExactly("NOTION_OAUTH_CLIENT_ID");
+        assertThat(transport.requiredEnv()).isEmpty();
     }
 
     @Test

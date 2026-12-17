@@ -17,16 +17,24 @@ package org.springaicommunity.playground.observability;
 
 import io.micrometer.common.KeyValue;
 import io.micrometer.common.KeyValues;
-import org.springframework.ai.vectorstore.observation.DefaultVectorStoreObservationConvention;
 import org.springframework.ai.vectorstore.observation.VectorStoreObservationContext;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 
-public class ToolIndexVectorObservationConvention extends DefaultVectorStoreObservationConvention {
+public class ToolIndexVectorObservationConvention extends QueryContentFreeVectorObservationConvention {
 
-    public static final String STORE_ROLE_KEY = "saip.vector.store.role";
     public static final String TOOL_INDEX_ROLE = "tool-index";
+
+    public ToolIndexVectorObservationConvention() {
+        this(false);
+    }
+
+    public ToolIndexVectorObservationConvention(boolean includeQueryContent) {
+        super(includeQueryContent);
+    }
 
     @Override
     public KeyValues getLowCardinalityKeyValues(VectorStoreObservationContext context) {
-        return super.getLowCardinalityKeyValues(context).and(KeyValue.of(STORE_ROLE_KEY, TOOL_INDEX_ROLE));
+        return super.getLowCardinalityKeyValues(context).and(KeyValue.of(PlaygroundConventions.VECTOR_STORE_ROLE,
+                TOOL_INDEX_ROLE));
     }
 }

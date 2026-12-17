@@ -1,0 +1,58 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.fda\\.gov/drug/label\\.json\\?limit=1&search=openfda\\.generic_name%3A%22ibuprofen%22\\+openfda\\.brand_name%3A%22ibuprofen%22$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "meta": {
+          "disclaimer": "Do not rely on openFDA to make decisions regarding medical care.",
+          "last_updated": "2026-11-07",
+          "results": {
+            "skip": 0,
+            "limit": 1,
+            "total": 1184
+          }
+        },
+        "results": [
+          {
+            "effective_time": "20260429",
+            "set_id": "00653b7c-7099-487e-9a01-e89781c21323",
+            "purpose": [
+              "Purpose Pain reliever/fever reducer"
+            ],
+            "active_ingredient": [
+              "Active ingredient (in each tablet) Ibuprofen USP, 200 mg (NSAID)*"
+            ],
+            "indications_and_usage": [
+              "Uses temporarily relieves minor aches and pains due to: headache, toothache, backache"
+            ],
+            "warnings": [
+              "Warnings Allergy alert: Ibuprofen may cause a severe allergic reaction, especially in people allergic to aspirin."
+            ],
+            "do_not_use": [
+              "Do not use if you have ever had an allergic reaction to any other pain reliever/fever reducer"
+            ],
+            "openfda": {
+              "brand_name": [
+                "Advil"
+              ],
+              "generic_name": [
+                "IBUPROFEN"
+              ],
+              "manufacturer_name": [
+                "Haleon US Holdings LLC"
+              ],
+              "route": [
+                "ORAL"
+              ],
+              "product_type": [
+                "HUMAN OTC DRUG"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

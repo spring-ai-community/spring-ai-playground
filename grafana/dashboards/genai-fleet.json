@@ -1,0 +1,1111 @@
+{
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.2.0"
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "stat",
+      "name": "Stat",
+      "version": "10.2.0"
+    },
+    {
+      "type": "panel",
+      "id": "table",
+      "name": "Table",
+      "version": "10.2.0"
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": "10.2.0"
+    }
+  ],
+  "id": null,
+  "uid": "genai-fleet",
+  "title": "GenAI Monitoring - Fleet",
+  "description": "Every OpenTelemetry source reporting to this stack, one row each, with its agent runs, tokens, inference errors and tool calls.",
+  "tags": [
+    "genai-monitoring",
+    "opentelemetry",
+    "genai",
+    "llm",
+    "ai-agents",
+    "mcp",
+    "observability"
+  ],
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "timezone": "browser",
+  "graphTooltip": 1,
+  "templating": {
+    "list": [
+      {
+        "name": "prometheus",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "includeAll": false,
+        "multi": false,
+        "current": {}
+      },
+      {
+        "name": "job",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "sort": 1,
+        "regex": "",
+        "hide": 0,
+        "query": {
+          "query": "label_values(target_info{}, job)",
+          "refId": "var-job"
+        },
+        "definition": "label_values(target_info{}, job)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "instance",
+        "label": "Instance",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "sort": 1,
+        "regex": "",
+        "hide": 0,
+        "query": {
+          "query": "label_values(target_info{job=~\"$job\"}, instance)",
+          "refId": "var-instance"
+        },
+        "definition": "label_values(target_info{job=~\"$job\"}, instance)",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "GenAI Monitoring",
+      "tags": [
+        "genai-monitoring"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "row",
+      "title": "Fleet totals (every source matching the filters)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [],
+      "id": 1
+    },
+    {
+      "type": "stat",
+      "title": "Sources reporting",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "count(count by (job, instance) (last_over_time(target_info{job=~\"$job\", instance=~\"$instance\"}[2m])) unless on (job, instance) group by (job, instance) (last_over_time({__name__=~\"otelcol_.+\"}[2m]))) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "description": "Sources whose target_info was written in the last two minutes. An OpenTelemetry Collector reporting its own metrics is not counted.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Agent invocations",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum ((((last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range]) - ((last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset $__range) > min_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range])))) or last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range])) unless resets(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range]) > 0) or increase(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Inference calls",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "((round(sum ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]))))) or (round(sum ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 4
+    },
+    {
+      "type": "stat",
+      "title": "Tokens",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(((round(sum ((((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]))))) or (round(sum ((((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]))))) + (((round(sum ((((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]))))) or (round(sum ((((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 5
+    },
+    {
+      "type": "stat",
+      "title": "Tool calls",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum ((((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 6
+    },
+    {
+      "type": "stat",
+      "title": "Inference error rate",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "((((round(sum ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) + (round(sum ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]))))) or (round(sum ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) or (round(sum ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]))))) or (((round(sum ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]))))) or (round(sum ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]))))) * 0) / (((round(sum ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]))))) or (round(sum ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 7
+    },
+    {
+      "type": "row",
+      "title": "Per source",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [],
+      "id": 8
+    },
+    {
+      "type": "table",
+      "title": "Sources",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "seen",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "count by (job, instance) (last_over_time(target_info{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless on (job, instance) group by (job, instance) (last_over_time({__name__=~\"otelcol_.+\"}[$__range]))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "count by (job, instance) (last_over_time(target_info{job=~\"$job\", instance=~\"$instance\"}[2m])) unless on (job, instance) group by (job, instance) (last_over_time({__name__=~\"otelcol_.+\"}[2m]))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "agents",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range]) - ((last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset $__range) > min_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range])))) or last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range])) unless resets(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range]) > 0) or increase(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "p95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, round(sum by (job, instance, le) ((((last_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range]) - ((last_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset $__range) > min_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range])))) or last_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range])) unless resets(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range]) > 0) or increase(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[$__range]))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "tokens",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[$__range]))))) + (((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset $__range) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[$__range])))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "errors",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "((((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", error_type!=\"\"}[$__range])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\", error_type!=\"\"}[$__range]))))) or (((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]))))) * 0) / (((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_client_inference_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) - ((last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[1d] offset $__range) > min_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))) or last_over_time(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])) unless resets(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range]) > 0) or increase(gen_ai_client_operation_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_operation_name=~\"chat|text_completion|generate_content\"}[$__range])))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "tools",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) - ((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[$__range]) > time() - $__range_s)) unless (last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset $__range) > min_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))) or last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])) unless resets(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range]) > 0) or increase(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[$__range])))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "minWidth": 60,
+            "wrapHeaderText": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 310
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Instance"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Up"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Agent p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Inference errors"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Up"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "up",
+                        "color": "green"
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "down",
+                        "color": "red"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Overview for this source",
+                    "url": "/d/genai-overview/overview?var-job=${__data.fields.Service}&var-instance=${__data.fields.Instance}&var-prometheus=${prometheus}&${__url_time_range}"
+                  },
+                  {
+                    "title": "Open Traces for this source",
+                    "url": "/d/genai-traces/traces?var-job=${__data.fields.Service}&var-instance=${__data.fields.Instance}&var-prometheus=${prometheus}&${__url_time_range}"
+                  },
+                  {
+                    "title": "Open Logs for this source",
+                    "url": "/d/genai-logs/logs?var-job=${__data.fields.Service}&var-instance=${__data.fields.Instance}&var-prometheus=${prometheus}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "description": "One row per OpenTelemetry source (job = service.namespace/service.name, instance = service.instance.id). Click a service to open its own dashboards.",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #seen": true
+            },
+            "indexByName": {
+              "job": 0,
+              "instance": 1,
+              "Value #up": 2,
+              "Value #agents": 3,
+              "Value #p95": 4,
+              "Value #tokens": 5,
+              "Value #errors": 6,
+              "Value #tools": 7
+            },
+            "renameByName": {
+              "job": "Service",
+              "instance": "Instance",
+              "Value #up": "Up",
+              "Value #agents": "Agent runs",
+              "Value #p95": "Agent p95",
+              "Value #tokens": "Tokens",
+              "Value #errors": "Inference errors",
+              "Value #tools": "Tool calls"
+            }
+          }
+        }
+      ],
+      "id": 9
+    },
+    {
+      "type": "row",
+      "title": "Per source over time",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [],
+      "id": 10
+    },
+    {
+      "type": "timeseries",
+      "title": "Agent invocations / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m]) - ((last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset 5m) > min_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m])))) or last_over_time(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m])) unless resets(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m]) > 0) or increase(gen_ai_invoke_agent_duration_seconds_count{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m])))",
+          "legendFormat": "{{job}} {{instance}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 11
+    },
+    {
+      "type": "timeseries",
+      "title": "Tokens / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m]) - ((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) > min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])))) or last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])) unless resets(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m]) > 0) or increase(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset 5m) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m]) - ((last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) > min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])))) or last_over_time(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])) unless resets(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m]) > 0) or increase(gen_ai_client_inference_usage_input_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[1d] offset 5m) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"input\", gen_ai_operation_name!=\"embeddings\"}[5m]))))) + (((round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m]) - ((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) > min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])))) or last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])) unless resets(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m]) > 0) or increase(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])))) + (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset 5m) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m]))))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m]) - ((last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) > min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])))) or last_over_time(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])) unless resets(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m]) > 0) or increase(gen_ai_client_inference_usage_output_tokens_total{job=~\"$job\", instance=~\"$instance\"}[5m])))) or (round(sum by (job, instance) ((((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m]) - ((last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[1d] offset 5m) > min_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m])))) or last_over_time(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m])) unless resets(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m]) > 0) or increase(gen_ai_client_token_usage_sum{job=~\"$job\", instance=~\"$instance\", gen_ai_token_type=\"output\"}[5m])))))",
+          "legendFormat": "{{job}} {{instance}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 12
+    },
+    {
+      "type": "timeseries",
+      "title": "Tool calls / 5m",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "round(sum by (job, instance) ((((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m]) - ((last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[1d] offset 5m) > min_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m])))) or last_over_time(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m])) unless resets(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m]) > 0) or increase(gen_ai_execute_tool_duration_seconds_count{job=~\"$job\", instance=~\"$instance\"}[5m])))",
+          "legendFormat": "{{job}} {{instance}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 13
+    },
+    {
+      "type": "timeseries",
+      "title": "Agent p95 latency",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, round(sum by (job, instance, le) ((((last_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m]) - ((last_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset 5m) unless on (job, instance) (last_over_time(process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}[5m]) > time() - 300)) unless (last_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[1d] offset 5m) > min_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m])))) or last_over_time(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m])) unless resets(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m]) > 0) or increase(gen_ai_invoke_agent_duration_seconds_bucket{job=~\"$job\", instance=~\"$instance\", gen_ai_agent_invocation_root=\"true\"}[5m]))))",
+          "legendFormat": "{{job}} {{instance}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "-"
+                }
+              }
+            }
+          ],
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 14
+    }
+  ]
+}

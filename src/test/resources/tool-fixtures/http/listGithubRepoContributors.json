@@ -1,0 +1,27 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai/contributors\\?per_page=10$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "login": "markpollack",
+          "id": 1,
+          "type": "User",
+          "contributions": 1520,
+          "html_url": "https://github.com/markpollack",
+          "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4"
+        },
+        {
+          "login": "tzolov",
+          "id": 2,
+          "type": "User",
+          "contributions": 1311,
+          "html_url": "https://github.com/tzolov",
+          "avatar_url": "https://avatars.githubusercontent.com/u/2?v=4"
+        }
+      ]
+    }
+  ]
+}

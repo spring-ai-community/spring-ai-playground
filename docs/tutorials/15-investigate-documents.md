@@ -29,7 +29,7 @@ description: Tutorial 15 - investigate documents with the Document detective pre
 
 ## What to observe
 
-- The upload is saved under the **conversation workspace** (`workspace/<conversationId>/uploads/`) - each chat keeps its own files, and deleting the conversation removes them.
+- The upload is saved under the **conversation workspace** (`workspace/<conversationId>/uploads/`) - each chat keeps its own files, and deleting the conversation removes them unless you untick **Also delete N workspace file(s) created by this chat** in the delete dialog.
 - The pipeline idiom maps one-to-one: `findFiles` = `find`, `grepFile numbered=true` = `grep -n`, `sliceFile` = `sed -n 'a,bp'`, `lineCount` = `wc -l`, `sortFile` / `cutFileFields` = `sort` / `cut`.
 - Everything here is **read-only** (`L3`), so no approval prompt appears - unlike the gated write tools (`writeTextFile`, `appendTextFile`) that the Data wrangler preset in [Tutorial 13](13-upload-a-file.md) also exposes.
 - Excel (`.xlsx` / `.xls`) converts to CSV **in the browser** before upload; the server only ever stores text.

@@ -32,6 +32,9 @@ public final class McpHostClassifier {
     private static final Pattern IPV6_ULA = Pattern.compile("^[fF][cdCD][0-9a-fA-F]{0,2}:.*");
     private static final Pattern IPV6_LINK_LOCAL = Pattern.compile("^[fF][eE][89aAbB][0-9a-fA-F]?:.*");
 
+    private static final String AUTHORITY_ENDS = "/?#";
+    private static final String ENVIRONMENT_REFERENCE = "${";
+
     public static HostClass classify(McpTransportType transport, String url) {
         if (transport == McpTransportType.STDIO) return HostClass.STDIO;
         if (url == null || url.isBlank()) return HostClass.PUBLIC;
@@ -61,20 +64,21 @@ public final class McpHostClassifier {
         return HostClass.PUBLIC;
     }
 
-    static String extractHost(String url) {
+    public static String extractHost(String url) {
         if (url == null) return null;
         try {
-            URI uri = URI.create(url);
-            String h = uri.getHost();
-            if (h != null) return h;
+            String host = URI.create(url).getHost();
+            if (host != null) return host;
         } catch (IllegalArgumentException ignored) {
             // fall through to manual parse
         }
         int schemeEnd = url.indexOf("://");
         if (schemeEnd < 0) return null;
         String rest = url.substring(schemeEnd + 3);
-        int slash = rest.indexOf('/');
-        if (slash >= 0) rest = rest.substring(0, slash);
+        int authorityEnd = 0;
+        while (authorityEnd < rest.length() && AUTHORITY_ENDS.indexOf(rest.charAt(authorityEnd)) < 0) authorityEnd++;
+        rest = rest.substring(0, authorityEnd);
+        if (rest.contains(ENVIRONMENT_REFERENCE)) return null;
         int at = rest.indexOf('@');
         if (at >= 0) rest = rest.substring(at + 1);
         if (rest.startsWith("[")) {

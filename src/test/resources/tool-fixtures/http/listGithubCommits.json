@@ -1,0 +1,64 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai/commits\\?per_page=5&page=1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "sha": "6f1c2d3e4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+          "html_url": "https://github.com/spring-projects/spring-ai/commit/6f1c2d3e4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+          "commit": {
+            "author": {
+              "name": "Mark Pollack",
+              "email": "mpollack@example.com",
+              "date": "2026-11-13T21:04:52Z"
+            },
+            "committer": {
+              "name": "GitHub",
+              "email": "noreply@github.com",
+              "date": "2026-11-13T21:04:52Z"
+            },
+            "message": "Fix tool callback schema for nested records\n\nRecords nested inside a tool parameter now produce a complete JSON schema."
+          },
+          "author": {
+            "login": "markpollack",
+            "id": 2091,
+            "type": "User",
+            "html_url": "https://github.com/markpollack"
+          },
+          "committer": {
+            "login": "web-flow",
+            "id": 19864447,
+            "type": "User"
+          },
+          "parents": [
+            {
+              "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+            }
+          ]
+        },
+        {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "html_url": "https://github.com/spring-projects/spring-ai/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "commit": {
+            "author": {
+              "name": "Christian Tzolov",
+              "email": "ctzolov@example.com",
+              "date": "2026-11-12T10:11:09Z"
+            },
+            "committer": {
+              "name": "Christian Tzolov",
+              "email": "ctzolov@example.com",
+              "date": "2026-11-12T10:11:09Z"
+            },
+            "message": "Bump MCP Java SDK to 0.17.0"
+          },
+          "author": null,
+          "committer": null,
+          "parents": []
+        }
+      ]
+    }
+  ]
+}

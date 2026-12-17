@@ -36,6 +36,7 @@ import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.component.tabs.TabSheetVariant;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
@@ -222,7 +223,7 @@ public class McpServerInspectorView extends VerticalLayout {
         prompt.setDuration(0);
         prompt.setPosition(Notification.Position.TOP_END);
         prompt.addThemeVariants(NotificationVariant.LUMO_PRIMARY);
-        Span text = new Span("Approval needed: " + elicitation.request().message());
+        Span text = new Span(InspectorHelpers.promptHeadline(elicitation.request()));
         text.getStyle().set("max-width", "32em");
         Button review = new Button("Review", click -> {
             this.tabSheet.setSelectedTab(this.elicitationTabRef);
@@ -248,7 +249,8 @@ public class McpServerInspectorView extends VerticalLayout {
 
     private Component createHeader() {
         H4 logo = new H4("MCP Inspector");
-        logo.getStyle().set("font-size", "var(--lumo-font-size-l)").set("margin", "0");
+        logo.addClassNames(LumoUtility.Margin.NONE);
+        logo.getStyle().set("font-size", "var(--lumo-font-size-l)");
         HorizontalLayout headerLayout = new HorizontalLayout(logo);
         headerLayout.setWidthFull();
         headerLayout.setPadding(true);
@@ -317,7 +319,8 @@ public class McpServerInspectorView extends VerticalLayout {
         search.addValueChangeListener(e -> applyFilter(e.getValue()));
 
         Span count = new Span(allTools.size() + " tool" + (allTools.size() == 1 ? "" : "s"));
-        count.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "0.85em");
+        count.addClassNames(LumoUtility.TextColor.SECONDARY);
+        count.getStyle().set("font-size", "0.85em");
 
         HorizontalLayout bar = new HorizontalLayout(search, count);
         bar.setWidthFull();

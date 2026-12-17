@@ -80,7 +80,7 @@ public final class OAuthClientRegistrations {
         return ClientAuthenticationMethod.NONE; // PKCE-only
     }
 
-    private static String resolve(String raw) {
+    static String resolve(String raw) {
         if (raw == null) return null;
         Set<String> missing = EnvVarResolver.missing(EnvVarResolver.findRefs(raw));
         if (!missing.isEmpty()) {

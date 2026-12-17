@@ -1,0 +1,525 @@
+[
+  {
+    "toolId": "18413373-7051-462f-bb2b-1373d1934638",
+    "name": "memoryView",
+    "description": "Shows the contents of the persistent memory directory, following the Anthropic memory tool 'view' command. For a directory it lists files and folders up to 2 levels deep with human-readable sizes, skipping hidden items and node_modules; viewing an empty or missing /memories is not an error. For a file it returns the text with 6-character right-aligned line numbers, optionally limited by viewRange, and cuts views longer than 16000 characters (truncated: true). Paths must start with /memories and map to the memories/ folder inside the working directory; '..', '.', backslashes and percent-encoding are rejected. Returns: directory { path, type, entries: [{ path, type, size }], listing } or file { path, type, totalLines, startLine, endLine, content, truncated? }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "Memory path to view, e.g. /memories or /memories/notes.md",
+        "required": true,
+        "type": "STRING",
+        "testValue": "/memories"
+      },
+      {
+        "name": "viewRange",
+        "description": "Optional [startLine, endLine] (1-based, inclusive) for files; [startLine, -1] reads to the end",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": ""
+      }
+    ],
+    "code": "const memoryPath = (raw, label) => {\n  const value = raw == null ? '' : String(raw);\n  if (value !== '/memories' && !value.startsWith('/memories/')) {\n    throw new Error(\n      `${label} must be /memories or start with /memories/ (got \"${value}\")`\n    );\n  }\n  if (/[\\\\%\\u0000]/.test(value))\n    throw new Error(\n      `${label} must not contain backslashes, percent signs or NUL characters: ${value}`\n    );\n  const segments = value\n    .split('/')\n    .slice(2)\n    .filter((segment) => segment !== '');\n  if (segments.some((segment) => segment === '.' || segment === '..'))\n    throw new Error(`${label} must not contain \".\" or \"..\" segments: ${value}`);\n  return {\n    display: ['/memories', ...segments].join('/'),\n    relative: ['memories', ...segments].join('/'),\n    root: segments.length === 0,\n  };\n};\n\nconst target = memoryPath(path, 'path');\nconst MAX_VIEW_CHARS = 16000;\nconst LISTING_HEADER = `Here're the files and directories up to 2 levels deep in ${target.display}, excluding hidden items and node_modules:`;\n\nconst humanSize = (bytes) => {\n  if (bytes < 1024) return `${bytes}B`;\n  const units = ['K', 'M', 'G', 'T'];\n  let size = bytes / 1024;\n  let unit = 0;\n  while (size >= 1024 && unit < units.length - 1) {\n    size /= 1024;\n    unit++;\n  }\n  return `${size.toFixed(1)}${units[unit]}`;\n};\n\nif (!safety.fs.exists(target.relative)) {\n  if (target.root)\n    return {\n      path: target.display,\n      type: 'directory',\n      entries: [],\n      listing: `${LISTING_HEADER}\\n0B\\t${target.display}`,\n    };\n  throw new Error(\n    `The path ${target.display} does not exist. Please provide a valid path.`\n  );\n}\n\nif (safety.fs.stat(target.relative).directory) {\n  const entries = [];\n  const walk = (relative, display, depth) => {\n    let total = 0;\n    const names = safety.fs\n      .list(relative)\n      .map((child) => String(child).split(/[\\\\/]/).pop())\n      .sort();\n    for (const name of names) {\n      if (name.startsWith('.') || name === 'node_modules') continue;\n      const stat = safety.fs.stat(`${relative}/${name}`);\n      const entry = {\n        path: `${display}/${name}`,\n        type: stat.directory ? 'directory' : 'file',\n        size: stat.size,\n      };\n      if (depth <= 2) entries.push(entry);\n      if (stat.directory)\n        entry.size = walk(`${relative}/${name}`, entry.path, depth + 1);\n      total += entry.size;\n    }\n    return total;\n  };\n  const total = walk(target.relative, target.display, 1);\n  const lines = [\n    `${humanSize(total)}\\t${target.display}`,\n    ...entries.map((entry) => `${humanSize(entry.size)}\\t${entry.path}`),\n  ];\n  return {\n    path: target.display,\n    type: 'directory',\n    entries,\n    listing: `${LISTING_HEADER}\\n${lines.join('\\n')}`,\n  };\n}\n\nconst content = safety.fs.readText(target.relative);\nconst lines = content.split('\\n');\nif (content.endsWith('\\n')) lines.pop();\nif (lines.length > 999999)\n  throw new Error(\n    `File ${target.display} exceeds maximum line limit of 999,999 lines.`\n  );\n\nlet start = 1;\nlet end = lines.length;\nif (Array.isArray(viewRange) && viewRange.length > 0) {\n  const [first, last] = viewRange;\n  const valid =\n    viewRange.length === 2 &&\n    Number.isInteger(first) &&\n    Number.isInteger(last) &&\n    first >= 1 &&\n    first <= lines.length &&\n    (last === -1 || (last >= first && last <= lines.length));\n  if (!valid)\n    throw new Error(\n      `Invalid viewRange [${viewRange.join(', ')}]: use [startLine, endLine] within 1..${lines.length}, or [startLine, -1] to read to the end`\n    );\n  start = first;\n  end = last === -1 ? lines.length : last;\n}\n\nlet numbered = lines\n  .slice(start - 1, end)\n  .map((line, index) => `${String(start + index).padStart(6)}\\t${line}`)\n  .join('\\n');\nlet truncated = false;\nif (numbered.length > MAX_VIEW_CHARS) {\n  const lineBreak = numbered.lastIndexOf('\\n', MAX_VIEW_CHARS);\n  numbered = numbered.slice(0, lineBreak > 0 ? lineBreak : MAX_VIEW_CHARS);\n  truncated = true;\n  end = start + numbered.split('\\n').length - 1;\n}\nconst result = {\n  path: target.display,\n  type: 'file',\n  totalLines: lines.length,\n  startLine: start,\n  endLine: end,\n  content: `Here's the content of ${target.display} with line numbers:\\n${numbered}`,\n};\nif (truncated) result.truncated = true;\nreturn result;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "AGENT",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "bdf053e1-4bef-4e2e-ad3f-db61f6c677be",
+    "name": "memoryWrite",
+    "description": "Creates or edits a file in the persistent memory directory, following the Anthropic memory tool commands. 'create' writes a new file (an existing file is an error); 'str_replace' replaces oldStr, which must occur exactly once, with newStr and returns a numbered snippet around the edit; 'insert' adds insertText after line insertLine (0 = beginning). Parent folders are created as needed. Paths must start with /memories and map to the memories/ folder inside the working directory; '..', '.', backslashes and percent-encoding are rejected. Returns: { ok, command, path, message, snippet? }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "command",
+        "description": "'create', 'str_replace' or 'insert'",
+        "required": true,
+        "type": "STRING",
+        "testValue": "create"
+      },
+      {
+        "name": "path",
+        "description": "Memory file path, e.g. /memories/notes.md",
+        "required": true,
+        "type": "STRING",
+        "testValue": "/memories/progress.md"
+      },
+      {
+        "name": "fileText",
+        "description": "Full file content (create)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "# Progress\n- smoke test\n"
+      },
+      {
+        "name": "oldStr",
+        "description": "Exact text to replace; must be unique in the file (str_replace)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "newStr",
+        "description": "Replacement text; omit or leave empty to delete oldStr (str_replace)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "insertLine",
+        "description": "Insert after this 1-based line; 0 inserts at the beginning (insert)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": ""
+      },
+      {
+        "name": "insertText",
+        "description": "Text to insert (insert)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      }
+    ],
+    "code": "const memoryPath = (raw, label) => {\n  const value = raw == null ? '' : String(raw);\n  if (value !== '/memories' && !value.startsWith('/memories/')) {\n    throw new Error(\n      `${label} must be /memories or start with /memories/ (got \"${value}\")`\n    );\n  }\n  if (/[\\\\%\\u0000]/.test(value))\n    throw new Error(\n      `${label} must not contain backslashes, percent signs or NUL characters: ${value}`\n    );\n  const segments = value\n    .split('/')\n    .slice(2)\n    .filter((segment) => segment !== '');\n  if (segments.some((segment) => segment === '.' || segment === '..'))\n    throw new Error(`${label} must not contain \".\" or \"..\" segments: ${value}`);\n  return {\n    display: ['/memories', ...segments].join('/'),\n    relative: ['memories', ...segments].join('/'),\n    root: segments.length === 0,\n  };\n};\n\nconst action = command == null ? '' : String(command);\nif (!['create', 'str_replace', 'insert'].includes(action))\n  throw new Error(\n    `command must be 'create', 'str_replace' or 'insert' (got '${action}')`\n  );\nconst target = memoryPath(path, 'path');\nif (target.root)\n  throw new Error(\n    'path must name a file under /memories, not the /memories directory itself'\n  );\nconst exists = safety.fs.exists(target.relative);\nconst isFile = exists && !safety.fs.stat(target.relative).directory;\nconst numberLines = (lines, first) =>\n  lines\n    .map((line, index) => `${String(first + index).padStart(6)}\\t${line}`)\n    .join('\\n');\n\nif (action === 'create') {\n  if (fileText == null) throw new Error('fileText is required for create');\n  if (exists) throw new Error(`File ${target.display} already exists`);\n  safety.fs.writeText(target.relative, String(fileText));\n  return {\n    ok: true,\n    command: action,\n    path: target.display,\n    message: `File created successfully at: ${target.display}`,\n  };\n}\n\nif (action === 'str_replace') {\n  if (!isFile)\n    throw new Error(\n      `The path ${target.display} does not exist. Please provide a valid path.`\n    );\n  if (oldStr == null || oldStr === '')\n    throw new Error('oldStr is required for str_replace');\n  const needle = String(oldStr);\n  const replacement = newStr == null ? '' : String(newStr);\n  const content = safety.fs.readText(target.relative);\n  const pieces = content.split(needle);\n  if (pieces.length === 1)\n    throw new Error(\n      `No replacement was performed, old_str \\`${needle}\\` did not appear verbatim in ${target.display}.`\n    );\n  if (pieces.length > 2) {\n    const lineNumbers = [];\n    let offset = 0;\n    for (const piece of pieces.slice(0, -1)) {\n      offset += piece.length;\n      lineNumbers.push(content.slice(0, offset).split('\\n').length);\n      offset += needle.length;\n    }\n    throw new Error(\n      `No replacement was performed. Multiple occurrences of old_str \\`${needle}\\` in lines: ${lineNumbers.join(', ')}. Please ensure it is unique`\n    );\n  }\n  const updated = pieces[0] + replacement + pieces[1];\n  safety.fs.writeText(target.relative, updated);\n  const editedLine = pieces[0].split('\\n').length;\n  const updatedLines = updated.split('\\n');\n  const first = Math.max(1, editedLine - 4);\n  const last = Math.min(\n    updatedLines.length,\n    editedLine + replacement.split('\\n').length - 1 + 4\n  );\n  return {\n    ok: true,\n    command: action,\n    path: target.display,\n    message: 'The memory file has been edited.',\n    snippet: numberLines(updatedLines.slice(first - 1, last), first),\n  };\n}\n\nif (!isFile) throw new Error(`The path ${target.display} does not exist`);\nif (!Number.isInteger(insertLine))\n  throw new Error(\n    'insertLine is required for insert (0 inserts at the beginning)'\n  );\nif (insertText == null) throw new Error('insertText is required for insert');\nconst content = safety.fs.readText(target.relative);\nconst endsWithNewline = content === '' || content.endsWith('\\n');\nconst lines =\n  content === ''\n    ? []\n    : (content.endsWith('\\n') ? content.slice(0, -1) : content).split('\\n');\nif (insertLine < 0 || insertLine > lines.length) {\n  throw new Error(\n    `Invalid \\`insertLine\\` parameter: ${insertLine}. It should be within the range of lines of the file: [0, ${lines.length}]`\n  );\n}\nlines.splice(\n  insertLine,\n  0,\n  ...String(insertText).replace(/\\n$/, '').split('\\n')\n);\nsafety.fs.writeText(\n  target.relative,\n  lines.join('\\n') + (endsWithNewline ? '\\n' : '')\n);\nreturn {\n  ok: true,\n  command: action,\n  path: target.display,\n  message: `The file ${target.display} has been edited.`,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "AGENT",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "196bb78a-71e5-43f9-bffe-8fa9092efed6",
+    "name": "memoryDelete",
+    "description": "Deletes a file or folder (recursively) in the persistent memory directory, following the Anthropic memory tool 'delete' command. The /memories directory itself cannot be deleted and deletion cannot be undone. Paths must start with /memories and map to the memories/ folder inside the working directory; '..', '.', backslashes and percent-encoding are rejected. Returns: { ok, path, type: 'file'|'directory', removed, message }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "Memory file or folder to delete, e.g. /memories/old_notes.md",
+        "required": true,
+        "type": "STRING",
+        "testValue": "/memories/old-notes.md"
+      }
+    ],
+    "code": "const memoryPath = (raw, label) => {\n  const value = raw == null ? '' : String(raw);\n  if (value !== '/memories' && !value.startsWith('/memories/')) {\n    throw new Error(\n      `${label} must be /memories or start with /memories/ (got \"${value}\")`\n    );\n  }\n  if (/[\\\\%\\u0000]/.test(value))\n    throw new Error(\n      `${label} must not contain backslashes, percent signs or NUL characters: ${value}`\n    );\n  const segments = value\n    .split('/')\n    .slice(2)\n    .filter((segment) => segment !== '');\n  if (segments.some((segment) => segment === '.' || segment === '..'))\n    throw new Error(`${label} must not contain \".\" or \"..\" segments: ${value}`);\n  return {\n    display: ['/memories', ...segments].join('/'),\n    relative: ['memories', ...segments].join('/'),\n    root: segments.length === 0,\n  };\n};\n\nconst target = memoryPath(path, 'path');\nif (target.root)\n  throw new Error('The /memories directory itself cannot be deleted');\nif (!safety.fs.exists(target.relative))\n  throw new Error(`The path ${target.display} does not exist`);\nconst directory = safety.fs.stat(target.relative).directory;\nconst removed = directory\n  ? Number(safety.fs.deleteDir(target.relative))\n  : safety.fs.delete(target.relative)\n    ? 1\n    : 0;\nreturn {\n  ok: true,\n  path: target.display,\n  type: directory ? 'directory' : 'file',\n  removed,\n  message: `Successfully deleted ${target.display}`,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "AGENT",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null,
+      "destructive": true
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true,
+        "destructive": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to DELETE a memory file or folder (this cannot be undone). Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "94d77168-e999-4274-a0b3-6c040eab02b2",
+    "name": "memoryRename",
+    "description": "Renames or moves a file or folder inside the persistent memory directory, following the Anthropic memory tool 'rename' command. The destination must not exist (nothing is overwritten), the /memories directory itself cannot be renamed, and a folder cannot be moved into itself. Missing destination folders are created. Paths must start with /memories and map to the memories/ folder inside the working directory; '..', '.', backslashes and percent-encoding are rejected. Returns: { ok, oldPath, newPath, message }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "oldPath",
+        "description": "Existing memory path, e.g. /memories/draft.md",
+        "required": true,
+        "type": "STRING",
+        "testValue": "/memories/old-notes.md"
+      },
+      {
+        "name": "newPath",
+        "description": "New memory path, e.g. /memories/archive/draft.md",
+        "required": true,
+        "type": "STRING",
+        "testValue": "/memories/archive/old-notes.md"
+      }
+    ],
+    "code": "const memoryPath = (raw, label) => {\n  const value = raw == null ? '' : String(raw);\n  if (value !== '/memories' && !value.startsWith('/memories/')) {\n    throw new Error(\n      `${label} must be /memories or start with /memories/ (got \"${value}\")`\n    );\n  }\n  if (/[\\\\%\\u0000]/.test(value))\n    throw new Error(\n      `${label} must not contain backslashes, percent signs or NUL characters: ${value}`\n    );\n  const segments = value\n    .split('/')\n    .slice(2)\n    .filter((segment) => segment !== '');\n  if (segments.some((segment) => segment === '.' || segment === '..'))\n    throw new Error(`${label} must not contain \".\" or \"..\" segments: ${value}`);\n  return {\n    display: ['/memories', ...segments].join('/'),\n    relative: ['memories', ...segments].join('/'),\n    root: segments.length === 0,\n  };\n};\n\nconst source = memoryPath(oldPath, 'oldPath');\nconst destination = memoryPath(newPath, 'newPath');\nif (source.root)\n  throw new Error('The /memories directory itself cannot be renamed');\nif (destination.root)\n  throw new Error(\n    'newPath must name an entry under /memories, not /memories itself'\n  );\nif (!safety.fs.exists(source.relative))\n  throw new Error(`The path ${source.display} does not exist`);\nif (safety.fs.exists(destination.relative))\n  throw new Error(`The destination ${destination.display} already exists`);\nif (destination.display.startsWith(`${source.display}/`))\n  throw new Error(`Cannot move ${source.display} into itself`);\nsafety.fs.move(source.relative, destination.relative);\nreturn {\n  ok: true,\n  oldPath: source.display,\n  newPath: destination.display,\n  message: `Successfully renamed ${source.display} to ${destination.display}`,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "AGENT",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null,
+      "destructive": true
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true,
+        "destructive": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to rename or move a memory file or folder. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "904e950b-71f6-4198-8f89-769dd52e4b42",
+    "name": "knowledgeGraphMemory",
+    "description": "Reads and updates a persistent knowledge graph of entities, relations and observations stored in memories/knowledge-graph.json inside the working directory, with the same operations as the MCP memory server: create_entities, create_relations, add_observations, delete_entities (also removes their relations), delete_observations, delete_relations, read_graph, search_nodes (case-insensitive match on name, type and observations) and open_nodes. Existing entities and duplicate relations or observations are skipped; add_observations fails, writing nothing, if an entity is missing. Returns: read_graph, search_nodes and open_nodes { entities: [{ name, entityType, observations }], relations: [{ from, to, relationType }] }; write operations { operation, created?, skipped?, results?, deletedEntities?, deletedRelations?, deletedObservations? }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "operation",
+        "description": "One of create_entities, create_relations, add_observations, delete_entities, delete_observations, delete_relations, read_graph, search_nodes, open_nodes",
+        "required": true,
+        "type": "STRING",
+        "testValue": "create_entities"
+      },
+      {
+        "name": "entities",
+        "description": "create_entities: [{ name, entityType, observations: [string] }]",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[{\"name\": \"Spring AI Playground\", \"entityType\": \"project\", \"observations\": [\"Runs tools in a GraalJS sandbox\"]}]"
+      },
+      {
+        "name": "relations",
+        "description": "create_relations and delete_relations: [{ from, to, relationType }] (relationType in active voice, e.g. 'depends_on')",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": ""
+      },
+      {
+        "name": "observations",
+        "description": "add_observations: [{ entityName, contents: [string] }]",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": ""
+      },
+      {
+        "name": "entityNames",
+        "description": "delete_entities: entity names to delete",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": ""
+      },
+      {
+        "name": "deletions",
+        "description": "delete_observations: [{ entityName, observations: [string] }]",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": ""
+      },
+      {
+        "name": "query",
+        "description": "search_nodes: text to look for",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "names",
+        "description": "open_nodes: entity names to return",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": ""
+      }
+    ],
+    "code": "const STORE = 'memories/knowledge-graph.json';\nconst OPERATIONS = [\n  'create_entities',\n  'create_relations',\n  'add_observations',\n  'delete_entities',\n  'delete_observations',\n  'delete_relations',\n  'read_graph',\n  'search_nodes',\n  'open_nodes',\n];\nconst op = operation == null ? '' : String(operation);\nif (!OPERATIONS.includes(op))\n  throw new Error(\n    `operation must be one of: ${OPERATIONS.join(', ')} (got '${op}')`\n  );\n\nconst requireList = (value, name, shape) => {\n  if (!Array.isArray(value) || value.length === 0)\n    throw new Error(`${op} requires ${name}: ${shape}`);\n  return value;\n};\nconst requireText = (value, field, where) => {\n  if (typeof value !== 'string' || value.trim() === '')\n    throw new Error(`${where}: ${field} must be a non-empty string`);\n  return value;\n};\nconst requireStrings = (value, field, where) => {\n  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string'))\n    throw new Error(`${where}: ${field} must be an array of strings`);\n  return value.map(String);\n};\nconst toEntity = (item, index) => {\n  const where = `entities[${index}]`;\n  return {\n    name: requireText(item && item.name, 'name', where),\n    entityType: requireText(item && item.entityType, 'entityType', where),\n    observations:\n      item.observations == null\n        ? []\n        : requireStrings(item.observations, 'observations', where),\n  };\n};\nconst toRelation = (item, index) => {\n  const where = `relations[${index}]`;\n  return {\n    from: requireText(item && item.from, 'from', where),\n    to: requireText(item && item.to, 'to', where),\n    relationType: requireText(item && item.relationType, 'relationType', where),\n  };\n};\nconst sameRelation = (left, right) =>\n  left.from === right.from &&\n  left.to === right.to &&\n  left.relationType === right.relationType;\n\nconst load = () => {\n  if (!safety.fs.exists(STORE)) return { entities: [], relations: [] };\n  let graph;\n  try {\n    graph = JSON.parse(safety.fs.readText(STORE));\n  } catch (e) {\n    throw new Error(`${STORE} is not valid JSON: ${e.message}`);\n  }\n  if (\n    graph == null ||\n    !Array.isArray(graph.entities) ||\n    !Array.isArray(graph.relations)\n  ) {\n    throw new Error(\n      `${STORE} must be an object with \"entities\" and \"relations\" arrays`\n    );\n  }\n  return graph;\n};\nconst save = (graph) =>\n  safety.fs.writeText(STORE, JSON.stringify(graph, null, 2) + '\\n');\nconst subgraph = (graph, keep) => {\n  const entities = graph.entities.filter(keep);\n  const names = new Set(entities.map((entity) => entity.name));\n  return {\n    entities,\n    relations: graph.relations.filter(\n      (relation) => names.has(relation.from) && names.has(relation.to)\n    ),\n  };\n};\n\nconst graph = load();\nswitch (op) {\n  case 'read_graph':\n    return graph;\n  case 'search_nodes': {\n    const needle = requireText(query, 'query', op).toLowerCase();\n    return subgraph(\n      graph,\n      (entity) =>\n        entity.name.toLowerCase().includes(needle) ||\n        entity.entityType.toLowerCase().includes(needle) ||\n        entity.observations.some((observation) =>\n          observation.toLowerCase().includes(needle)\n        )\n    );\n  }\n  case 'open_nodes': {\n    const wanted = new Set(\n      requireStrings(\n        requireList(names, 'names', '[\"entity name\", ...]'),\n        'names',\n        op\n      )\n    );\n    return subgraph(graph, (entity) => wanted.has(entity.name));\n  }\n  case 'create_entities': {\n    const incoming = requireList(\n      entities,\n      'entities',\n      '[{name, entityType, observations}]'\n    ).map(toEntity);\n    const known = new Set(graph.entities.map((entity) => entity.name));\n    const created = [];\n    for (const entity of incoming) {\n      if (known.has(entity.name)) continue;\n      known.add(entity.name);\n      created.push(entity);\n    }\n    graph.entities.push(...created);\n    save(graph);\n    return {\n      operation: op,\n      created,\n      skipped: incoming.length - created.length,\n    };\n  }\n  case 'create_relations': {\n    const incoming = requireList(\n      relations,\n      'relations',\n      '[{from, to, relationType}]'\n    ).map(toRelation);\n    const created = [];\n    for (const relation of incoming) {\n      if (\n        !graph.relations.some((existing) => sameRelation(existing, relation))\n      ) {\n        graph.relations.push(relation);\n        created.push(relation);\n      }\n    }\n    save(graph);\n    return {\n      operation: op,\n      created,\n      skipped: incoming.length - created.length,\n    };\n  }\n  case 'add_observations': {\n    const requests = requireList(\n      observations,\n      'observations',\n      '[{entityName, contents}]'\n    ).map((item, index) => ({\n      entityName: requireText(\n        item && item.entityName,\n        'entityName',\n        `observations[${index}]`\n      ),\n      contents: requireStrings(\n        item && item.contents,\n        'contents',\n        `observations[${index}]`\n      ),\n    }));\n    const results = requests.map((request) => {\n      const entity = graph.entities.find(\n        (candidate) => candidate.name === request.entityName\n      );\n      if (entity == null)\n        throw new Error(`Entity with name ${request.entityName} not found`);\n      const addedObservations = [];\n      for (const content of request.contents) {\n        if (\n          entity.observations.includes(content) ||\n          addedObservations.includes(content)\n        )\n          continue;\n        addedObservations.push(content);\n      }\n      entity.observations.push(...addedObservations);\n      return { entityName: request.entityName, addedObservations };\n    });\n    save(graph);\n    return { operation: op, results };\n  }\n  case 'delete_entities': {\n    const doomed = new Set(\n      requireStrings(\n        requireList(entityNames, 'entityNames', '[\"entity name\", ...]'),\n        'entityNames',\n        op\n      )\n    );\n    const entityCount = graph.entities.length;\n    const relationCount = graph.relations.length;\n    graph.entities = graph.entities.filter(\n      (entity) => !doomed.has(entity.name)\n    );\n    graph.relations = graph.relations.filter(\n      (relation) => !doomed.has(relation.from) && !doomed.has(relation.to)\n    );\n    save(graph);\n    return {\n      operation: op,\n      deletedEntities: entityCount - graph.entities.length,\n      deletedRelations: relationCount - graph.relations.length,\n    };\n  }\n  case 'delete_observations': {\n    const requests = requireList(\n      deletions,\n      'deletions',\n      '[{entityName, observations}]'\n    ).map((item, index) => ({\n      entityName: requireText(\n        item && item.entityName,\n        'entityName',\n        `deletions[${index}]`\n      ),\n      observations: requireStrings(\n        item && item.observations,\n        'observations',\n        `deletions[${index}]`\n      ),\n    }));\n    let deleted = 0;\n    for (const request of requests) {\n      const entity = graph.entities.find(\n        (candidate) => candidate.name === request.entityName\n      );\n      if (entity == null) continue;\n      const before = entity.observations.length;\n      entity.observations = entity.observations.filter(\n        (observation) => !request.observations.includes(observation)\n      );\n      deleted += before - entity.observations.length;\n    }\n    save(graph);\n    return { operation: op, deletedObservations: deleted };\n  }\n  default: {\n    const doomed = requireList(\n      relations,\n      'relations',\n      '[{from, to, relationType}]'\n    ).map(toRelation);\n    const before = graph.relations.length;\n    graph.relations = graph.relations.filter(\n      (relation) =>\n        !doomed.some((candidate) => sameRelation(candidate, relation))\n    );\n    save(graph);\n    return { operation: op, deletedRelations: before - graph.relations.length };\n  }\n}",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "AGENT",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "9f80b425-a01e-4c56-b0b2-e3614bea4994",
+    "name": "sequentialThinking",
+    "description": "Records one step of a structured, revisable chain of thought with the same inputs as the MCP sequentialthinking server: the thought text, its number, the estimated total, whether another thought follows, and optional revision (isRevision, revisesThought) and branching (branchFromThought, branchId) markers. It is stateless and keeps no history; it validates the step and returns it normalized, raising totalThoughts to thoughtNumber when the estimate was exceeded. Returns: { thought, thoughtNumber, totalThoughts, nextThoughtNeeded, isRevision, revisesThought, branchFromThought, branchId, needsMoreThoughts }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "thought",
+        "description": "The current thinking step",
+        "required": true,
+        "type": "STRING",
+        "testValue": "List the files that need changes before editing them."
+      },
+      {
+        "name": "thoughtNumber",
+        "description": "Number of this thought, starting at 1",
+        "required": true,
+        "type": "INTEGER",
+        "testValue": "1"
+      },
+      {
+        "name": "totalThoughts",
+        "description": "Current estimate of how many thoughts are needed (can change)",
+        "required": true,
+        "type": "INTEGER",
+        "testValue": "3"
+      },
+      {
+        "name": "nextThoughtNeeded",
+        "description": "Whether another thought step follows",
+        "required": true,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      },
+      {
+        "name": "isRevision",
+        "description": "Whether this thought revises an earlier one",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      },
+      {
+        "name": "revisesThought",
+        "description": "Number of the thought being revised (required when isRevision is true)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": ""
+      },
+      {
+        "name": "branchFromThought",
+        "description": "Thought number this branch starts from",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": ""
+      },
+      {
+        "name": "branchId",
+        "description": "Identifier of the branch (required with branchFromThought)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "needsMoreThoughts",
+        "description": "Set when the end was reached but more thoughts are needed",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "if (typeof thought !== 'string' || thought.trim() === '')\n  throw new Error('thought must be a non-empty string');\nconst requirePositive = (value, name) => {\n  if (!Number.isInteger(value) || value < 1)\n    throw new Error(`${name} must be an integer >= 1`);\n  return value;\n};\nrequirePositive(thoughtNumber, 'thoughtNumber');\nrequirePositive(totalThoughts, 'totalThoughts');\nif (typeof nextThoughtNeeded !== 'boolean')\n  throw new Error('nextThoughtNeeded must be true or false');\n\nconst revision = isRevision === true;\nif (revision) {\n  requirePositive(\n    revisesThought,\n    'revisesThought (required when isRevision is true)'\n  );\n  if (revisesThought >= thoughtNumber)\n    throw new Error(\n      'revisesThought must point to an earlier thought (less than thoughtNumber)'\n    );\n} else if (revisesThought != null) {\n  throw new Error('revisesThought is only valid when isRevision is true');\n}\n\nconst branchName = branchId == null ? '' : String(branchId).trim();\nif (branchFromThought != null) {\n  requirePositive(branchFromThought, 'branchFromThought');\n  if (branchFromThought >= thoughtNumber)\n    throw new Error(\n      'branchFromThought must point to an earlier thought (less than thoughtNumber)'\n    );\n  if (branchName === '')\n    throw new Error('branchId is required when branchFromThought is set');\n} else if (branchName !== '') {\n  throw new Error('branchId requires branchFromThought');\n}\n\nreturn {\n  thought,\n  thoughtNumber,\n  totalThoughts: Math.max(totalThoughts, thoughtNumber),\n  nextThoughtNeeded,\n  isRevision: revision,\n  revisesThought: revision ? revisesThought : null,\n  branchFromThought: branchFromThought == null ? null : branchFromThought,\n  branchId: branchName === '' ? null : branchName,\n  needsMoreThoughts: needsMoreThoughts === true,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "AGENT",
+    "tags": [],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "AGENT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  }
+]

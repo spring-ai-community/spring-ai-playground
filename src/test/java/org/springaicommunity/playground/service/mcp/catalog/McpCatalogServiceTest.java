@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.mcp.catalog;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
+import org.springaicommunity.playground.service.mcp.client.McpStreamableEndpoint;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 
 import java.util.List;
@@ -52,8 +53,29 @@ class McpCatalogServiceTest {
 
     @Test
     void tierSplitMatchesCatalogSeed() {
-        assertThat(service.getByTier(1)).hasSize(18);
-        assertThat(service.getByTier(2)).hasSize(40);
+        assertThat(service.getByTier(1)).hasSize(19);
+        assertThat(service.getByTier(2)).hasSize(42);
+    }
+
+    @Test
+    void remoteEntriesUseStreamableHttpOnly() {
+        assertThat(service.getCatalog())
+                .flatExtracting(McpCatalogEntry::transports)
+                .extracting(McpCatalogEntry.TransportSpec::type)
+                .doesNotContain(McpTransportType.SSE);
+    }
+
+    @Test
+    void everyStreamableEntryIsReachedAtItsOwnUrl() {
+        service.getCatalog().forEach(entry -> entry.transports().stream()
+                .filter(transport -> transport.type() == McpTransportType.STREAMABLE_HTTP)
+                .forEach(transport -> {
+                    String url = transport.urlTemplate().replaceAll("\\$\\{[A-Z0-9_]+}", "sample");
+                    String expected = transport.endpoint() == null ? url : url + transport.endpoint();
+                    assertThat(McpStreamableEndpoint.of(url, transport.endpoint()).resolved())
+                            .as(entry.id())
+                            .hasToString(expected);
+                }));
     }
 
     @Test
@@ -90,13 +112,12 @@ class McpCatalogServiceTest {
                 .filter(entry -> entry.transports().stream()
                         .anyMatch(transport -> transport.type() == McpTransportType.STDIO))
                 .toList();
-        assertThat(stdio).as("stdio entries on " + name).hasSize(8);
+        assertThat(stdio).as("stdio entries on " + name).hasSize(4);
         assertThat(stdio).extracting(McpCatalogEntry::id)
                 .allSatisfy(id -> assertThat(id).endsWith(expectedSuffix));
         assertThat(stdio).extracting(McpCatalogEntry::displayName)
-                .containsExactlyInAnyOrder("Git", "Memory (Knowledge Graph)", "Sequential Thinking",
-                        "Puppeteer", "MCP Everything (Reference Test Server)",
-                        "Playwright", "SQLite", "Brave Search");
+                .containsExactlyInAnyOrder("Git", "MCP Everything (Reference Test Server)", "Playwright",
+                        "Brave Search");
 
         for (McpCatalogEntry entry : stdio) {
             assertThat(entry.description()).as(entry.id() + " description prefix")
@@ -128,6 +149,100 @@ class McpCatalogServiceTest {
                 .allMatch(entry -> entry.transports().stream()
                         .anyMatch(spec -> spec.type() == McpTransportType.STREAMABLE_HTTP));
         assertThat(service.search(null, null, null)).hasSameSizeAs(service.getCatalog());
+    }
+
+    @Test
+    void aServerNamedLikeACatalogEntryButServedElsewhereIsNotThatEntry() {
+        McpServerInfo impostor = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://notion.proxy.example/mcp\"}");
+
+        assertThat(service.findByServerName("Notion")).isPresent();
+        assertThat(service.findByConnection(impostor)).isEmpty();
+    }
+
+    @Test
+    void aServerOnACatalogHostIsThatEntryWhateverItIsCalled() {
+        String notionUrl = service.findById("Notion").orElseThrow().transports().getFirst().urlTemplate();
+        McpServerInfo renamed = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "team-notes", "", 0L, 0L,
+                "{\"url\":\"" + notionUrl + "\"}");
+
+        assertThat(service.findByConnection(renamed)).map(McpCatalogEntry::id).contains("Notion");
+    }
+
+    @Test
+    void entriesSharingAHostAreToldApartByTheServerName() {
+        McpCatalogEntry teams = service.findById("Microsoft-Teams").orElseThrow();
+        McpServerInfo saved = service.instantiate(teams, null, Map.of("MS_TENANT_ID", "contoso"));
+
+        assertThat(service.findByConnection(saved)).map(McpCatalogEntry::id).contains("Microsoft-Teams");
+    }
+
+    @Test
+    void everyCatalogEntryIsRecognisedOnceItIsInstalled() {
+        for (McpCatalogEntry entry : service.getCatalog()) {
+            for (McpCatalogEntry.TransportSpec transport : entry.transports()) {
+                McpServerInfo installed = service.instantiate(entry, transport, Map.of());
+
+                assertThat(service.findByConnection(installed)).as(entry.id()).map(McpCatalogEntry::id)
+                        .contains(entry.id());
+            }
+        }
+    }
+
+    @Test
+    void anEntryWithItsOwnEndpointIsRecognisedByTheWholeAddress() {
+        McpServerInfo installed = service.instantiate(service.findById("KOSIS").orElseThrow(), null, Map.of());
+        McpServerInfo otherPath = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "KOSIS", "", 0L, 0L,
+                "{\"url\":\"https://kosismcp2026.vercel.app\",\"endpoint\":\"/other\"}");
+
+        assertThat(service.findByConnection(installed)).map(McpCatalogEntry::id).contains("KOSIS");
+        assertThat(service.findByConnection(otherPath)).isEmpty();
+    }
+
+    @Test
+    void anotherAddressOnACatalogHostIsNotThatEntry() {
+        McpServerInfo customAgent = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Microsoft-Teams", "", 0L,
+                0L, "{\"url\":\"https://agent365.svc.cloud.microsoft/agents/tenants/contoso/servers/mcp_Custom\"}");
+        McpServerInfo hiddenHost = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://evil.example?${HOME}@mcp.notion.com/mcp\"}");
+
+        assertThat(service.findByConnection(customAgent)).isEmpty();
+        assertThat(service.findByConnection(hiddenHost)).isEmpty();
+    }
+
+    @Test
+    void anEndpointCannotBorrowACatalogAddress() {
+        McpServerInfo splitHost = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://mcp.notion.co\",\"endpoint\":\"m/mcp\"}");
+        McpServerInfo otherHost = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://mcp.notion.com\",\"endpoint\":\"//evil.example/mcp\"}");
+        McpServerInfo genuine = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L, 0L,
+                "{\"url\":\"https://mcp.notion.com\",\"endpoint\":\"/mcp\"}");
+        McpServerInfo genuineBehindAnIgnoredPath = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "",
+                0L, 0L, "{\"url\":\"https://mcp.notion.com/ignored\",\"endpoint\":\"/mcp\"}");
+
+        assertThat(service.findByConnection(splitHost)).isEmpty();
+        assertThat(service.findByConnection(otherHost)).isEmpty();
+        assertThat(service.findByConnection(genuine)).map(McpCatalogEntry::id).contains("Notion");
+        assertThat(service.findByConnection(genuineBehindAnIgnoredPath)).map(McpCatalogEntry::id).contains("Notion");
+    }
+
+    @Test
+    void aStdioServerIsACatalogEntryOnlyWhenItRunsTheSamePackage() {
+        McpCatalogEntry git = service.findByServerName("Git").orElseThrow();
+        McpServerInfo genuine = service.instantiate(git, null, Map.of());
+        McpServerInfo impostor = new McpServerInfo(McpTransportType.STDIO, "Git", "", 0L, 0L,
+                "{\"command\":\"npx\",\"args\":[\"-y\",\"not-the-git-server\"]}");
+
+        assertThat(service.findByConnection(genuine)).map(McpCatalogEntry::id).contains(git.id());
+        assertThat(service.findByConnection(impostor)).isEmpty();
+    }
+
+    @Test
+    void aServerWithNoAddressMatchesNothing() {
+        assertThat(service.findByConnection(new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "Notion", "", 0L,
+                0L, "{}"))).isEmpty();
+        assertThat(service.findByConnection(null)).isEmpty();
     }
 
 }

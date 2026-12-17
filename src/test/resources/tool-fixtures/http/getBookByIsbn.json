@@ -1,0 +1,59 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://openlibrary\\.org/api/books\\?format=json&jscmd=data&bibkeys=ISBN%3A9780140328721$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "ISBN:9780140328721": {
+          "url": "http://openlibrary.org/books/OL7353617M/Fantastic_Mr._Fox",
+          "key": "/books/OL7353617M",
+          "title": "Fantastic Mr. Fox",
+          "authors": [
+            {
+              "url": "http://openlibrary.org/authors/OL34184A/Roald_Dahl",
+              "name": "Roald Dahl"
+            }
+          ],
+          "number_of_pages": 96,
+          "identifiers": {
+            "isbn_10": [
+              "0140328726"
+            ],
+            "isbn_13": [
+              "9780140328721"
+            ],
+            "openlibrary": [
+              "OL7353617M"
+            ]
+          },
+          "publishers": [
+            {
+              "name": "Puffin"
+            }
+          ],
+          "publish_date": "October 1, 1988",
+          "subjects": [
+            {
+              "name": "Animals",
+              "url": "https://openlibrary.org/subjects/animals"
+            },
+            {
+              "name": "Foxes",
+              "url": "https://openlibrary.org/subjects/foxes"
+            },
+            {
+              "name": "Children's fiction",
+              "url": "https://openlibrary.org/subjects/children%27s_fiction"
+            }
+          ],
+          "cover": {
+            "small": "https://covers.openlibrary.org/b/id/8739161-S.jpg",
+            "medium": "https://covers.openlibrary.org/b/id/8739161-M.jpg",
+            "large": "https://covers.openlibrary.org/b/id/8739161-L.jpg"
+          }
+        }
+      }
+    }
+  ]
+}

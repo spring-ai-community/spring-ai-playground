@@ -31,6 +31,7 @@ import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.vectorstore.RagPipeline;
 import org.springaicommunity.playground.service.vectorstore.RagPipelineService;
 import org.springaicommunity.playground.service.vectorstore.VectorStoreDocumentInfo;
@@ -82,7 +83,8 @@ public class VectorStoreDocumentView extends WorkspaceSidebar implements BeforeE
         this.documentListBox = new MultiSelectListBox<>();
         this.documentListBox.addClassName("custom-list-box");
         this.documentListBox.setWidthFull();
-        this.documentListBox.getStyle().set("overflow-x", "hidden").set("white-space", "nowrap");
+        this.documentListBox.addClassNames(LumoUtility.Whitespace.NOWRAP);
+        this.documentListBox.getStyle().set("overflow-x", "hidden");
         this.documentListBox.setRenderer(new ComponentRenderer<>(documentInfo -> {
             HorizontalLayout row = new HorizontalLayout();
             row.setAlignItems(Alignment.CENTER);
@@ -115,9 +117,8 @@ public class VectorStoreDocumentView extends WorkspaceSidebar implements BeforeE
         this.declaredProblems.removeAll();
         this.knowledgeLoader.problems().forEach((name, problem) -> {
             Span line = new Span("Declared in configuration, " + problem + ": " + name);
-            line.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-error-text-color)")
-                    .set("padding", "var(--lumo-space-xs) var(--lumo-space-m)");
+            line.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.ERROR);
+            line.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-m)");
             this.declaredProblems.add(line);
         });
     }
@@ -165,7 +166,7 @@ public class VectorStoreDocumentView extends WorkspaceSidebar implements BeforeE
 
         TextField descriptionTextField = new TextField("Description");
         descriptionTextField.setWidthFull();
-        descriptionTextField.setMaxLength(200);
+        descriptionTextField.setMaxLength(VectorStoreDocumentInfo.MAX_DESCRIPTION_LENGTH);
         descriptionTextField.setHelperText("Short note shown in pipeline document selection.");
         descriptionTextField.setValue(documentInfo.description() == null ? "" : documentInfo.description());
         dialogLayout.add(descriptionTextField);
@@ -173,7 +174,9 @@ public class VectorStoreDocumentView extends WorkspaceSidebar implements BeforeE
         Button saveButton = new Button("Save", e -> {
             String descValue = descriptionTextField.getValue();
             String description = descValue == null || descValue.isBlank() ? null : descValue.trim();
-            this.offlineEtlPipelineService.updateDocumentInfo(documentInfo, titleTextField.getValue(), description);
+            if (this.offlineEtlPipelineService.updateIndexedDocumentInfo(documentInfo.docInfoId(),
+                    titleTextField.getValue(), description).isEmpty())
+                VaadinUtils.showInfoNotification("This document was deleted elsewhere; nothing was saved");
             this.updateDocumentContent();
             dialog.close();
         });
@@ -205,14 +208,16 @@ public class VectorStoreDocumentView extends WorkspaceSidebar implements BeforeE
                     + scopedBy.stream().map(RagPipeline::name).collect(Collectors.joining(", "))
                     + ". Deleted documents stay in that scope but stop matching; edit or delete the pipeline "
                     + "separately.");
-            scopeWarning.getStyle().set("display", "block").set("margin-top", "0.5rem")
-                    .set("color", "var(--lumo-error-text-color)").set("font-size", "var(--lumo-font-size-s)");
+            scopeWarning.addClassNames(LumoUtility.Display.BLOCK,
+                    LumoUtility.TextColor.ERROR,
+                    LumoUtility.FontSize.SMALL);
+            scopeWarning.getStyle().set("margin-top", "0.5rem");
             dialog.add(scopeWarning);
         }
 
         Button deleteButton = new Button("Delete", e -> {
             for (VectorStoreDocumentInfo documentInfo : selectedItems)
-                this.offlineEtlPipelineService.deleteDocument(documentInfo.docInfoId());
+                this.offlineEtlPipelineService.deleteDocumentIfIndexed(documentInfo.docInfoId());
             this.updateDocumentContent();
             this.documentInfoChangeSupport.firePropertyChange(DOCUMENTS_DELETE_EVENT, null, selectedItems);
             dialog.close();

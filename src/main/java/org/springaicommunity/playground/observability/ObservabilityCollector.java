@@ -21,10 +21,14 @@ import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationView;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.handler.TracingObservationHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springaicommunity.playground.config.MdcIdentityFilter;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.service.chat.ChatService;
 import org.springaicommunity.playground.service.vectorstore.VectorStoreService;
 import org.springaicommunity.playground.service.identity.UserIdentityService;
@@ -66,15 +70,7 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
 
     private static final Logger logger = LoggerFactory.getLogger(ObservabilityCollector.class);
 
-    public static final String ROOT_SPAN_NAME = "spring.ai.chat.client";
-    public static final String CHAT_MODEL_SPAN_NAME = "gen_ai.client.operation";
-    public static final String TOOL_SPAN_NAME = "spring.ai.tool";
-    public static final String ADVISOR_SPAN_NAME = "spring.ai.advisor";
-    public static final String VECTOR_STORE_SPAN_NAME = "db.vector.client.operation";
-    public static final String TOOL_CALL_ID_ATTR = "spring.ai.tool.call.id";
-
     private static final int MIN_MODEL_ID_LENGTH = 3;
-    private static final String EMBEDDING_OPERATION = "embedding";
     private static final String CTX_START_NS = "obs.startNs";
     private static final String CTX_START_EPOCH_MS = "obs.startEpochMs";
     private static final String CTX_STOPPED = "obs.stopped";
@@ -129,8 +125,8 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         String name = context.getName();
         if (name == null) return false;
         return name.startsWith("spring.ai.")
-                || CHAT_MODEL_SPAN_NAME.equals(name)
-                || VECTOR_STORE_SPAN_NAME.equals(name);
+                || SpringObservationNames.MODEL_OPERATION.equals(name)
+                || SpringObservationNames.VECTOR_STORE_OPERATION.equals(name);
     }
 
     @Override
@@ -148,10 +144,10 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         Map<String, String> attrs = extractAttributes(context);
         Throwable err = context.getError();
         if (err != null) {
-            attrs.putIfAbsent("error.type", err.getClass().getSimpleName());
+            attrs.putIfAbsent(SemanticConventions.ERROR_TYPE, err.getClass().getSimpleName());
             String msg = err.getMessage();
             if (msg != null && !msg.isBlank()) {
-                attrs.putIfAbsent("error.message", msg.length() > 200 ? msg.substring(0, 200) : msg);
+                attrs.putIfAbsent(SemanticConventions.ERROR_MESSAGE, msg.length() > 200 ? msg.substring(0, 200) : msg);
             }
         }
         String traceId = (String) context.get(CTX_TRACE_ID);
@@ -184,7 +180,7 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
             return;
         }
 
-        if (TOOL_SPAN_NAME.equals(span.name()) && !active.containsKey(traceId)) {
+        if (SpringObservationNames.TOOL.equals(span.name()) && !active.containsKey(traceId)) {
             finalizedTraceIds.add(traceId);
             persistIfEnabled(buffer.add(lateSpanTrace(traceId, span)));
             return;
@@ -201,10 +197,10 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
     }
 
     private void recordVectorOperation(Observation.Context context, SpanRecord span) {
-        if (!VECTOR_STORE_SPAN_NAME.equals(span.name())) return;
+        if (!SpringObservationNames.VECTOR_STORE_OPERATION.equals(span.name())) return;
         Map<String, String> attributes = span.attributes();
         if (ToolIndexVectorObservationConvention.TOOL_INDEX_ROLE.equals(
-                attributes.get(ToolIndexVectorObservationConvention.STORE_ROLE_KEY))) {
+                attributes.get(PlaygroundConventions.VECTOR_STORE_ROLE))) {
             return;
         }
         Integer returnedDocuments = null;
@@ -222,9 +218,12 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         String conversationId = Optional.ofNullable(blankToNull(attributes.get("conversation.id")))
                 .or(() -> chatRoot.map(root -> (String) root.get(CTX_CONVERSATION_ID))).orElse(null);
         VectorOperationLog.VectorOperation operation = new VectorOperationLog.VectorOperation(
-                span.startEpochMs(), span.durationMs(), attributes.getOrDefault("db.operation.name", "?"),
-                attributes.getOrDefault("db.system", "unknown"), parseLong(attributes.get("db.vector.query.top_k")),
-                parseDouble(attributes.get("db.vector.query.similarity_threshold")), returnedDocuments,
+                span.startEpochMs(), span.durationMs(),
+                attributes.getOrDefault(SemanticConventions.DB_OPERATION_NAME, "?"),
+                attributes.getOrDefault(SpringObservationNames.DB_SYSTEM, "unknown"),
+                parseLong(attributes.get(SpringObservationNames.DB_VECTOR_QUERY_TOP_K)),
+                parseDouble(attributes.get(SpringObservationNames.DB_VECTOR_QUERY_SIMILARITY_THRESHOLD)),
+                returnedDocuments,
                 conversationId, !"OK".equals(span.status()));
         if (operation.isQuery()) chatRoot.ifPresent(root -> root.put(CTX_RETRIEVED, Boolean.TRUE));
         logger.debug("vector.op operation={} conversation={} insideChatTurn={}", operation.operation(),
@@ -249,7 +248,7 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         if (rootContext.get(CTX_RETRIEVED) != null) return true;
         Map<String, String> rootAttributes = rootSpan.attributes();
         String conversationId = rootAttributes.getOrDefault("conversation.id",
-                rootAttributes.get("spring.ai.chat.client.conversation.id"));
+                rootAttributes.get(SpringObservationNames.CHAT_CLIENT_CONVERSATION_ID));
         return this.vectorOperationLog.hasQueryFor(conversationId, rootSpan.startEpochMs(), rootEndEpochMs);
     }
 
@@ -280,21 +279,24 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         Set<String> toolNames = new LinkedHashSet<>();
         Set<String> serverNames = new LinkedHashSet<>();
         Map<String, String> a = span.attributes() == null ? Map.of() : span.attributes();
-        boolean toolSpan = TOOL_SPAN_NAME.equals(span.name());
+        boolean toolSpan = SpringObservationNames.TOOL.equals(span.name());
         if (toolSpan) {
             String toolName = toolNameOf(a);
             if (toolName != null && !toolName.isBlank()) toolNames.add(toolName);
-            String mcpServer = a.get("saip.mcp.server");
+            String mcpServer = a.get(PlaygroundConventions.MCP_SERVER);
             if (mcpServer != null && !mcpServer.isBlank()) serverNames.add(mcpServer);
         }
+        boolean modelCall = TraceBuilder.isChatModelCall(span);
         List<SpanRecord> spans = new ArrayList<>();
         spans.add(span);
         return new TraceRecord(traceId,
                 blankToNull(a.get("conversation.id")),
                 blankToNull(a.get("user_message.id")),
-                null, null,
+                modelCall ? TraceBuilder.nonSentinel(a.get(SpringObservationNames.GEN_AI_SYSTEM)) : null,
+                modelCall ? TraceBuilder.modelOf(a) : null,
                 span.startEpochMs(), span.durationMs(), errorStatusOf(span),
-                null, null, null, null,
+                null, null, null,
+                modelCall ? a.get(SemanticConventions.GEN_AI_RESPONSE_FINISH_REASONS) : null,
                 toolSpan, toolSpan ? 1 : 0, false,
                 blankToNull(a.get("user.id")), blankToNull(a.get("session.id")),
                 toolNames, serverNames,
@@ -321,8 +323,8 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
     }
 
     private static String toolNameOf(Map<String, String> attrs) {
-        String name = attrs.get("gen_ai.tool.name");
-        if (name == null || name.isBlank()) name = attrs.get("spring.ai.tool.definition.name");
+        String name = attrs.get(SemanticConventions.GEN_AI_TOOL_NAME);
+        if (name == null || name.isBlank()) name = attrs.get(SpringObservationNames.TOOL_DEFINITION_NAME);
         return name;
     }
 
@@ -356,6 +358,12 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         return "local-" + fallbackTraceCounter.incrementAndGet();
     }
 
+    private static Span observedSpan(Observation.Context context) {
+        TracingObservationHandler.TracingContext tracingContext =
+                context.get(TracingObservationHandler.TracingContext.class);
+        return tracingContext == null ? null : tracingContext.getSpan();
+    }
+
     private Optional<String> activeTraceOfConversation(String conversationId) {
         if (conversationId == null || conversationId.isBlank()) return Optional.empty();
         return active.values().stream()
@@ -369,8 +377,8 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
     }
 
     private static boolean isChatClient(Observation.Context context) {
-        return ROOT_SPAN_NAME.equals(context.getName())
-                || ROOT_SPAN_NAME.equals(context.getContextualName())
+        return SpringObservationNames.CHAT_CLIENT.equals(context.getName())
+                || SpringObservationNames.CHAT_CLIENT.equals(context.getContextualName())
                 || context.getClass().getName().endsWith("ChatClientObservationContext");
     }
 
@@ -427,8 +435,11 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         if (context.get(CTX_TRACE_ID) != null) {
             return;
         }
-        Tracer tracer = tracerProvider.getIfAvailable();
-        Span current = tracer == null ? null : tracer.currentSpan();
+        Span current = observedSpan(context);
+        if (current == null) {
+            Tracer tracer = tracerProvider.getIfAvailable();
+            current = tracer == null ? null : tracer.currentSpan();
+        }
         if (current != null) {
             context.put(CTX_TRACE_ID, current.context().traceId());
             context.put(CTX_SPAN_ID, current.context().spanId());
@@ -488,18 +499,21 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
             if (meta == null) return;
             String model = meta.getModel();
             if (model != null && !model.isBlank()) {
-                attrs.putIfAbsent("gen_ai.response.model", collapseRepeatedModelId(model));
+                attrs.putIfAbsent(SemanticConventions.GEN_AI_RESPONSE_MODEL, collapseRepeatedModelId(model));
             }
             Usage usage = meta.getUsage();
             if (usage != null) {
                 if (usage.getPromptTokens() != null) {
-                    attrs.putIfAbsent("gen_ai.usage.input_tokens", usage.getPromptTokens().toString());
+                    attrs.putIfAbsent(SemanticConventions.GEN_AI_USAGE_INPUT_TOKENS,
+                            usage.getPromptTokens().toString());
                 }
                 if (usage.getCompletionTokens() != null) {
-                    attrs.putIfAbsent("gen_ai.usage.output_tokens", usage.getCompletionTokens().toString());
+                    attrs.putIfAbsent(SemanticConventions.GEN_AI_USAGE_OUTPUT_TOKENS,
+                            usage.getCompletionTokens().toString());
                 }
                 if (usage.getTotalTokens() != null) {
-                    attrs.putIfAbsent("gen_ai.usage.total_tokens", usage.getTotalTokens().toString());
+                    attrs.putIfAbsent(SpringObservationNames.GEN_AI_USAGE_TOTAL_TOKENS,
+                            usage.getTotalTokens().toString());
                 }
             }
         } catch (Exception e) {
@@ -516,20 +530,21 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
             Prompt prompt = cmoc.getRequest();
             if (prompt != null && prompt.getInstructions() != null) {
                 List<Message> messages = prompt.getInstructions();
-                attrs.putIfAbsent("gen_ai.prompt.count", String.valueOf(messages.size()));
+                attrs.putIfAbsent(SemanticConventions.GEN_AI_PROMPT_COUNT, String.valueOf(messages.size()));
                 int captureCount = Math.min(messages.size(), maxMessages);
                 if (captureCount < messages.size()) {
-                    attrs.putIfAbsent("gen_ai.prompt.truncated_messages",
+                    attrs.putIfAbsent(SemanticConventions.GEN_AI_PROMPT_TRUNCATED_MESSAGES,
                             String.valueOf(messages.size() - captureCount));
                 }
                 for (int i = 0; i < captureCount; i++) {
                     Message m = messages.get(i);
                     if (m == null) continue;
                     String role = roleOf(m.getMessageType());
-                    attrs.putIfAbsent("gen_ai.prompt." + i + ".role", role);
+                    attrs.putIfAbsent(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".role", role);
                     String text = m.getText();
                     if (text != null && !text.isEmpty()) {
-                        attrs.putIfAbsent("gen_ai.prompt." + i + ".content", truncate(text, max));
+                        attrs.putIfAbsent(SemanticConventions.GEN_AI_PROMPT_PREFIX + i + ".content",
+                                truncate(text, max));
                     }
                 }
             }
@@ -539,17 +554,17 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
                 if (result != null) {
                     AssistantMessage out = result.getOutput();
                     if (out != null) {
-                        attrs.putIfAbsent("gen_ai.completion.0.role", "assistant");
+                        attrs.putIfAbsent(SemanticConventions.GEN_AI_COMPLETION_ROLE, "assistant");
                         String text = out.getText();
                         if (text != null && !text.isEmpty()) {
-                            attrs.putIfAbsent("gen_ai.completion.0.content", truncate(text, max));
+                            attrs.putIfAbsent(SemanticConventions.GEN_AI_COMPLETION_CONTENT, truncate(text, max));
                         }
                         if (out.hasToolCalls()) {
                             String calls = out.getToolCalls().stream()
                                     .limit(8)
                                     .map(tc -> tc.name() + "(" + truncate(tc.arguments(), 256) + ")")
                                     .collect(Collectors.joining(" · "));
-                            attrs.putIfAbsent("gen_ai.completion.0.tool_calls", calls);
+                            attrs.putIfAbsent(SemanticConventions.GEN_AI_COMPLETION_TOOL_CALLS, calls);
                         }
                     }
                 }
@@ -624,7 +639,7 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         synchronized TraceRecord finalizeTrace(SpanRecord rootSpan, boolean retrievedDuringTrace) {
             Map<String, String> rootAttrs = rootSpan.attributes();
             String conversationId = rootAttrs.getOrDefault("conversation.id",
-                    rootAttrs.get("spring.ai.chat.client.conversation.id"));
+                    rootAttrs.get(SpringObservationNames.CHAT_CLIENT_CONVERSATION_ID));
             String userMessageId = rootAttrs.get("user_message.id");
             String userId = rootAttrs.get("user.id");
             String sessionId = rootAttrs.get("session.id");
@@ -645,28 +660,24 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
 
             for (SpanRecord s : spans) {
                 Map<String, String> a = s.attributes();
-                if (isChatModelCall(s) || ROOT_SPAN_NAME.equals(s.name())) {
-                    if (provider == null) provider = nonSentinel(a.get("gen_ai.system"));
-                    if (model == null) {
-                        String responseModel = collapseRepeatedModelId(nonSentinel(a.get("gen_ai.response.model")));
-                        String requestModel = nonSentinel(a.get("gen_ai.request.model"));
-                        model = TraceRecord.firstNonBlank(responseModel, requestModel);
-                    }
+                if (isChatModelCall(s) || SpringObservationNames.CHAT_CLIENT.equals(s.name())) {
+                    if (model == null) model = modelOf(a);
                     if (isChatModelCall(s)) {
-                        inputTokens = sumLong(inputTokens, a.get("gen_ai.usage.input_tokens"));
-                        outputTokens = sumLong(outputTokens, a.get("gen_ai.usage.output_tokens"));
-                        totalTokens = sumLong(totalTokens, a.get("gen_ai.usage.total_tokens"));
+                        if (provider == null) provider = nonSentinel(a.get(SpringObservationNames.GEN_AI_SYSTEM));
+                        inputTokens = sumLong(inputTokens, a.get(SemanticConventions.GEN_AI_USAGE_INPUT_TOKENS));
+                        outputTokens = sumLong(outputTokens, a.get(SemanticConventions.GEN_AI_USAGE_OUTPUT_TOKENS));
+                        totalTokens = sumLong(totalTokens, a.get(SpringObservationNames.GEN_AI_USAGE_TOTAL_TOKENS));
                     } else if (s == rootSpan) {
-                        turnInputTokens = sumLong(null, a.get("gen_ai.usage.input_tokens"));
-                        turnOutputTokens = sumLong(null, a.get("gen_ai.usage.output_tokens"));
-                        turnTotalTokens = sumLong(null, a.get("gen_ai.usage.total_tokens"));
+                        turnInputTokens = sumLong(null, a.get(SemanticConventions.GEN_AI_USAGE_INPUT_TOKENS));
+                        turnOutputTokens = sumLong(null, a.get(SemanticConventions.GEN_AI_USAGE_OUTPUT_TOKENS));
+                        turnTotalTokens = sumLong(null, a.get(SpringObservationNames.GEN_AI_USAGE_TOTAL_TOKENS));
                     }
-                    if (finishReason == null) finishReason = a.get("gen_ai.response.finish_reasons");
-                } else if (TOOL_SPAN_NAME.equals(s.name())) {
+                    if (finishReason == null) finishReason = a.get(SemanticConventions.GEN_AI_RESPONSE_FINISH_REASONS);
+                } else if (SpringObservationNames.TOOL.equals(s.name())) {
                     toolCallCount++;
                     String toolName = toolNameOf(a);
                     if (toolName != null && !toolName.isBlank()) toolNames.add(toolName);
-                    String mcpServer = a.get("saip.mcp.server");
+                    String mcpServer = a.get(PlaygroundConventions.MCP_SERVER);
                     if (mcpServer != null && !mcpServer.isBlank()) serverNames.add(mcpServer);
                 } else if (isDocumentStoreOperation(s)) {
                     hasRag = true;
@@ -706,14 +717,22 @@ public class ObservabilityCollector implements ObservationHandler<Observation.Co
         }
 
         private static boolean isChatModelCall(SpanRecord span) {
-            return CHAT_MODEL_SPAN_NAME.equals(span.name())
-                    && !EMBEDDING_OPERATION.equals(span.attributes().get("gen_ai.operation.name"));
+            return SpringObservationNames.MODEL_OPERATION.equals(span.name())
+                    && !SemanticConventions.OPERATION_EMBEDDINGS.equals(
+                            SemanticConventions.operationName(
+                                    span.attributes().get(SemanticConventions.GEN_AI_OPERATION_NAME)));
         }
 
         private static boolean isDocumentStoreOperation(SpanRecord span) {
-            return VECTOR_STORE_SPAN_NAME.equals(span.name())
+            return SpringObservationNames.VECTOR_STORE_OPERATION.equals(span.name())
                     && !ToolIndexVectorObservationConvention.TOOL_INDEX_ROLE.equals(
-                            span.attributes().get(ToolIndexVectorObservationConvention.STORE_ROLE_KEY));
+                            span.attributes().get(PlaygroundConventions.VECTOR_STORE_ROLE));
+        }
+
+        private static String modelOf(Map<String, String> attributes) {
+            return TraceRecord.firstNonBlank(
+                    collapseRepeatedModelId(nonSentinel(attributes.get(SemanticConventions.GEN_AI_RESPONSE_MODEL))),
+                    nonSentinel(attributes.get(SemanticConventions.GEN_AI_REQUEST_MODEL)));
         }
 
         private static String nonSentinel(String s) {

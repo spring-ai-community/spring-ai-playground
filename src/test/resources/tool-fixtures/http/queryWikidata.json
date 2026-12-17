@@ -1,0 +1,171 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://query\\.wikidata\\.org/sparql\\?query=SELECT%20%3FitemLabel%20.*BIND\\(wd%3AQ42%20AS%20%3Fitem\\)",
+      "status": 200,
+      "contentType": "application/sparql-results+json;charset=utf-8",
+      "json": {
+        "head": {
+          "vars": [
+            "itemLabel",
+            "itemDescription",
+            "prop",
+            "propLabel",
+            "value",
+            "valueLabel"
+          ]
+        },
+        "results": {
+          "bindings": [
+            {
+              "itemLabel": {
+                "type": "literal",
+                "value": "Douglas Adams",
+                "xml:lang": "en"
+              },
+              "itemDescription": {
+                "type": "literal",
+                "value": "English writer and humorist (1952–2001)",
+                "xml:lang": "en"
+              },
+              "prop": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/P31"
+              },
+              "propLabel": {
+                "type": "literal",
+                "value": "instance of",
+                "xml:lang": "en"
+              },
+              "value": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/Q5"
+              },
+              "valueLabel": {
+                "type": "literal",
+                "value": "human",
+                "xml:lang": "en"
+              }
+            },
+            {
+              "itemLabel": {
+                "type": "literal",
+                "value": "Douglas Adams",
+                "xml:lang": "en"
+              },
+              "itemDescription": {
+                "type": "literal",
+                "value": "English writer and humorist (1952–2001)",
+                "xml:lang": "en"
+              },
+              "prop": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/P21"
+              },
+              "propLabel": {
+                "type": "literal",
+                "value": "sex or gender",
+                "xml:lang": "en"
+              },
+              "value": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/Q6581097"
+              },
+              "valueLabel": {
+                "type": "literal",
+                "value": "male",
+                "xml:lang": "en"
+              }
+            },
+            {
+              "itemLabel": {
+                "type": "literal",
+                "value": "Douglas Adams",
+                "xml:lang": "en"
+              },
+              "itemDescription": {
+                "type": "literal",
+                "value": "English writer and humorist (1952–2001)",
+                "xml:lang": "en"
+              },
+              "prop": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/P106"
+              },
+              "propLabel": {
+                "type": "literal",
+                "value": "occupation",
+                "xml:lang": "en"
+              },
+              "value": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/Q36180"
+              },
+              "valueLabel": {
+                "type": "literal",
+                "value": "writer",
+                "xml:lang": "en"
+              }
+            },
+            {
+              "itemLabel": {
+                "type": "literal",
+                "value": "Douglas Adams",
+                "xml:lang": "en"
+              },
+              "itemDescription": {
+                "type": "literal",
+                "value": "English writer and humorist (1952–2001)",
+                "xml:lang": "en"
+              },
+              "prop": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/P106"
+              },
+              "propLabel": {
+                "type": "literal",
+                "value": "occupation",
+                "xml:lang": "en"
+              },
+              "value": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/Q28389"
+              },
+              "valueLabel": {
+                "type": "literal",
+                "value": "screenwriter",
+                "xml:lang": "en"
+              }
+            },
+            {
+              "itemLabel": {
+                "type": "literal",
+                "value": "Douglas Adams",
+                "xml:lang": "en"
+              },
+              "itemDescription": {
+                "type": "literal",
+                "value": "English writer and humorist (1952–2001)",
+                "xml:lang": "en"
+              },
+              "prop": {
+                "type": "uri",
+                "value": "http://www.wikidata.org/entity/P569"
+              },
+              "propLabel": {
+                "type": "literal",
+                "value": "date of birth",
+                "xml:lang": "en"
+              },
+              "value": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                "type": "literal",
+                "value": "1952-03-11T00:00:00Z"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

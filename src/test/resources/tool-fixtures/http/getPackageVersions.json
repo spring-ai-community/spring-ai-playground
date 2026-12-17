@@ -1,0 +1,62 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://crates\\.io/api/v1/crates/serde$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "crate": {
+          "id": "serde",
+          "name": "serde",
+          "max_version": "1.0.228",
+          "max_stable_version": "1.0.228",
+          "newest_version": "1.0.228",
+          "downloads": 612345678,
+          "repository": "https://github.com/serde-rs/serde"
+        },
+        "versions": [
+          {
+            "id": 1650001,
+            "crate": "serde",
+            "num": "1.0.227",
+            "created_at": "2025-09-25T18:02:11.214Z",
+            "yanked": false
+          },
+          {
+            "id": 1650100,
+            "crate": "serde",
+            "num": "1.0.228",
+            "created_at": "2025-09-27T16:51:35.120Z",
+            "yanked": false
+          },
+          {
+            "id": 1201001,
+            "crate": "serde",
+            "num": "1.0.0-rc3",
+            "created_at": "2017-04-18T05:12:01.000Z",
+            "yanked": false
+          },
+          {
+            "id": 1200001,
+            "crate": "serde",
+            "num": "0.9.15",
+            "created_at": "2017-04-11T22:41:20.000Z",
+            "yanked": false
+          }
+        ],
+        "keywords": [
+          {
+            "id": "serde",
+            "keyword": "serde"
+          }
+        ],
+        "categories": [
+          {
+            "id": "encoding",
+            "category": "Encoding"
+          }
+        ]
+      }
+    }
+  ]
+}

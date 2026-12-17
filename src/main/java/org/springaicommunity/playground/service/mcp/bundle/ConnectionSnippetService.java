@@ -15,16 +15,13 @@
  */
 package org.springaicommunity.playground.service.mcp.bundle;
 
-import org.springaicommunity.playground.service.PersistenceServiceInterface;
+import org.springaicommunity.playground.service.mcp.connect.AddToAiProperties;
+import org.springaicommunity.playground.service.mcp.connect.AddToAiTarget;
 import org.springframework.stereotype.Service;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -35,62 +32,49 @@ public class ConnectionSnippetService {
 
     public record Snippet(String label, String content, ContentKind kind) {}
 
-    public record DeepLink(String client, String url) {}
+    private final AddToAiProperties addToAiProperties;
+
+    public ConnectionSnippetService(AddToAiProperties addToAiProperties) {
+        this.addToAiProperties = addToAiProperties;
+    }
+
+    public AddToAiTarget addToAiTarget(BundleManifest manifest, DeployTarget target, int hostPort,
+            Optional<String> authToken) {
+        Optional<String> bearerToken = authToken.filter(token -> !token.isBlank());
+        return new AddToAiTarget(manifest.server().name(), mcpUrl(target, hostPort), bearerToken,
+                bearerToken.isPresent(), false, this.addToAiProperties.appIconsEnabled());
+    }
 
     public static String mcpUrl(DeployTarget target, int hostPort) {
         return target.endpointUrl(hostPort) + "/mcp";
     }
 
     public String publishSteps(BundleRegistryService.BundleEntry entry, DeployTarget target) {
+        return publishSteps(entry, target, isWindows(System.getProperty("os.name")));
+    }
+
+    String publishSteps(BundleRegistryService.BundleEntry entry, DeployTarget target, boolean powerShell) {
         String registryImage = BundleArtifactWriter.registryImage(entry.manifest());
         String docker = dockerCommand(target);
-        return docker + " compose -f " + entry.dir().resolve("compose.yaml") + " build\n"
-                + docker + " tag " + BundleArtifactWriter.localImage(entry.manifest()) + " " + registryImage + "\n"
+        return "cd " + shellQuote(entry.dir().toString(), powerShell) + "\n"
+                + docker + " " + BundleArtifactWriter.registryBuildArguments(entry.manifest()) + " .\n"
                 + docker + " push " + registryImage + "\n"
                 + "mcp-publisher login github\n"
                 + "mcp-publisher publish";
     }
 
+    static String shellQuote(String value, boolean powerShell) {
+        return powerShell
+                ? "'" + value.replace("'", "''") + "'"
+                : "'" + value.replace("'", "'\\''") + "'";
+    }
+
+    private static boolean isWindows(String osName) {
+        return osName != null && osName.toLowerCase(Locale.ROOT).contains("win");
+    }
+
     private static String dockerCommand(DeployTarget target) {
         return String.join(" ", Stream.concat(Stream.of("docker"), target.cliArguments().stream()).toList());
-    }
-
-    public List<DeepLink> deepLinksFor(BundleManifest manifest, DeployTarget target, int hostPort,
-            Optional<String> authToken) {
-        String name = manifest.server().name();
-        Map<String, Object> config = clientConfig(mcpUrl(target, hostPort), authToken);
-        String cursor = "cursor://anysphere.cursor-deeplink/mcp/install?name=" + urlEncode(name)
-                + "&config=" + Base64.getEncoder().encodeToString(toJson(config).getBytes(StandardCharsets.UTF_8));
-        String vsCode = "vscode:mcp/install?" + uriComponent(toJson(namedConfig(name, config)));
-        return List.of(new DeepLink("Cursor", cursor), new DeepLink("VS Code", vsCode));
-    }
-
-    private static Map<String, Object> clientConfig(String url, Optional<String> authToken) {
-        Map<String, Object> config = new LinkedHashMap<>();
-        config.put("type", "http");
-        config.put("url", url);
-        authToken.ifPresent(token ->
-                config.put("headers", Map.of("Authorization", "Bearer " + token)));
-        return config;
-    }
-
-    private static Map<String, Object> namedConfig(String name, Map<String, Object> config) {
-        Map<String, Object> named = new LinkedHashMap<>();
-        named.put("name", name);
-        named.putAll(config);
-        return named;
-    }
-
-    private static String toJson(Map<String, Object> value) {
-        return PersistenceServiceInterface.OBJECT_MAPPER.writeValueAsString(value);
-    }
-
-    private static String urlEncode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
-    }
-
-    private static String uriComponent(String value) {
-        return urlEncode(value).replace("+", "%20");
     }
 
     public List<Snippet> snippetsFor(BundleManifest manifest, DeployTarget target, int hostPort,

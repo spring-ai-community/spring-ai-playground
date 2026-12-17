@@ -19,24 +19,34 @@ import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.mcp.ToolContextToMcpMetaConverter;
 import org.springframework.ai.tool.ToolCallbackProvider;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 public class McpSyncClientOps implements McpClientOps {
 
     private final McpSyncClient mcpSyncClient;
+    private final UnaryOperator<Map<String, Object>> requestMeta;
 
-    public McpSyncClientOps(McpSyncClient mcpSyncClient) {
+    public McpSyncClientOps(McpSyncClient mcpSyncClient, UnaryOperator<Map<String, Object>> requestMeta) {
         this.mcpSyncClient = mcpSyncClient;
+        this.requestMeta = requestMeta;
     }
 
     @Override
     public Object ping() {return mcpSyncClient.ping();}
 
     @Override
-    public void close() {mcpSyncClient.close();}
+    public void close() {
+        try {
+            mcpSyncClient.closeGracefully();
+        } finally {
+            mcpSyncClient.close();
+        }
+    }
 
     @Override
     public ServerCapabilities capabilities() {return mcpSyncClient.getServerCapabilities();}
@@ -46,8 +56,8 @@ public class McpSyncClientOps implements McpClientOps {
 
     @Override
     public McpSchema.CallToolResult callTool(String name, Map<String, Object> args, Map<String, Object> meta) {
-        return mcpSyncClient.callTool(
-                McpSchema.CallToolRequest.builder().name(name).arguments(args).meta(meta).build());
+        return mcpSyncClient.callTool(McpSchema.CallToolRequest.builder().name(name).arguments(args)
+                .meta(this.requestMeta.apply(meta)).build());
     }
 
     @Override
@@ -82,6 +92,9 @@ public class McpSyncClientOps implements McpClientOps {
 
     @Override
     public ToolCallbackProvider toolCallbackProvider() {
-        return new SyncMcpToolCallbackProvider(mcpSyncClient);
+        return SyncMcpToolCallbackProvider.builder().mcpClients(mcpSyncClient)
+                .toolContextToMcpMetaConverter(toolContext -> this.requestMeta.apply(
+                        ToolContextToMcpMetaConverter.defaultConverter().convert(toolContext)))
+                .build();
     }
 }

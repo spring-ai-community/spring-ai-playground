@@ -2,10 +2,10 @@
   {
     "toolId": "e6166c9e-2675-5c31-8fd0-4f9f7fcc1f8b",
     "name": "listAllowedDirectories",
-    "description": "Reports which directories the filesystem tools may touch: the readable roots (your home directory and the app's spring-ai-playground folder - anything under them can be read) and the single working directory for this chat (the only writable location, where relative paths resolve). Files the user uploads are saved under the working directory's uploads/ subfolder, so after calling this you can listDir the working directory or its uploads/ folder to see the files already there, then readTextFile one to re-process it. Call this first to learn the absolute paths. Takes no arguments. Uses safety.fs.readRoots()/workspace().",
+    "description": "Reports which directories the filesystem tools may touch: the readable roots (your home directory, plus the working directory if you moved it elsewhere - anything under them can be read) and the single working directory for this chat (the only writable location, where relative paths resolve). Files the user uploads are saved under the working directory's uploads/ subfolder, so after calling this you can listDir the working directory or its uploads/ folder to see the files already there, then readTextFile one to re-process it. Call this first to learn the absolute paths. Takes no arguments. Uses safety.fs.readRoots()/workspace().",
     "staticVariables": [],
     "params": [],
-    "code": "/**\n * Reports the filesystem boundaries these tools operate within.\n *\n * - readRoots         — absolute roots that may be READ (recursively).\n * - workingDirectory  — the single writable dir; relative paths resolve here.\n *\n * Uses host helpers: safety.fs.readRoots, safety.fs.workspace.\n */\n\nreturn {\n  readRoots: Array.from(safety.fs.readRoots()),\n  workingDirectory: safety.fs.workspace(),\n};\n",
+    "code": "/**\n * Reports the filesystem boundaries these tools operate within.\n *\n * - readRoots         — absolute roots that may be READ (recursively).\n * - workingDirectory  — the single writable dir; relative paths resolve here.\n *\n * Uses host helpers: safety.fs.readRoots, safety.fs.workspace.\n */\n\nreturn {\n  readRoots: Array.from(safety.fs.readRoots()),\n  workingDirectory: safety.fs.workspace(),\n};",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -54,18 +54,25 @@
   {
     "toolId": "79342039-cc07-5abd-81c4-81122bc08f50",
     "name": "readTextFile",
-    "description": "Reads a UTF-8 text file from disk and returns its full contents as a string. Works on any text file — Markdown, JSON, CSV, source code, .txt, and so on (not binary); choose which file with `path`.\n\nA relative path resolves under the working directory; an absolute path is allowed anywhere under a readable root (the user's home directory by default). Call listAllowedDirectories first to learn the working directory and readable roots. Uses safety.fs.readText().",
+    "description": "Reads a text file from disk and returns its full contents as a string. Works on any text file: Markdown, JSON, CSV, source code, .txt, and so on (not binary); choose which file with `path`. UTF-8 by default; set `encoding` for legacy files, for example 'auto' to detect the charset or 'CP949' / 'EUC-KR' for Korean public-data CSVs.\n\nA relative path resolves under the working directory; an absolute path is allowed anywhere under a readable root (the user's home directory by default). Call listAllowedDirectories first to learn the working directory and readable roots. Uses safety.fs.readText().",
     "staticVariables": [],
     "params": [
       {
         "name": "path",
-        "description": "The file to read, INCLUDING its extension — e.g. `README.md`, `package.json`, or an absolute path like `/Users/you/Documents/report.md`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "description": "The file to read, INCLUDING its extension, e.g. `README.md`, `package.json`, or an absolute path like `/Users/you/Documents/report.md`. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
         "required": true,
         "type": "STRING",
         "testValue": "README.md"
+      },
+      {
+        "name": "encoding",
+        "description": "Character encoding of the file: utf-8 (default), auto (detect), CP949, MS949, EUC-KR, ISO-8859-1, Shift_JIS or any Java charset name. Undecodable bytes become U+FFFD except in the default strict UTF-8 mode.",
+        "required": false,
+        "type": "STRING",
+        "testValue": "auto"
       }
     ],
-    "code": "/**\n * Reads a UTF-8 text file inside the playground's FS base directory.\n *\n * Path is resolved RELATIVE to the base path (which is set via\n * `spring.ai.playground.tool-studio.fs.base-path`,\n * defaulting to the user's home directory). Anything attempting\n * to escape the base (e.g. `../`) is rejected by safety.fs.\n *\n * Uses host helper: safety.fs.readText.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.readText(path);\n",
+    "code": "/**\n * Reads a text file (UTF-8 unless `encoding` is given).\n *\n * A relative path resolves under the working directory; an absolute path must sit under a\n * readable root (call listAllowedDirectories). Anything else is rejected by safety.fs.\n *\n * Uses host helper: safety.fs.readText.\n */\n\nif (path == null || path === '') throw new Error('path required');\nconst charset = typeof encoding === 'undefined' ? null : encoding;\nif (charset == null || charset === '') return safety.fs.readText(path);\nif (typeof charset !== 'string')\n  throw new Error('encoding must be a string such as utf-8, auto or CP949');\nreturn safety.fs.readText(path, charset);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -125,7 +132,7 @@
         "testValue": "."
       }
     ],
-    "code": "/**\n * Lists immediate entries (files + directories) of a directory.\n *\n * Returned as an array of leaf names — no recursion, no full paths.\n * Use `findFiles` for recursive globbing.\n *\n * Uses host helper: safety.fs.list.\n */\n\nconst target = (dir == null || dir === '') ? '.' : dir;\nreturn safety.fs.list(target);\n",
+    "code": "/**\n * Lists immediate entries (files + directories) of a directory.\n *\n * Returns working-directory entries as relative paths and entries elsewhere under a readable root\n * as absolute paths. No recursion.\n * Use `findFiles` for recursive globbing.\n *\n * Uses host helper: safety.fs.list.\n */\n\nconst target = dir == null || dir === '' ? '.' : dir;\nreturn safety.fs.list(target);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -185,7 +192,7 @@
         "testValue": "README.md"
       }
     ],
-    "code": "/**\n * Returns { size, mtime, directory } for a path inside the FS base.\n *\n * - size       — file size in bytes (0 for directories).\n * - mtime      — ISO timestamp of last modification.\n * - directory  — true if the path is a directory.\n *\n * Uses host helper: safety.fs.stat.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.stat(path);\n",
+    "code": "/**\n * Returns { size, mtime, directory } for a path inside the FS base.\n *\n * - size       — file size in bytes (0 for directories).\n * - mtime      — last modification time in epoch milliseconds.\n * - directory  — true if the path is a directory.\n *\n * Uses host helper: safety.fs.stat.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.stat(path);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -245,7 +252,7 @@
         "testValue": "README.md"
       }
     ],
-    "code": "/**\n * Counts lines in a UTF-8 text file inside the FS base.\n *\n * Uses host helper: safety.fs.lineCount.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.lineCount(path);\n",
+    "code": "/**\n * Counts lines in a UTF-8 text file inside the FS base.\n *\n * Uses host helper: safety.fs.lineCount.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.lineCount(path);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -319,7 +326,7 @@
         "testValue": "10"
       }
     ],
-    "code": "/**\n * Returns lines [start, end) from a UTF-8 text file (Python-slice semantics).\n *\n * - `start` is 0-based and inclusive.\n * - `end`   is 0-based and exclusive.\n * - Negative values count from the end: -1 == size - 1.\n * - Missing `start` / `end` defaults to the file's full range.\n *\n * Uses host helper: safety.fs.slice.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.slice(path, start, end);\n",
+    "code": "/**\n * Returns lines [start, end) from a UTF-8 text file (Python-slice semantics).\n *\n * - `start` is 0-based and inclusive.\n * - `end`   is 0-based and exclusive.\n * - Negative values count from the end: -1 == size - 1.\n * - Missing `start` / `end` defaults to the file's full range.\n *\n * Uses host helper: safety.fs.slice.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.slice(path, start, end);",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -407,7 +414,7 @@
         "testValue": "false"
       }
     ],
-    "code": "/**\n * Sorts a file's lines and returns them as an array.\n *\n * Options:\n *   reverse           — descending order\n *   numeric           — numeric comparison (otherwise lexical)\n *   caseInsensitive   — compare lowercased\n *   unique            — drop duplicates\n *\n * Uses host helper: safety.fs.sort.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.sort(path, {\n  reverse: !!reverse,\n  numeric: !!numeric,\n  caseInsensitive: !!caseInsensitive,\n  unique: !!unique,\n});\n",
+    "code": "/**\n * Sorts a file's lines and returns them as an array.\n *\n * Options:\n *   reverse           — descending order\n *   numeric           — numeric comparison (otherwise lexical)\n *   caseInsensitive   — compare lowercased\n *   unique            — drop duplicates\n *\n * Uses host helper: safety.fs.sort.\n */\n\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.sort(path, {\n  reverse: !!reverse,\n  numeric: !!numeric,\n  caseInsensitive: !!caseInsensitive,\n  unique: !!unique,\n});",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -456,12 +463,12 @@
   {
     "toolId": "4dd31bd3-800e-5a82-8287-caf78f97fa2a",
     "name": "grepFile",
-    "description": "Searches a UTF-8 text file for lines matching a JavaScript regex. Returns an array of matching lines (optionally numbered). Uses safety.fs.grep().",
+    "description": "Searches a UTF-8 text file for lines matching a regex (Java syntax). Returns an array of matching lines (optionally numbered). Uses safety.fs.grep().",
     "staticVariables": [],
     "params": [
       {
         "name": "pattern",
-        "description": "Regex pattern (JavaScript flavour)",
+        "description": "Regex pattern (Java syntax)",
         "required": true,
         "type": "STRING",
         "testValue": "TODO|FIXME"
@@ -489,13 +496,13 @@
       },
       {
         "name": "limit",
-        "description": "Max matches to return (0 = no limit)",
+        "description": "Max matches to return (0 = default cap of 10000)",
         "required": false,
         "type": "INTEGER",
         "testValue": "100"
       }
     ],
-    "code": "/**\n * Greps a file's lines against a regex and returns the hits.\n *\n * Result is an array of matching lines. With `numbered=true` each entry\n * is prefixed by its 1-based line number, e.g. \"42: TODO fix this\".\n *\n * Uses host helper: safety.fs.grep.\n */\n\nif (pattern == null || pattern === '') throw new Error('pattern required');\nif (path == null || path === '')       throw new Error('path required');\nreturn safety.fs.grep(pattern, path, {\n  caseInsensitive: !!caseInsensitive,\n  numbered: !!numbered,\n  limit: Number.isInteger(limit) ? limit : 0,\n});\n",
+    "code": "/**\n * Greps a file's lines against a regex and returns the hits.\n *\n * Result is an array of matching lines. With `numbered=true` each entry\n * is prefixed by its 1-based line number, e.g. \"42: TODO fix this\".\n *\n * Uses host helper: safety.fs.grep.\n */\n\nif (pattern == null || pattern === '') throw new Error('pattern required');\nif (path == null || path === '') throw new Error('path required');\nreturn safety.fs.grep(pattern, path, {\n  caseInsensitive: !!caseInsensitive,\n  numbered: !!numbered,\n  limit: Number.isInteger(limit) ? limit : 0,\n});",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -544,7 +551,7 @@
   {
     "toolId": "d8606745-0ba3-51c2-a791-1bc9b7eb0db3",
     "name": "findFiles",
-    "description": "Recursively finds files matching a glob inside a directory. Glob supports `*` and `?`. Optional max recursion depth and type filter ('file' or 'dir'). Uses safety.fs.find().",
+    "description": "Recursively finds files matching a glob inside a directory and returns their paths. A glob without '/' (such as *.md) matches file names at any depth; a glob with '/' matches the path relative to dir, where ** spans directories (src/**/*.java, docs/*/index.md). Supports *, ?, [abc] and {a,b}. Optional max recursion depth, type filter ('file' or 'dir'), sorting by name or by modification time (newest first) and a cap on results. A relative dir resolves under the working directory; an absolute dir must sit under a readable root. Returns: an array of paths.",
     "staticVariables": [],
     "params": [
       {
@@ -556,7 +563,7 @@
       },
       {
         "name": "glob",
-        "description": "Glob pattern (default '*')",
+        "description": "Glob pattern (default '*'). Without '/' it matches file names; with '/' it matches the path relative to dir and ** spans directories, e.g. src/**/*.java",
         "required": false,
         "type": "STRING",
         "testValue": "*.md"
@@ -574,12 +581,26 @@
         "required": false,
         "type": "STRING",
         "testValue": "file"
+      },
+      {
+        "name": "sortBy",
+        "description": "'none' (default, walk order), 'name' or 'mtime' (newest first)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "mtime"
+      },
+      {
+        "name": "maxResults",
+        "description": "Maximum number of paths returned (0 = no cap)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "50"
       }
     ],
-    "code": "/**\n * Recursively finds entries matching a glob inside a directory.\n *\n * - Glob accepts `*` and `?` wildcards (POSIX glob, NOT regex).\n * - maxDepth limits recursion; 0 means unlimited.\n * - type='file' / 'dir' filters; omit to return both.\n *\n * Uses host helper: safety.fs.find.\n */\n\nconst target = (dir == null || dir === '') ? '.' : dir;\nconst pattern = (glob == null || glob === '') ? '*' : glob;\nreturn safety.fs.find(target, pattern, {\n  maxDepth: Number.isInteger(maxDepth) ? maxDepth : 0,\n  type: (type === 'file' || type === 'dir') ? type : null,\n});\n",
+    "code": "const target = dir == null || dir === '' ? '.' : String(dir);\nconst pattern = glob == null || glob === '' ? '*' : String(glob);\nconst order =\n  typeof sortBy === 'undefined' || sortBy == null || sortBy === ''\n    ? 'none'\n    : String(sortBy);\nif (!['none', 'name', 'mtime'].includes(order))\n  throw new Error(`sortBy must be 'none', 'name' or 'mtime' (got '${order}')`);\nconst cap =\n  typeof maxResults === 'undefined' || maxResults == null ? 0 : maxResults;\nif (!Number.isInteger(cap) || cap < 0)\n  throw new Error('maxResults must be a non-negative integer (0 = no cap)');\nconst options = {\n  maxDepth: Number.isInteger(maxDepth) ? maxDepth : 0,\n  type: type === 'file' || type === 'dir' ? type : null,\n};\n\nconst globToRegExp = (source) => {\n  let regex = '';\n  let braceDepth = 0;\n  for (let index = 0; index < source.length; index++) {\n    const char = source[index];\n    if (char === '*' && source[index + 1] === '*') {\n      const slashFollows = source[index + 2] === '/';\n      regex += slashFollows ? '(?:.*/)?' : '.*';\n      index += slashFollows ? 2 : 1;\n    } else if (char === '*') regex += '[^/]*';\n    else if (char === '?') regex += '[^/]';\n    else if (char === '{') {\n      braceDepth++;\n      regex += '(?:';\n    } else if (char === '}' && braceDepth > 0) {\n      braceDepth--;\n      regex += ')';\n    } else if (char === ',' && braceDepth > 0) regex += '|';\n    else if (char === '[') {\n      const close = source.indexOf(']', index + 1);\n      if (close < 0) throw new Error(`unclosed [ in glob: ${source}`);\n      regex += `[${source\n        .slice(index + 1, close)\n        .replace(/^!/, '^')\n        .replace(/\\\\/g, '\\\\\\\\')}]`;\n      index = close;\n    } else regex += char.replace(/[.+^$(){}|\\\\\\]]/g, '\\\\$&');\n  }\n  if (braceDepth !== 0) throw new Error(`unclosed { in glob: ${source}`);\n  return new RegExp(`^${regex}$`);\n};\n\nlet found;\nif (!pattern.includes('/')) {\n  found = safety.fs.find(target, pattern, options);\n} else {\n  const workspace = safety.fs.workspace().replace(/\\\\/g, '/');\n  const absolute = (path) => {\n    const value = String(path).replace(/\\\\/g, '/');\n    return /^([A-Za-z]:)?\\//.test(value) ? value : `${workspace}/${value}`;\n  };\n  const normalize = (path) =>\n    path\n      .split('/')\n      .reduce((segments, segment) => {\n        if (segment === '..') segments.pop();\n        else if (segment !== '.' && segment !== '') segments.push(segment);\n        return segments;\n      }, [])\n      .join('/');\n  const base = normalize(absolute(target));\n  const matcher = globToRegExp(pattern.replace(/^\\.\\//, ''));\n  found = safety.fs\n    .find(target, '*', options)\n    .filter((path) =>\n      matcher.test(normalize(absolute(path)).slice(base.length + 1))\n    );\n}\n\nif (order === 'name') {\n  found = [...found].sort();\n} else if (order === 'mtime') {\n  found = found\n    .map((path) => ({ path, mtime: safety.fs.stat(path).mtime }))\n    .sort(\n      (left, right) =>\n        right.mtime - left.mtime || (left.path < right.path ? -1 : 1)\n    )\n    .map((entry) => entry.path);\n}\nreturn cap > 0 ? found.slice(0, cap) : found;",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
-    "updateTimestamp": 1768000000000,
+    "updateTimestamp": 1794700800000,
     "category": "FILE",
     "tags": [
       "pipeline"
@@ -625,7 +646,7 @@
   {
     "toolId": "be830762-a7b7-548d-8704-5b3f95dc8eda",
     "name": "cutFileFields",
-    "description": "Extracts selected fields from each line of a delimited file (CSV/TSV/etc.). Uses safety.fs.cut(). 1-based field numbers, comma-separated alternatives via the array.",
+    "description": "Extracts selected fields from each line of a delimited file (CSV/TSV/etc.). Uses safety.fs.cut(). Pass the 1-based field numbers to keep as an array, e.g. [1, 3].",
     "staticVariables": [],
     "params": [
       {
@@ -657,7 +678,7 @@
         "testValue": "false"
       }
     ],
-    "code": "/**\n * Extracts selected fields from each line of a delimited file.\n *\n * - `fields`     — 1-based field indices to keep (array). [1, 3] picks columns 1 and 3.\n * - `delimiter`  — single character (literal) OR a regex pattern when `regex=true`.\n *                  Defaults to tab (\\t).\n *\n * Uses host helper: safety.fs.cut. Each returned row is a delimiter-joined string.\n */\n\nif (path == null || path === '') throw new Error('path required');\nif (fields == null) throw new Error('fields required');\nconst fieldArr = [];\nfor (const f of fields) fieldArr.push(Number(f));\n\nreturn safety.fs.cut(path, {\n  fields:    fieldArr,\n  delimiter: (typeof delimiter === 'string' && delimiter.length > 0) ? delimiter : null,\n  regex:     !!regex,\n});\n",
+    "code": "/**\n * Extracts selected fields from each line of a delimited file.\n *\n * - `fields`     — 1-based field indices to keep (array). [1, 3] picks columns 1 and 3.\n * - `delimiter`  — single character (literal) OR a regex pattern when `regex=true`.\n *                  Defaults to tab (\\t).\n *\n * Uses host helper: safety.fs.cut. Each returned row is a delimiter-joined string.\n */\n\nif (path == null || path === '') throw new Error('path required');\nif (fields == null) throw new Error('fields required');\nconst fieldArr = [];\nfor (const f of fields) fieldArr.push(Number(f));\n\nreturn safety.fs.cut(path, {\n  fields: fieldArr,\n  delimiter:\n    typeof delimiter === 'string' && delimiter.length > 0 ? delimiter : null,\n  regex: !!regex,\n});",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -711,7 +732,7 @@
     "params": [
       {
         "name": "path",
-        "description": "Where to save it, INCLUDING the filename and the extension you want — e.g. `report.md`, `data.json`, `src/app.py`, `notes.txt`. Pick this per call. A relative path resolves inside the working directory (the only writable location); absolute paths and `../` escapes are rejected.",
+        "description": "Where to save it, INCLUDING the filename and the extension you want — e.g. `report.md`, `data.json`, `src/app.py`, `notes.txt`. Pick this per call. A relative path resolves inside the working directory (the only writable location); absolute paths outside it and `../` escapes are rejected.",
         "required": true,
         "type": "STRING",
         "testValue": "report.md"
@@ -724,7 +745,7 @@
         "testValue": "# Report"
       }
     ],
-    "code": "/**\n * Writes a UTF-8 text file inside the workspace directory.\n *\n * - Overwrites any existing file at `path`.\n * - Path is resolved RELATIVE to the workspace; escape attempts are rejected.\n * - This tool needs the `fileWrite` sandbox permission (set on the spec).\n *\n * Uses host helper: safety.fs.writeText.\n */\n\nif (path == null || path === '') throw new Error('path required');\nif (content == null)             throw new Error('content required');\nconst writtenPath = safety.fs.writeText(path, String(content));\nreturn { ok: true, path: writtenPath, bytes: new TextEncoder().encode(String(content)).length };\n",
+    "code": "/**\n * Writes a UTF-8 text file inside the workspace directory.\n *\n * - Overwrites any existing file at `path`.\n * - Path is resolved RELATIVE to the workspace; escape attempts are rejected.\n * - This tool needs the `fileWrite` sandbox permission (set on the spec).\n *\n * Uses host helper: safety.fs.writeText.\n */\n\nif (path == null || path === '') throw new Error('path required');\nif (content == null) throw new Error('content required');\nconst writtenPath = safety.fs.writeText(path, String(content));\nreturn {\n  ok: true,\n  path: writtenPath,\n  bytes: new TextEncoder().encode(String(content)).length,\n};",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -751,7 +772,8 @@
         "ecmaVersion": "2024",
         "javaInterop": false,
         "helpers": [
-          "safety.fs/v1"
+          "safety.fs/v1",
+          "tool-safety-helpers/v1#encoding"
         ],
         "console": true
       },
@@ -777,12 +799,12 @@
   {
     "toolId": "7f3a1c92-6b4d-4e28-9a1f-2c5d8e0b71a4",
     "name": "searchInFiles",
-    "description": "Searches file CONTENTS across a directory tree for lines matching a JavaScript regex, returning every hit as { file, line, text }. This is recursive multi-file search: unlike grepFile (one file) or findFiles (matches file NAMES only), this opens each file under `dir` whose name matches `glob` and scans its lines. Use it to answer 'which files mention X' or 'where is Y used'. A relative `dir` resolves under the working directory; an absolute `dir` must sit under a readable root (call listAllowedDirectories). Binary/non-UTF-8 files are skipped. Uses safety.fs.searchInFiles().",
+    "description": "Searches file contents across a directory tree for lines matching a regex. Opens each file under dir whose name matches glob and scans its lines; binary or non-UTF-8 files are skipped. outputMode 'lines' (default) returns each hit as { file, line, text }, with contextBefore/contextAfter adding the surrounding lines as before/after arrays; 'files' returns the paths of matching files; 'count' returns { file, count } per matching file. limit caps the returned entries (default 1000); 'files' and 'count' scan at most 20000 matches. A relative dir resolves under the working directory; an absolute dir must sit under a readable root. Returns: an array of hits, paths or counts depending on outputMode.",
     "staticVariables": [],
     "params": [
       {
         "name": "pattern",
-        "description": "Regex pattern (JavaScript flavour) matched against each line's content",
+        "description": "Regex pattern (Java syntax) matched against each line's content",
         "required": true,
         "type": "STRING",
         "testValue": "TODO|FIXME"
@@ -817,16 +839,37 @@
       },
       {
         "name": "limit",
-        "description": "Max total matches to return (0 = default cap)",
+        "description": "Maximum entries returned: hits in 'lines' mode, files in 'files' and 'count' mode (0 = default cap of 1000)",
         "required": false,
         "type": "INTEGER",
         "testValue": "200"
+      },
+      {
+        "name": "outputMode",
+        "description": "'lines' (default), 'files' or 'count'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "lines"
+      },
+      {
+        "name": "contextBefore",
+        "description": "Lines of context before each hit in 'lines' mode, 0 to 20 (default 0)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1"
+      },
+      {
+        "name": "contextAfter",
+        "description": "Lines of context after each hit in 'lines' mode, 0 to 20 (default 0)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1"
       }
     ],
-    "code": "/**\n * Recursively searches file CONTENTS for a regex and returns { file, line, text } hits.\n *\n * Opens each regular file under `dir` whose name matches `glob` and scans its\n * lines. Non-UTF-8 (binary) files are skipped. `limit` caps total matches.\n *\n * Uses host helper: safety.fs.searchInFiles.\n */\n\nif (pattern == null || pattern === '') throw new Error('pattern required');\nconst target = (dir == null || dir === '') ? '.' : dir;\nconst g = (glob == null || glob === '') ? '*' : glob;\nreturn safety.fs.searchInFiles(target, g, pattern, {\n  caseInsensitive: !!caseInsensitive,\n  maxDepth: Number.isInteger(maxDepth) ? maxDepth : 0,\n  limit: Number.isInteger(limit) ? limit : 0,\n});\n",
+    "code": "if (pattern == null || pattern === '') throw new Error('pattern required');\nconst target = dir == null || dir === '' ? '.' : dir;\nconst fileGlob = glob == null || glob === '' ? '*' : glob;\nconst mode =\n  typeof outputMode === 'undefined' || outputMode == null || outputMode === ''\n    ? 'lines'\n    : String(outputMode);\nif (!['lines', 'files', 'count'].includes(mode))\n  throw new Error(\n    `outputMode must be 'lines', 'files' or 'count' (got '${mode}')`\n  );\nconst contextSize = (value, name) => {\n  if (value == null) return 0;\n  if (!Number.isInteger(value) || value < 0 || value > 20)\n    throw new Error(`${name} must be an integer from 0 to 20`);\n  return value;\n};\nconst linesBefore = contextSize(\n  typeof contextBefore === 'undefined' ? null : contextBefore,\n  'contextBefore'\n);\nconst linesAfter = contextSize(\n  typeof contextAfter === 'undefined' ? null : contextAfter,\n  'contextAfter'\n);\nconst cap = Number.isInteger(limit) && limit > 0 ? limit : 0;\nconst options = {\n  caseInsensitive: !!caseInsensitive,\n  maxDepth: Number.isInteger(maxDepth) ? maxDepth : 0,\n};\n\nif (mode === 'lines') {\n  const hits = safety.fs.searchInFiles(target, fileGlob, pattern, {\n    ...options,\n    limit: cap,\n  });\n  if (linesBefore === 0 && linesAfter === 0) return hits;\n  const cache = new Map();\n  const linesOf = (file) => {\n    if (!cache.has(file)) {\n      const lines = safety.fs.readText(file).split(/\\r\\n|\\r|\\n/);\n      if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();\n      cache.set(file, lines);\n    }\n    return cache.get(file);\n  };\n  return hits.map((hit) => {\n    const lines = linesOf(hit.file);\n    return {\n      file: hit.file,\n      line: hit.line,\n      text: hit.text,\n      before: lines.slice(\n        Math.max(0, hit.line - 1 - linesBefore),\n        hit.line - 1\n      ),\n      after: lines.slice(hit.line, hit.line + linesAfter),\n    };\n  });\n}\n\nconst SCAN_CAP = 20000;\nconst counts = new Map();\nfor (const hit of safety.fs.searchInFiles(target, fileGlob, pattern, {\n  ...options,\n  limit: SCAN_CAP,\n})) {\n  counts.set(hit.file, (counts.get(hit.file) || 0) + 1);\n}\nconst files = [...counts.keys()].slice(0, cap > 0 ? cap : 1000);\nreturn mode === 'files'\n  ? files\n  : files.map((file) => ({ file, count: counts.get(file) }));",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
-    "updateTimestamp": 1768000000000,
+    "updateTimestamp": 1794700800000,
     "category": "FILE",
     "tags": [
       "pipeline"
@@ -877,7 +920,7 @@
     "params": [
       {
         "name": "path",
-        "description": "File to append to, INCLUDING the filename and extension. A relative path resolves inside the working directory (the only writable location); absolute paths and `../` escapes are rejected.",
+        "description": "File to append to, INCLUDING the filename and extension. A relative path resolves inside the working directory (the only writable location); absolute paths outside it and `../` escapes are rejected.",
         "required": true,
         "type": "STRING",
         "testValue": "log.txt"
@@ -890,7 +933,7 @@
         "testValue": "another line\n"
       }
     ],
-    "code": "/**\n * Appends UTF-8 text to the end of a file (creating it if absent).\n *\n * - Confined to the workspace; escape attempts are rejected.\n * - Needs the `fileWrite` sandbox permission.\n *\n * Uses host helper: safety.fs.appendText.\n */\n\nif (path == null || path === '') throw new Error('path required');\nif (content == null)             throw new Error('content required');\nconst writtenPath = safety.fs.appendText(path, String(content));\nreturn { ok: true, path: writtenPath, bytesAppended: new TextEncoder().encode(String(content)).length };\n",
+    "code": "/**\n * Appends UTF-8 text to the end of a file (creating it if absent).\n *\n * - Confined to the workspace; escape attempts are rejected.\n * - Needs the `fileWrite` sandbox permission.\n *\n * Uses host helper: safety.fs.appendText.\n */\n\nif (path == null || path === '') throw new Error('path required');\nif (content == null) throw new Error('content required');\nconst writtenPath = safety.fs.appendText(path, String(content));\nreturn {\n  ok: true,\n  path: writtenPath,\n  bytesAppended: new TextEncoder().encode(String(content)).length,\n};",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -917,7 +960,8 @@
         "ecmaVersion": "2024",
         "javaInterop": false,
         "helpers": [
-          "safety.fs/v1"
+          "safety.fs/v1",
+          "tool-safety-helpers/v1#encoding"
         ],
         "console": true
       },
@@ -948,7 +992,7 @@
     "params": [
       {
         "name": "path",
-        "description": "File to edit, INCLUDING the filename and extension. A relative path resolves inside the working directory (the only writable location); absolute paths and `../` escapes are rejected.",
+        "description": "File to edit, INCLUDING the filename and extension. A relative path resolves inside the working directory (the only writable location); absolute paths outside it and `../` escapes are rejected.",
         "required": true,
         "type": "STRING",
         "testValue": "report.md"
@@ -975,7 +1019,7 @@
         "testValue": "false"
       }
     ],
-    "code": "/**\n * Replaces an exact substring in an existing workspace file.\n *\n * - Default: `oldString` must occur exactly once (else rejected as ambiguous).\n * - replaceAll=true replaces every occurrence.\n * - Confined to the workspace; needs the `fileWrite` sandbox permission.\n *\n * Uses host helper: safety.fs.editText.\n */\n\nif (path == null || path === '')           throw new Error('path required');\nif (oldString == null || oldString === '') throw new Error('oldString required');\nconst result = safety.fs.editText(path, String(oldString), newString == null ? '' : String(newString), !!replaceAll);\nreturn { ok: true, path: result.path, replacements: result.replacements };\n",
+    "code": "/**\n * Replaces an exact substring in an existing workspace file.\n *\n * - Default: `oldString` must occur exactly once (else rejected as ambiguous).\n * - replaceAll=true replaces every occurrence.\n * - Confined to the workspace; needs the `fileWrite` sandbox permission.\n *\n * Uses host helper: safety.fs.editText.\n */\n\nif (path == null || path === '') throw new Error('path required');\nif (oldString == null || oldString === '')\n  throw new Error('oldString required');\nconst result = safety.fs.editText(\n  path,\n  String(oldString),\n  newString == null ? '' : String(newString),\n  !!replaceAll\n);\nreturn { ok: true, path: result.path, replacements: result.replacements };",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -1040,13 +1084,13 @@
       },
       {
         "name": "to",
-        "description": "Destination path, INCLUDING the filename. Must resolve inside the working directory; absolute paths and `../` escapes are rejected.",
+        "description": "Destination path, INCLUDING the filename. Must resolve inside the working directory; absolute paths outside it and `../` escapes are rejected.",
         "required": true,
         "type": "STRING",
         "testValue": "data-copy.csv"
       }
     ],
-    "code": "/**\n * Copies a file. Source = any readable root; destination = workspace only.\n * Overwrites an existing destination and leaves the source intact.\n *\n * Uses host helper: safety.fs.copy.\n */\n\nif (from == null || from === '') throw new Error('from required');\nif (to == null || to === '')     throw new Error('to required');\nconst path = safety.fs.copy(String(from), String(to));\nreturn { ok: true, path };\n",
+    "code": "/**\n * Copies a file. Source = any readable root; destination = workspace only.\n * Overwrites an existing destination and leaves the source intact.\n *\n * Uses host helper: safety.fs.copy.\n */\n\nif (from == null || from === '') throw new Error('from required');\nif (to == null || to === '') throw new Error('to required');\nconst path = safety.fs.copy(String(from), String(to));\nreturn { ok: true, path };",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -1104,7 +1148,7 @@
     "params": [
       {
         "name": "from",
-        "description": "Source file to move. Must resolve inside the working directory; absolute paths and `../` escapes are rejected.",
+        "description": "Source file to move. Must resolve inside the working directory; absolute paths outside it and `../` escapes are rejected.",
         "required": true,
         "type": "STRING",
         "testValue": "draft.md"
@@ -1117,7 +1161,7 @@
         "testValue": "final.md"
       }
     ],
-    "code": "/**\n * Moves or renames a file. Both source and destination are workspace-only.\n * Overwrites an existing destination. Destructive: the source is removed.\n *\n * Uses host helper: safety.fs.move.\n */\n\nif (from == null || from === '') throw new Error('from required');\nif (to == null || to === '')     throw new Error('to required');\nconst path = safety.fs.move(String(from), String(to));\nreturn { ok: true, path };\n",
+    "code": "/**\n * Moves or renames a file. Both source and destination are workspace-only.\n * Overwrites an existing destination. Destructive: the source is removed.\n *\n * Uses host helper: safety.fs.move.\n */\n\nif (from == null || from === '') throw new Error('from required');\nif (to == null || to === '') throw new Error('to required');\nconst path = safety.fs.move(String(from), String(to));\nreturn { ok: true, path };",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -1177,13 +1221,13 @@
     "params": [
       {
         "name": "path",
-        "description": "File to delete. Must resolve inside the working directory; absolute paths and `../` escapes are rejected.",
+        "description": "File to delete. Must resolve inside the working directory; absolute paths outside it and `../` escapes are rejected.",
         "required": true,
         "type": "STRING",
         "testValue": "obsolete.txt"
       }
     ],
-    "code": "/**\n * Permanently deletes a single file inside the workspace.\n * Directories are rejected (use deleteDir). Irreversible.\n *\n * Uses host helper: safety.fs.delete.\n */\n\nif (path == null || path === '') throw new Error('path required');\nconst deleted = safety.fs.delete(String(path));\nreturn { ok: true, deleted, path: String(path) };\n",
+    "code": "/**\n * Permanently deletes a single file inside the workspace.\n * Directories are rejected (use deleteDir). Irreversible.\n *\n * Uses host helper: safety.fs.delete.\n */\n\nif (path == null || path === '') throw new Error('path required');\nconst deleted = safety.fs.delete(String(path));\nreturn { ok: true, deleted, path: String(path) };",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -1243,13 +1287,13 @@
     "params": [
       {
         "name": "path",
-        "description": "Directory to delete recursively. Must resolve inside the working directory (and cannot be the working directory root); absolute paths and `../` escapes are rejected.",
+        "description": "Directory to delete recursively. Must resolve inside the working directory (and cannot be the working directory root); absolute paths outside it and `../` escapes are rejected.",
         "required": true,
         "type": "STRING",
         "testValue": "tmp"
       }
     ],
-    "code": "/**\n * Permanently deletes a directory and ALL its contents (recursive).\n * Workspace-only; the workspace root and plain files are rejected. Irreversible.\n *\n * Uses host helper: safety.fs.deleteDir.\n */\n\nif (path == null || path === '') throw new Error('path required');\nconst removed = safety.fs.deleteDir(String(path));\nreturn { ok: true, removed, path: String(path) };\n",
+    "code": "/**\n * Permanently deletes a directory and ALL its contents (recursive).\n * Workspace-only; the workspace root and plain files are rejected. Irreversible.\n *\n * Uses host helper: safety.fs.deleteDir.\n */\n\nif (path == null || path === '') throw new Error('path required');\nconst removed = safety.fs.deleteDir(String(path));\nreturn { ok: true, removed, path: String(path) };",
     "codeType": "Javascript",
     "createTimestamp": 1768000000000,
     "updateTimestamp": 1768000000000,
@@ -1298,6 +1342,948 @@
     "humanInTheLoop": {
       "mode": "REQUIRED",
       "promptTemplate": "The assistant wants to DELETE a directory and ALL its contents (recursive). Allow '{toolName}' on {args}? This cannot be undone."
+    },
+    "draft": true
+  },
+  {
+    "toolId": "dbc081a6-c67b-42b0-96da-c4a15abf22d1",
+    "name": "readMultipleFiles",
+    "description": "Reads several UTF-8 text files in one call. Each file is read independently, so a missing or unreadable file is reported in its own entry while the others still succeed. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories). At most 50 paths per call; content longer than maxCharsPerFile is cut and flagged. Returns: { files: [{ path, ok, content, truncated?, totalChars?, error? }], succeeded, failed }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "paths",
+        "description": "Array of file paths to read, e.g. [\"README.md\", \"docs/guide.md\"]. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[\"README.md\", \"data.csv\", \"missing.txt\"]"
+      },
+      {
+        "name": "maxCharsPerFile",
+        "description": "Maximum characters returned per file (default 100000)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "100000"
+      }
+    ],
+    "code": "const MAX_FILES = 50;\nconst requested = Array.isArray(paths) ? paths.map(String) : [];\nif (requested.length === 0)\n  throw new Error('paths must be a non-empty array of file paths');\nif (requested.length > MAX_FILES)\n  throw new Error(\n    `at most ${MAX_FILES} paths per call (got ${requested.length})`\n  );\nconst charLimit =\n  Number.isInteger(maxCharsPerFile) && maxCharsPerFile > 0\n    ? maxCharsPerFile\n    : 100000;\n\nconst readOne = (path) => {\n  try {\n    if (path.trim() === '') throw new Error('empty path');\n    const content = safety.fs.readText(path);\n    if (content.length > charLimit) {\n      return {\n        path,\n        ok: true,\n        content: content.slice(0, charLimit),\n        truncated: true,\n        totalChars: content.length,\n      };\n    }\n    return { path, ok: true, content };\n  } catch (e) {\n    return { path, ok: false, error: String(e && e.message ? e.message : e) };\n  }\n};\n\nconst files = requested.map(readOne);\nconst succeeded = files.filter((file) => file.ok).length;\nreturn { files, succeeded, failed: files.length - succeeded };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "b48af69f-1e9b-49f6-88fb-611095f3b386",
+    "name": "directoryTree",
+    "description": "Returns a recursive JSON tree of a directory, limited by depth and by a total entry count. Directories come first, then files, each sorted by name; files carry their size in bytes and directories cut off by the depth limit are marked truncated. Hidden entries (names starting with '.') are skipped unless includeHidden is true. A broken link, or a link that leads outside the readable roots, is listed with type 'unreadable'. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories). Returns: { path, maxDepth, entries, truncated, tree: { name, type, children: [{ name, type: 'file'|'directory'|'unreadable', size?, truncated?, children? }] } }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "dir",
+        "description": "Directory to read. Relative (default '.') resolves under the working directory; an absolute path under a readable root is also allowed.",
+        "required": false,
+        "type": "STRING",
+        "testValue": "."
+      },
+      {
+        "name": "maxDepth",
+        "description": "How many directory levels to descend, 1 to 10 (default 3)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "3"
+      },
+      {
+        "name": "includeHidden",
+        "description": "Include entries whose name starts with '.' (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      },
+      {
+        "name": "maxEntries",
+        "description": "Stop after this many entries in total, 1 to 5000 (default 500); the result is then flagged truncated",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "500"
+      }
+    ],
+    "code": "const root = dir == null || dir === '' ? '.' : String(dir);\nconst depthLimit = maxDepth == null ? 3 : maxDepth;\nif (!Number.isInteger(depthLimit) || depthLimit < 1 || depthLimit > 10)\n  throw new Error('maxDepth must be an integer from 1 to 10');\nconst entryLimit = maxEntries == null ? 500 : maxEntries;\nif (!Number.isInteger(entryLimit) || entryLimit < 1 || entryLimit > 5000)\n  throw new Error('maxEntries must be an integer from 1 to 5000');\nconst showHidden = includeHidden === true;\n\nif (safety.fs.list(root).length === 0 && !safety.fs.exists(root))\n  throw new Error(`directory not found: ${root}`);\n\nconst leafName = (path) =>\n  path\n    .replace(/[\\\\/]+$/, '')\n    .split(/[\\\\/]/)\n    .pop();\nlet entryCount = 0;\nlet truncated = false;\n\nconst statOrNull = (path) => {\n  try {\n    return safety.fs.stat(path);\n  } catch {\n    return null;\n  }\n};\nconst isDirectory = (child) => child.stat != null && child.stat.directory;\n\nconst buildChildren = (path, depth) => {\n  const listed = safety.fs\n    .list(path)\n    .filter((child) => showHidden || !leafName(child).startsWith('.'))\n    .map((child) => ({\n      path: child,\n      name: leafName(child),\n      stat: statOrNull(child),\n    }))\n    .sort((left, right) =>\n      isDirectory(left) === isDirectory(right)\n        ? left.name < right.name\n          ? -1\n          : left.name > right.name\n            ? 1\n            : 0\n        : isDirectory(left)\n          ? -1\n          : 1\n    );\n  const children = [];\n  for (const child of listed) {\n    if (entryCount >= entryLimit) {\n      truncated = true;\n      break;\n    }\n    entryCount++;\n    if (child.stat == null) {\n      children.push({ name: child.name, type: 'unreadable' });\n    } else if (!child.stat.directory) {\n      children.push({ name: child.name, type: 'file', size: child.stat.size });\n    } else if (depth >= depthLimit) {\n      children.push({ name: child.name, type: 'directory', truncated: true });\n    } else {\n      children.push({\n        name: child.name,\n        type: 'directory',\n        children: buildChildren(child.path, depth + 1),\n      });\n    }\n  }\n  return children;\n};\n\nconst tree = {\n  name: root,\n  type: 'directory',\n  children: buildChildren(root, 1),\n};\nreturn {\n  path: root,\n  maxDepth: depthLimit,\n  entries: entryCount,\n  truncated,\n  tree,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "d00eeda0-321a-41cb-aa81-2f69c10322b5",
+    "name": "listDirWithSizes",
+    "description": "Lists the immediate entries of a directory with type, size in bytes and last-modified time, plus totals. Sort by 'name' (A to Z), 'size' (largest first) or 'mtime' (newest first); reverse flips the order. Directory sizes are reported as 0. A broken link, or a link that leads outside the readable roots, is listed with type 'unreadable'. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories). Returns: { path, sortBy, entries: [{ name, type: 'file'|'directory'|'unreadable', size, modified }], totalFiles, totalDirectories, totalSize }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "dir",
+        "description": "Directory to read. Relative (default '.') resolves under the working directory; an absolute path under a readable root is also allowed.",
+        "required": false,
+        "type": "STRING",
+        "testValue": "."
+      },
+      {
+        "name": "sortBy",
+        "description": "'name' (default), 'size' or 'mtime'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "size"
+      },
+      {
+        "name": "reverse",
+        "description": "Reverse the sort order (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "const target = dir == null || dir === '' ? '.' : String(dir);\nconst order = sortBy == null || sortBy === '' ? 'name' : String(sortBy);\nif (!['name', 'size', 'mtime'].includes(order))\n  throw new Error(`sortBy must be 'name', 'size' or 'mtime' (got '${order}')`);\nconst listed = safety.fs.list(target);\nif (listed.length === 0 && !safety.fs.exists(target))\n  throw new Error(`directory not found: ${target}`);\n\nconst leafName = (path) =>\n  path\n    .replace(/[\\\\/]+$/, '')\n    .split(/[\\\\/]/)\n    .pop();\nconst statOrNull = (path) => {\n  try {\n    return safety.fs.stat(path);\n  } catch {\n    return null;\n  }\n};\nconst entries = listed.map((path) => {\n  const stat = statOrNull(path);\n  if (stat == null)\n    return {\n      name: leafName(path),\n      type: 'unreadable',\n      size: 0,\n      modified: null,\n      mtime: 0,\n    };\n  return {\n    name: leafName(path),\n    type: stat.directory ? 'directory' : 'file',\n    size: stat.directory ? 0 : stat.size,\n    modified: new Date(stat.mtime).toISOString(),\n    mtime: stat.mtime,\n  };\n});\n\nconst byName = (left, right) =>\n  left.name < right.name ? -1 : left.name > right.name ? 1 : 0;\nconst comparators = {\n  name: byName,\n  size: (left, right) => right.size - left.size || byName(left, right),\n  mtime: (left, right) => right.mtime - left.mtime || byName(left, right),\n};\nentries.sort(comparators[order]);\nif (reverse === true) entries.reverse();\n\nconst files = entries.filter((entry) => entry.type === 'file');\nreturn {\n  path: target,\n  sortBy: order,\n  entries: entries.map(({ mtime, ...entry }) => entry),\n  totalFiles: files.length,\n  totalDirectories: entries.filter((entry) => entry.type === 'directory')\n    .length,\n  totalSize: files.reduce((sum, entry) => sum + entry.size, 0),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "009f47a6-7dd5-4301-8908-ccae24af5f07",
+    "name": "readNotebook",
+    "description": "Reads a Jupyter notebook (.ipynb) and returns its cells in order: cell type, full source, and for code cells the execution count and a short summary of each output (stream text, text/plain result, MIME types of rich outputs, error name and value). Output text longer than maxOutputChars is cut and flagged. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories). Returns: { path, nbformat, language, cellCount, cells: [{ index, id?, type, source, executionCount?, outputs?: [{ outputType, name?, text?, truncated?, mimeTypes?, executionCount?, ename?, evalue? }] }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "Notebook file to read. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.ipynb"
+      },
+      {
+        "name": "includeOutputs",
+        "description": "Include output summaries for code cells (default true)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      },
+      {
+        "name": "maxOutputChars",
+        "description": "Maximum characters of text kept per output (default 500)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "500"
+      }
+    ],
+    "code": "if (path == null || path === '') throw new Error('path required');\nconst outputLimit = maxOutputChars == null ? 500 : maxOutputChars;\nif (!Number.isInteger(outputLimit) || outputLimit < 0)\n  throw new Error('maxOutputChars must be a non-negative integer');\nconst withOutputs = includeOutputs !== false;\n\nlet notebook;\ntry {\n  notebook = JSON.parse(safety.fs.readText(path));\n} catch (e) {\n  throw new Error(`not a readable .ipynb notebook: ${path} (${e.message})`);\n}\nif (notebook == null || !Array.isArray(notebook.cells))\n  throw new Error(`not a notebook (no cells array): ${path}`);\n\nconst joinText = (value) =>\n  Array.isArray(value) ? value.join('') : value == null ? '' : String(value);\nconst clip = (text) =>\n  text.length > outputLimit\n    ? { text: text.slice(0, outputLimit), truncated: true }\n    : { text };\n\nconst summarizeOutput = (output) => {\n  const kind = output.output_type;\n  if (kind === 'stream')\n    return {\n      outputType: kind,\n      name: output.name,\n      ...clip(joinText(output.text)),\n    };\n  if (kind === 'error')\n    return { outputType: kind, ename: output.ename, evalue: output.evalue };\n  const data = output.data || {};\n  const summary = { outputType: kind, mimeTypes: Object.keys(data) };\n  if (kind === 'execute_result')\n    summary.executionCount = output.execution_count ?? null;\n  if (data['text/plain'] != null)\n    Object.assign(summary, clip(joinText(data['text/plain'])));\n  return summary;\n};\n\nconst cells = notebook.cells.map((cell, index) => {\n  const entry = { index, type: cell.cell_type, source: joinText(cell.source) };\n  if (cell.id != null) entry.id = cell.id;\n  if (cell.cell_type === 'code') {\n    entry.executionCount = cell.execution_count ?? null;\n    if (withOutputs) entry.outputs = (cell.outputs || []).map(summarizeOutput);\n  }\n  return entry;\n});\n\nconst metadata = notebook.metadata || {};\nreturn {\n  path,\n  nbformat: `${notebook.nbformat}.${notebook.nbformat_minor}`,\n  language:\n    (metadata.language_info && metadata.language_info.name) ||\n    (metadata.kernelspec && metadata.kernelspec.language) ||\n    null,\n  cellCount: cells.length,\n  cells,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "0c5e7f4a-8c61-4ce5-bd3d-476ce5d10d64",
+    "name": "profileCsvFile",
+    "description": "Profiles a CSV file: for each column the inferred type (integer, number, boolean, date, string or empty), counts of empty and null-like values (null, NA, N/A, NaN, None), the number of distinct values, and min/max for numeric and ISO date columns, plus sample rows. At most maxRows data rows are profiled (default 2000, up to 20000); rowCount still reports every row. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories). Returns: { path, rowCount, rowsProfiled, columnCount, raggedRows, columns: [{ name, type, emptyCount, nullCount, distinctCount, min?, max? }], sampleRows: [{ column: value }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "CSV file to profile. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "data.csv"
+      },
+      {
+        "name": "delimiter",
+        "description": "Single-character field delimiter (default ','); write tab for a tab, and a file whose first line has tabs and no commas is read as tab-separated",
+        "required": false,
+        "type": "STRING",
+        "testValue": ","
+      },
+      {
+        "name": "hasHeader",
+        "description": "Treat the first row as column names (default true); otherwise columns are named column1, column2, ...",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      },
+      {
+        "name": "sampleRows",
+        "description": "Number of sample rows to return, 0 to 50 (default 5)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "3"
+      },
+      {
+        "name": "maxRows",
+        "description": "Maximum data rows to profile, 1 to 20000 (default 2000)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2000"
+      }
+    ],
+    "code": "if (path == null || path === '') throw new Error('path required');\nconst text = safety.fs.readText(path);\nconst firstLine = text.split(/\\r?\\n/, 1)[0];\nconst named = delimiter === 'tab' || delimiter === '\\\\t' ? '\\t' : delimiter;\nconst separator =\n  named == null || named === ''\n    ? firstLine.includes('\\t') && !firstLine.includes(',')\n      ? '\\t'\n      : ','\n    : String(named);\nif (separator.length !== 1)\n  throw new Error('delimiter must be a single character');\nconst sampleCount = sampleRows == null ? 5 : sampleRows;\nif (!Number.isInteger(sampleCount) || sampleCount < 0 || sampleCount > 50)\n  throw new Error('sampleRows must be an integer from 0 to 50');\nconst rowLimit = maxRows == null ? 2000 : maxRows;\nif (!Number.isInteger(rowLimit) || rowLimit < 1 || rowLimit > 20000)\n  throw new Error('maxRows must be an integer from 1 to 20000');\n\nconst rows = safety.parser.csv(text, { header: false, delimiter: separator });\nif (rows.length === 0) throw new Error(`no rows in ${path}`);\nconst header =\n  hasHeader === false\n    ? rows[0].map((value, index) => `column${index + 1}`)\n    : rows[0].map((value, index) =>\n        String(value).trim() === ''\n          ? `column${index + 1}`\n          : String(value).trim()\n      );\nconst dataRows = hasHeader === false ? rows : rows.slice(1);\nconst profiled = dataRows.slice(0, rowLimit);\n\nconst NULL_TOKENS = new Set(['null', 'na', 'n/a', 'nan', 'none']);\nconst INTEGER = /^[-+]?\\d+$/;\nconst NUMBER = /^[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?$/;\nconst BOOLEAN = /^(true|false)$/i;\nconst DATE =\n  /^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$/;\n\nconst profileColumn = (name, index) => {\n  let emptyCount = 0;\n  let nullCount = 0;\n  const values = [];\n  for (const row of profiled) {\n    const value = index < row.length ? String(row[index]).trim() : '';\n    if (value === '') emptyCount++;\n    else if (NULL_TOKENS.has(value.toLowerCase())) nullCount++;\n    else values.push(value);\n  }\n  const column = {\n    name,\n    type: 'empty',\n    emptyCount,\n    nullCount,\n    distinctCount: new Set(values).size,\n  };\n  if (values.length === 0) return column;\n  if (values.every((value) => INTEGER.test(value))) column.type = 'integer';\n  else if (values.every((value) => NUMBER.test(value))) column.type = 'number';\n  else if (values.every((value) => BOOLEAN.test(value)))\n    column.type = 'boolean';\n  else if (values.every((value) => DATE.test(value))) column.type = 'date';\n  else column.type = 'string';\n  if (column.type === 'integer' || column.type === 'number') {\n    const numbers = values.map(Number);\n    column.min = Math.min(...numbers);\n    column.max = Math.max(...numbers);\n  } else if (column.type === 'date') {\n    const sorted = [...values].sort();\n    column.min = sorted[0];\n    column.max = sorted[sorted.length - 1];\n  }\n  return column;\n};\n\nconst toRecord = (row) =>\n  Object.fromEntries(\n    header.map((name, index) => [name, index < row.length ? row[index] : null])\n  );\nreturn {\n  path,\n  rowCount: dataRows.length,\n  rowsProfiled: profiled.length,\n  columnCount: header.length,\n  raggedRows: profiled.filter((row) => row.length !== header.length).length,\n  columns: header.map(profileColumn),\n  sampleRows: profiled.slice(0, sampleCount).map(toRecord),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1",
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "e0370f21-6eb2-49df-8fbb-ba938ad79363",
+    "name": "queryJsonFile",
+    "description": "Extracts one value from a JSON file by path so that only the needed part of a large document is returned. The query is either a JSON Pointer (RFC 6901, e.g. /items/0/name) or a dotted path (e.g. items[0].name, project.owners[1], $.a['key.with.dots']); an empty query returns the whole document. A path that does not exist returns found: false with the first missing segment. Values whose JSON exceeds maxChars come back as a preview with keys or length instead. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories). Returns: { path, query, style, found, type?, value?, truncated?, totalChars?, keys?, length?, preview?, missingSegment?, resolvedSegments? }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "JSON file to read. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "data.json"
+      },
+      {
+        "name": "query",
+        "description": "JSON Pointer (starts with '/') or dotted path such as items[0].name; empty for the whole document",
+        "required": false,
+        "type": "STRING",
+        "testValue": "project.owners[0].name"
+      },
+      {
+        "name": "maxChars",
+        "description": "Maximum serialized characters returned as value (default 20000, minimum 100)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "20000"
+      }
+    ],
+    "code": "if (path == null || path === '') throw new Error('path required');\nconst expression = query == null ? '' : String(query).trim();\nconst charLimit = maxChars == null ? 20000 : maxChars;\nif (!Number.isInteger(charLimit) || charLimit < 100)\n  throw new Error('maxChars must be an integer of at least 100');\n\nlet document;\ntry {\n  document = JSON.parse(safety.fs.readText(path));\n} catch (e) {\n  throw new Error(`not readable as JSON: ${path} (${e.message})`);\n}\n\nconst pointerSegments = (pointer) =>\n  pointer\n    .slice(1)\n    .split('/')\n    .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));\n\nconst dottedSegments = (dotted) => {\n  const body = dotted.replace(/^\\$\\.?/, '');\n  const segments = [];\n  const token = /([^.[\\]]+)|\\[(\\d+)\\]|\\[\"([^\"]*)\"\\]|\\['([^']*)'\\]|(\\.)/g;\n  let consumed = 0;\n  for (const match of body.matchAll(token)) {\n    if (match.index !== consumed) break;\n    consumed += match[0].length;\n    if (match[5] == null)\n      segments.push(match[1] ?? match[2] ?? match[3] ?? match[4]);\n  }\n  if (consumed !== body.length)\n    throw new Error(\n      `invalid path expression at \"${body.slice(consumed)}\": use a.b[0].c or a JSON Pointer such as /a/b/0/c`\n    );\n  return segments;\n};\n\nconst segments =\n  expression === '' || expression === '$'\n    ? []\n    : expression.startsWith('/')\n      ? pointerSegments(expression)\n      : dottedSegments(expression);\nconst style = expression.startsWith('/') ? 'pointer' : 'path';\n\nconst typeOf = (value) =>\n  value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;\nlet current = document;\nfor (let index = 0; index < segments.length; index++) {\n  const segment = segments[index];\n  const container = typeOf(current);\n  const present =\n    container === 'array'\n      ? /^\\d+$/.test(segment) && Number(segment) < current.length\n      : container === 'object' &&\n        Object.prototype.hasOwnProperty.call(current, segment);\n  if (!present) {\n    return {\n      path,\n      query: expression,\n      style,\n      found: false,\n      missingSegment: segment,\n      resolvedSegments: segments.slice(0, index),\n      parentType: container,\n    };\n  }\n  current = current[container === 'array' ? Number(segment) : segment];\n}\n\nconst result = {\n  path,\n  query: expression,\n  style,\n  found: true,\n  type: typeOf(current),\n};\nconst serialized = JSON.stringify(current);\nif (serialized.length <= charLimit) {\n  result.value = current;\n} else {\n  result.truncated = true;\n  result.totalChars = serialized.length;\n  if (result.type === 'array') result.length = current.length;\n  if (result.type === 'object')\n    result.keys = Object.keys(current).slice(0, 200);\n  result.preview = serialized.slice(0, charLimit);\n}\nreturn result;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "d57afbe6-2436-45c9-ad92-db93a2280a21",
+    "name": "diffFiles",
+    "description": "Compares two text files line by line. In 'lines' mode it returns the edit script with left and right line numbers ('=' unchanged, '-' only in left, '+' only in right); changesOnly drops the unchanged lines. In 'card' mode it returns the same side-by-side diff card block as renderDiff, labelled with the two paths. Files that differ in more than 300 lines are rejected in 'lines' mode. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories). Returns: lines mode { left, right, identical, added, removed, diff: [{ op, line, leftLine?, rightLine? }] }; card mode a text block containing the diff card.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "left",
+        "description": "First (original) file. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "uploads/data.csv"
+      },
+      {
+        "name": "right",
+        "description": "Second (changed) file. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "data.csv"
+      },
+      {
+        "name": "mode",
+        "description": "'lines' (default) for the structured diff or 'card' for a diff card in the chat",
+        "required": false,
+        "type": "STRING",
+        "testValue": "lines"
+      },
+      {
+        "name": "changesOnly",
+        "description": "In 'lines' mode, return only added and removed lines (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      },
+      {
+        "name": "title",
+        "description": "Optional title shown on the diff card ('card' mode only)",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      }
+    ],
+    "code": "if (left == null || left === '') throw new Error('left path required');\nif (right == null || right === '') throw new Error('right path required');\nconst outputMode = mode == null || mode === '' ? 'lines' : String(mode);\nif (outputMode !== 'lines' && outputMode !== 'card')\n  throw new Error(`mode must be 'lines' or 'card' (got '${outputMode}')`);\n\nconst leftText = safety.fs.readText(left);\nconst rightText = safety.fs.readText(right);\n\nif (outputMode === 'card') {\n  const action = {\n    type: 'diff',\n    left: leftText,\n    right: rightText,\n    leftLabel: String(left),\n    rightLabel: String(right),\n  };\n  const heading = title == null ? '' : String(title).trim();\n  if (heading !== '') action.title = heading;\n  return (\n    'Diff shown below.\\n\\n```saip-action\\n' + JSON.stringify(action) + '\\n```'\n  );\n}\n\nconst toLines = (text) => {\n  const lines = text.split(/\\r?\\n/);\n  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();\n  return lines;\n};\nconst before = toLines(leftText);\nconst after = toLines(rightText);\nconst MAX_EDITS = 300;\n\nconst myers = (source, target) => {\n  const sourceLength = source.length;\n  const targetLength = target.length;\n  const offset = sourceLength + targetLength + 1;\n  const frontier = new Int32Array(2 * offset + 1);\n  const trace = [];\n  for (\n    let editDistance = 0;\n    editDistance <= sourceLength + targetLength;\n    editDistance++\n  ) {\n    if (editDistance > MAX_EDITS)\n      throw new Error(\n        `the files differ in more than ${MAX_EDITS} lines; compare smaller files or ranges`\n      );\n    trace.push(\n      frontier.slice(offset - editDistance, offset + editDistance + 1)\n    );\n    for (\n      let diagonal = -editDistance;\n      diagonal <= editDistance;\n      diagonal += 2\n    ) {\n      const fromBelow =\n        diagonal === -editDistance ||\n        (diagonal !== editDistance &&\n          frontier[offset + diagonal - 1] < frontier[offset + diagonal + 1]);\n      let sourceIndex = fromBelow\n        ? frontier[offset + diagonal + 1]\n        : frontier[offset + diagonal - 1] + 1;\n      let targetIndex = sourceIndex - diagonal;\n      while (\n        sourceIndex < sourceLength &&\n        targetIndex < targetLength &&\n        source[sourceIndex] === target[targetIndex]\n      ) {\n        sourceIndex++;\n        targetIndex++;\n      }\n      frontier[offset + diagonal] = sourceIndex;\n      if (sourceIndex >= sourceLength && targetIndex >= targetLength)\n        return backtrack(trace, sourceLength, targetLength);\n    }\n  }\n  return backtrack(trace, sourceLength, targetLength);\n};\n\nconst backtrack = (trace, sourceLength, targetLength) => {\n  const edits = [];\n  let sourceIndex = sourceLength;\n  let targetIndex = targetLength;\n  for (let editDistance = trace.length - 1; editDistance > 0; editDistance--) {\n    const snapshot = trace[editDistance];\n    const frontierAt = (candidateDiagonal) =>\n      snapshot[candidateDiagonal + editDistance];\n    const diagonal = sourceIndex - targetIndex;\n    const fromBelow =\n      diagonal === -editDistance ||\n      (diagonal !== editDistance &&\n        frontierAt(diagonal - 1) < frontierAt(diagonal + 1));\n    const previousDiagonal = fromBelow ? diagonal + 1 : diagonal - 1;\n    const previousSourceIndex = frontierAt(previousDiagonal);\n    const previousTargetIndex = previousSourceIndex - previousDiagonal;\n    while (\n      sourceIndex > previousSourceIndex &&\n      targetIndex > previousTargetIndex\n    ) {\n      edits.push(['=', sourceIndex - 1, targetIndex - 1]);\n      sourceIndex--;\n      targetIndex--;\n    }\n    edits.push(\n      sourceIndex === previousSourceIndex\n        ? ['+', sourceIndex, targetIndex - 1]\n        : ['-', sourceIndex - 1, targetIndex]\n    );\n    sourceIndex = previousSourceIndex;\n    targetIndex = previousTargetIndex;\n  }\n  while (sourceIndex > 0 && targetIndex > 0) {\n    edits.push(['=', sourceIndex - 1, targetIndex - 1]);\n    sourceIndex--;\n    targetIndex--;\n  }\n  return edits.reverse();\n};\n\nlet prefix = 0;\nwhile (\n  prefix < before.length &&\n  prefix < after.length &&\n  before[prefix] === after[prefix]\n)\n  prefix++;\nlet suffix = 0;\nwhile (\n  suffix < before.length - prefix &&\n  suffix < after.length - prefix &&\n  before[before.length - 1 - suffix] === after[after.length - 1 - suffix]\n)\n  suffix++;\n\nconst middle = myers(\n  before.slice(prefix, before.length - suffix),\n  after.slice(prefix, after.length - suffix)\n);\nconst entries = [];\nfor (let index = 0; index < prefix; index++)\n  entries.push({\n    op: '=',\n    line: before[index],\n    leftLine: index + 1,\n    rightLine: index + 1,\n  });\nfor (const [op, leftIndex, rightIndex] of middle) {\n  if (op === '=')\n    entries.push({\n      op,\n      line: before[prefix + leftIndex],\n      leftLine: prefix + leftIndex + 1,\n      rightLine: prefix + rightIndex + 1,\n    });\n  else if (op === '-')\n    entries.push({\n      op,\n      line: before[prefix + leftIndex],\n      leftLine: prefix + leftIndex + 1,\n    });\n  else\n    entries.push({\n      op,\n      line: after[prefix + rightIndex],\n      rightLine: prefix + rightIndex + 1,\n    });\n}\nfor (let index = suffix; index > 0; index--) {\n  entries.push({\n    op: '=',\n    line: before[before.length - index],\n    leftLine: before.length - index + 1,\n    rightLine: after.length - index + 1,\n  });\n}\n\nconst added = entries.filter((entry) => entry.op === '+').length;\nconst removed = entries.filter((entry) => entry.op === '-').length;\nreturn {\n  left: String(left),\n  right: String(right),\n  identical: added === 0 && removed === 0,\n  added,\n  removed,\n  diff:\n    changesOnly === true\n      ? entries.filter((entry) => entry.op !== '=')\n      : entries,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "9212b945-0d52-4e2d-9031-65fff2cefb34",
+    "name": "outlineMarkdownFile",
+    "description": "Returns the heading outline of a Markdown file as a nested tree with 1-based line numbers. Each heading carries the line where it starts and endLine, the last line of its section (up to the next heading of the same or higher level), ready for sliceFile. ATX (#) and setext (=== / ---) headings are recognised; fenced code blocks and YAML front matter are skipped. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories). Returns: { path, totalLines, headingCount, tree: [{ level, text, line, endLine, children: [...] }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "Markdown file to outline. A relative path resolves under the working directory; an absolute path must sit under a readable root (call listAllowedDirectories).",
+        "required": true,
+        "type": "STRING",
+        "testValue": "README.md"
+      },
+      {
+        "name": "maxLevel",
+        "description": "Deepest heading level to include, 1 to 6 (default 6)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "6"
+      }
+    ],
+    "code": "if (path == null || path === '') throw new Error('path required');\nconst levelLimit = maxLevel == null ? 6 : maxLevel;\nif (!Number.isInteger(levelLimit) || levelLimit < 1 || levelLimit > 6)\n  throw new Error('maxLevel must be an integer from 1 to 6');\n\nconst lines = safety.fs.readText(path).split(/\\r\\n|\\r|\\n/);\nif (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();\n\nconst headings = [];\nlet fence = null;\nlet start = 0;\nif (lines[0] === '---') {\n  const close = lines.indexOf('---', 1);\n  if (close > 0) start = close + 1;\n}\nfor (let index = start; index < lines.length; index++) {\n  const line = lines[index];\n  const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/);\n  if (fenceMatch) {\n    if (fence == null) fence = fenceMatch[1][0];\n    else if (fenceMatch[1][0] === fence) fence = null;\n    continue;\n  }\n  if (fence != null) continue;\n  const atx = line.match(/^ {0,3}(#{1,6})(?:[ \\t]+(.*?))?(?:[ \\t]+#+)?[ \\t]*$/);\n  if (atx) {\n    headings.push({\n      level: atx[1].length,\n      text: (atx[2] || '').trim(),\n      line: index + 1,\n    });\n    continue;\n  }\n  const previous = index > start ? lines[index - 1] : '';\n  const setext = line.match(/^ {0,3}(=+|-+)[ \\t]*$/);\n  const previousIsHeading =\n    headings.length > 0 && headings[headings.length - 1].line === index;\n  if (\n    setext &&\n    previous.trim() !== '' &&\n    !previousIsHeading &&\n    !/^ {0,3}([-*+]|\\d+[.)])[ \\t]/.test(previous)\n  ) {\n    headings.push({\n      level: setext[1][0] === '=' ? 1 : 2,\n      text: previous.trim(),\n      line: index,\n    });\n  }\n}\n\nconst totalLines = lines.length;\nheadings.forEach((heading, index) => {\n  const next = headings\n    .slice(index + 1)\n    .find((candidate) => candidate.level <= heading.level);\n  heading.endLine = next ? next.line - 1 : totalLines;\n});\n\nconst tree = [];\nconst stack = [];\nfor (const heading of headings.filter(\n  (candidate) => candidate.level <= levelLimit\n)) {\n  const node = { ...heading, children: [] };\n  while (stack.length > 0 && stack[stack.length - 1].level >= node.level)\n    stack.pop();\n  (stack.length > 0 ? stack[stack.length - 1].children : tree).push(node);\n  stack.push(node);\n}\nreturn {\n  path,\n  totalLines,\n  headingCount: headings.filter((candidate) => candidate.level <= levelLimit)\n    .length,\n  tree,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": false,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "b5dd9397-e618-45c3-b143-6648488fc0f4",
+    "name": "insertTextAtLine",
+    "description": "Inserts text into an existing text file after a given line, without rewriting the rest of the file. line 0 inserts at the very beginning and line N (the line count) appends at the end; anything larger is rejected. Multi-line text is inserted as several lines, and the file keeps its line endings (LF or CRLF) and trailing newline. Writes are confined to the working directory. Returns: { ok, path, insertedAfterLine, linesInserted, totalLines }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "File to edit. A relative path resolves inside the working directory (the only writable location); absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "draft.md"
+      },
+      {
+        "name": "line",
+        "description": "Insert after this 1-based line number; 0 inserts at the beginning",
+        "required": true,
+        "type": "INTEGER",
+        "testValue": "1"
+      },
+      {
+        "name": "text",
+        "description": "Text to insert; a trailing newline is ignored",
+        "required": true,
+        "type": "STRING",
+        "testValue": "second line"
+      }
+    ],
+    "code": "if (path == null || path === '') throw new Error('path required');\nif (!Number.isInteger(line) || line < 0)\n  throw new Error('line must be an integer >= 0 (0 inserts at the beginning)');\nif (text == null) throw new Error('text required');\nif (!safety.fs.exists(path) || safety.fs.stat(path).directory)\n  throw new Error(`file not found: ${path}`);\n\nconst original = safety.fs.readText(path);\nconst eol = original.includes('\\r\\n') ? '\\r\\n' : '\\n';\nconst endsWithNewline = original === '' || original.endsWith(eol);\nconst body = original.endsWith(eol) ? original.slice(0, -eol.length) : original;\nconst lines = original === '' ? [] : body.split(eol);\nif (line > lines.length) {\n  throw new Error(\n    `line ${line} is out of range: the file has ${lines.length} lines (valid range 0 to ${lines.length})`\n  );\n}\n\nconst inserted = String(text)\n  .replace(/\\r?\\n$/, '')\n  .split(/\\r?\\n/);\nlines.splice(line, 0, ...inserted);\nconst updated = lines.join(eol) + (endsWithNewline ? eol : '');\nconst written = safety.fs.writeText(path, updated);\nreturn {\n  ok: true,\n  path: written,\n  insertedAfterLine: line,\n  linesInserted: inserted.length,\n  totalLines: lines.length,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to insert text into a file. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "b1b17291-49c0-4095-961e-99cc3e7cad02",
+    "name": "multiEditTextFile",
+    "description": "Applies several exact-string replacements to one text file in order, all or nothing. Each edit sees the result of the edits before it. An edit fails if its oldString is missing, identical to newString, or matches more than once without replaceAll; any failure leaves the file untouched. Writes are confined to the working directory. Returns: { ok, path, edits, replacements }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "File to edit. A relative path resolves inside the working directory (the only writable location); absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "report.md"
+      },
+      {
+        "name": "edits",
+        "description": "Ordered array of edits, each { oldString, newString, replaceAll? }. oldString must match verbatim (including whitespace) and be unique unless replaceAll is true; newString may be empty to delete.",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[{\"oldString\": \"old title\", \"newString\": \"new title\"}, {\"oldString\": \"Sample body\", \"newString\": \"Edited body\"}]"
+      }
+    ],
+    "code": "if (path == null || path === '') throw new Error('path required');\nif (!Array.isArray(edits) || edits.length === 0)\n  throw new Error(\n    'edits must be a non-empty array of {oldString, newString, replaceAll}'\n  );\nif (!safety.fs.exists(path) || safety.fs.stat(path).directory)\n  throw new Error(`file not found: ${path}`);\n\nconst countOccurrences = (haystack, needle) =>\n  haystack.split(needle).length - 1;\nlet content = safety.fs.readText(path);\nlet replacements = 0;\n\nedits.forEach((edit, index) => {\n  const label = `edit ${index + 1} of ${edits.length}`;\n  if (edit == null || typeof edit !== 'object')\n    throw new Error(\n      `${label}: must be an object {oldString, newString, replaceAll}`\n    );\n  const oldString = edit.oldString == null ? '' : String(edit.oldString);\n  const newString = edit.newString == null ? '' : String(edit.newString);\n  if (oldString === '') throw new Error(`${label}: oldString is required`);\n  if (oldString === newString)\n    throw new Error(`${label}: oldString and newString are identical`);\n  const occurrences = countOccurrences(content, oldString);\n  if (occurrences === 0)\n    throw new Error(\n      `${label}: oldString not found (after applying the earlier edits); nothing was written`\n    );\n  if (edit.replaceAll === true) {\n    content = content.split(oldString).join(newString);\n    replacements += occurrences;\n  } else {\n    if (occurrences > 1)\n      throw new Error(\n        `${label}: oldString matches ${occurrences} times; add surrounding context or set replaceAll; nothing was written`\n      );\n    const start = content.indexOf(oldString);\n    content =\n      content.slice(0, start) +\n      newString +\n      content.slice(start + oldString.length);\n    replacements += 1;\n  }\n});\n\nconst written = safety.fs.writeText(path, content);\nreturn { ok: true, path: written, edits: edits.length, replacements };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to edit a file. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "f0fdb44c-a1db-4207-8e64-bda0025dd179",
+    "name": "applyPatch",
+    "description": "Applies a multi-file patch inside the working directory. Accepts the V4A format used by OpenAI apply_patch ('*** Begin Patch', '*** Add File:', '*** Update File:', '@@' context lines, ' '/'-'/'+' lines, '*** End of File', '*** End Patch') and unified diffs ('---'/'+++' headers with '@@ -a,b +c,d @@' hunks). Every hunk of every file is matched before anything is written; if one fails, no file changes. Delete and move/rename operations are rejected (use deleteFile or moveFile). Add File refuses existing files. dryRun validates without writing. Returns: { ok, format: 'v4a'|'unified', dryRun, files: [{ path, action: 'add'|'update', hunks, added, removed }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "patch",
+        "description": "The full patch text, either V4A ('*** Begin Patch' ... '*** End Patch') or a unified diff. Paths are relative to the working directory.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "*** Begin Patch\n*** Update File: report.md\n@@\n-# old title\n+# new title\n*** End Patch"
+      },
+      {
+        "name": "dryRun",
+        "description": "Validate and report the changes without writing (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "if (patch == null || String(patch).trim() === '')\n  throw new Error('patch required');\nconst workspace = safety.fs.workspace().replace(/\\\\/g, '/').replace(/\\/+$/, '');\n\nconst toWorkspacePath = (raw) => {\n  const cleaned = String(raw).trim().replace(/\\\\/g, '/');\n  const absolute = /^([A-Za-z]:)?\\//.test(cleaned);\n  const segments = [];\n  for (const segment of (absolute ? cleaned : `${workspace}/${cleaned}`).split(\n    '/'\n  )) {\n    if (segment === '..') segments.pop();\n    else if (segment !== '.' && segment !== '') segments.push(segment);\n  }\n  const joined =\n    (cleaned.startsWith('/') || !absolute ? '/' : '') + segments.join('/');\n  const resolved = /^\\/[A-Za-z]:/.test(joined) ? joined.slice(1) : joined;\n  if (cleaned === '' || !resolved.startsWith(`${workspace}/`))\n    throw new Error(`path is outside the workspace: ${raw}`);\n  return resolved.slice(workspace.length + 1);\n};\n\nconst newHunk = () => ({\n  anchors: [],\n  oldLines: [],\n  newLines: [],\n  markers: [],\n  added: 0,\n  removed: 0,\n  endOfFile: false,\n});\nconst addHunkLine = (hunk, text, where) => {\n  const marker = text === '' ? ' ' : text[0];\n  const value = text.slice(1);\n  if (marker === ' ') {\n    hunk.oldLines.push(value);\n    hunk.newLines.push(value);\n  } else if (marker === '-') {\n    hunk.oldLines.push(value);\n    hunk.removed++;\n  } else if (marker === '+') {\n    hunk.newLines.push(value);\n    hunk.added++;\n  } else\n    throw new Error(\n      `${where}: invalid hunk line \"${text}\" (expected a \" \", \"-\" or \"+\" prefix)`\n    );\n  hunk.markers.push(marker);\n};\n\nconst parseV4A = (lines) => {\n  const last = lines.length - 1;\n  if (lines[last].trim() !== '*** End Patch')\n    throw new Error('patch must end with \"*** End Patch\"');\n  const operations = [];\n  let index = 1;\n  while (index < last) {\n    const header = lines[index];\n    const add = header.match(/^\\*\\*\\* Add File: (.+)$/);\n    const update = header.match(/^\\*\\*\\* Update File: (.+)$/);\n    const removal = header.match(/^\\*\\*\\* Delete File: (.+)$/);\n    if (removal)\n      throw new Error(\n        `applyPatch does not delete files; use deleteFile for ${removal[1].trim()}`\n      );\n    if (!add && !update)\n      throw new Error(`unexpected patch line ${index + 1}: \"${header}\"`);\n    index++;\n    if (add) {\n      const content = [];\n      for (; index < last && !lines[index].startsWith('*** '); index++) {\n        if (!lines[index].startsWith('+'))\n          throw new Error(\n            `Add File ${add[1]}: line ${index + 1} must start with \"+\"`\n          );\n        content.push(lines[index].slice(1));\n      }\n      operations.push({ action: 'add', path: add[1], lines: content });\n      continue;\n    }\n    if (index < last && lines[index].startsWith('*** Move to: '))\n      throw new Error(\n        `applyPatch does not move files; use moveFile for ${update[1].trim()}`\n      );\n    const hunks = [];\n    let hunk = null;\n    for (\n      ;\n      index < last && !/^\\*\\*\\* (Add|Delete|Update) File: /.test(lines[index]);\n      index++\n    ) {\n      const text = lines[index];\n      if (text.trim() === '*** End of File') {\n        if (hunk == null)\n          throw new Error(\n            `Update File ${update[1]}: \"*** End of File\" before any hunk`\n          );\n        hunk.endOfFile = true;\n      } else if (text.startsWith('@@')) {\n        if (hunk == null || hunk.oldLines.length + hunk.newLines.length > 0)\n          hunks.push((hunk = newHunk()));\n        if (text.slice(2).trim() !== '')\n          hunk.anchors.push(text.slice(2).trim());\n      } else {\n        if (hunk == null) hunks.push((hunk = newHunk()));\n        addHunkLine(hunk, text, `Update File ${update[1]}, line ${index + 1}`);\n      }\n    }\n    if (\n      hunks.length === 0 ||\n      hunks.some((item) => item.oldLines.length + item.newLines.length === 0)\n    )\n      throw new Error(`Update File ${update[1]}: empty hunk`);\n    operations.push({ action: 'update', path: update[1], hunks });\n  }\n  return operations;\n};\n\nconst parseUnified = (lines) => {\n  const isFileHeader = (index) =>\n    lines[index].startsWith('--- ') &&\n    index + 1 < lines.length &&\n    lines[index + 1].startsWith('+++ ');\n  const cleanPath = (raw) => {\n    const value = raw.split('\\t')[0].trim();\n    return value === '/dev/null' ? null : value.replace(/^[ab]\\//, '');\n  };\n  const operations = [];\n  let index = 0;\n  while (index < lines.length) {\n    if (!isFileHeader(index)) {\n      index++;\n      continue;\n    }\n    const oldPath = cleanPath(lines[index].slice(4));\n    const newPath = cleanPath(lines[index + 1].slice(4));\n    index += 2;\n    if (newPath == null)\n      throw new Error(\n        `applyPatch does not delete files; use deleteFile for ${oldPath}`\n      );\n    if (oldPath != null && oldPath !== newPath)\n      throw new Error(\n        `applyPatch does not rename files; use moveFile for ${oldPath}`\n      );\n    const hunks = [];\n    while (index < lines.length && lines[index].startsWith('@@')) {\n      const header = lines[index].match(\n        /^@@ -(\\d+)(?:,(\\d+))? \\+\\d+(?:,\\d+)? @@/\n      );\n      if (!header)\n        throw new Error(\n          `invalid hunk header at line ${index + 1}: \"${lines[index]}\"`\n        );\n      const hunk = newHunk();\n      hunk.hint = Math.max(Number(header[1]) - 1, 0);\n      if (header[2] === '0') hunk.insertAt = Number(header[1]);\n      for (\n        index++;\n        index < lines.length &&\n        !lines[index].startsWith('@@') &&\n        !lines[index].startsWith('diff ') &&\n        !isFileHeader(index);\n        index++\n      ) {\n        if (!lines[index].startsWith('\\\\'))\n          addHunkLine(hunk, lines[index], `${newPath}, line ${index + 1}`);\n      }\n      hunks.push(hunk);\n    }\n    if (hunks.length === 0) throw new Error(`${newPath}: no @@ hunks`);\n    if (oldPath == null) {\n      if (hunks.some((hunk) => hunk.oldLines.length > 0))\n        throw new Error(`${newPath}: a new file may only contain \"+\" lines`);\n      operations.push({\n        action: 'add',\n        path: newPath,\n        lines: hunks.flatMap((hunk) => hunk.newLines),\n      });\n    } else operations.push({ action: 'update', path: newPath, hunks });\n  }\n  if (operations.length === 0)\n    throw new Error('no ---/+++ file sections found in the unified diff');\n  return operations;\n};\n\nconst findSequence = (lines, pattern, from, hint, endOfFile) => {\n  const lastStart = lines.length - pattern.length;\n  for (const normalize of [\n    (value) => value,\n    (value) => value.trimEnd(),\n    (value) => value.trim(),\n  ]) {\n    const target = pattern.map(normalize);\n    const matchesAt = (start) =>\n      target.every(\n        (value, offset) => normalize(lines[start + offset]) === value\n      );\n    if (endOfFile && lastStart >= from && matchesAt(lastStart))\n      return lastStart;\n    let best = -1;\n    for (let start = from; start <= lastStart; start++) {\n      if (!matchesAt(start)) continue;\n      if (hint == null || start >= hint) {\n        best = best >= 0 && hint - best < start - hint ? best : start;\n        break;\n      }\n      best = start;\n    }\n    if (best >= 0) return best;\n  }\n  return -1;\n};\n\nconst applyHunks = (content, hunks, path) => {\n  const eol = content.includes('\\r\\n') ? '\\r\\n' : '\\n';\n  const lines = content === '' ? [] : content.split(eol);\n  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();\n  const replacements = [];\n  let cursor = 0;\n  hunks.forEach((hunk, number) => {\n    for (const anchor of hunk.anchors) {\n      let found = lines.findIndex(\n        (line, index) => index >= cursor && line === anchor\n      );\n      if (found < 0)\n        found = lines.findIndex(\n          (line, index) => index >= cursor && line.trim() === anchor\n        );\n      if (found < 0)\n        throw new Error(\n          `${path}: hunk ${number + 1}: context \"@@ ${anchor}\" not found`\n        );\n      cursor = found + 1;\n    }\n    if (hunk.oldLines.length === 0) {\n      replacements.push([hunk.insertAt ?? lines.length, 0, hunk.newLines]);\n      return;\n    }\n    const start = findSequence(\n      lines,\n      hunk.oldLines,\n      cursor,\n      hunk.hint,\n      hunk.endOfFile\n    );\n    if (start < 0)\n      throw new Error(\n        `${path}: hunk ${number + 1} does not match the file; expected:\\n${hunk.oldLines.slice(0, 8).join('\\n')}`\n      );\n    const replacement = [];\n    let oldOffset = 0;\n    let newOffset = 0;\n    for (const marker of hunk.markers) {\n      if (marker === ' ') replacement.push(lines[start + oldOffset]);\n      if (marker === '+') replacement.push(hunk.newLines[newOffset]);\n      if (marker !== '+') oldOffset++;\n      if (marker !== '-') newOffset++;\n    }\n    replacements.push([start, hunk.oldLines.length, replacement]);\n    cursor = start + hunk.oldLines.length;\n  });\n  replacements.sort((left, right) => right[0] - left[0]);\n  for (const [start, length, added] of replacements)\n    lines.splice(start, length, ...added);\n  return lines.length > 0 ? lines.join(eol) + eol : '';\n};\n\nconst lines = String(patch).replace(/\\r\\n/g, '\\n').trim().split('\\n');\nconst format =\n  lines[0].trim() === '*** Begin Patch'\n    ? 'v4a'\n    : lines.some((line) => line.startsWith('--- ')) &&\n        lines.some((line) => line.startsWith('+++ '))\n      ? 'unified'\n      : null;\nif (format == null)\n  throw new Error(\n    'unrecognized patch: expected \"*** Begin Patch\" ... \"*** End Patch\" (V4A) or a unified diff with ---/+++ headers'\n  );\nconst operations = format === 'v4a' ? parseV4A(lines) : parseUnified(lines);\nif (operations.length === 0)\n  throw new Error('patch contains no file operations');\n\nconst planned = new Map();\nconst files = [];\nfor (const operation of operations) {\n  const relative = toWorkspacePath(operation.path);\n  const known = planned.get(relative);\n  const exists = known != null || safety.fs.exists(relative);\n  if (operation.action === 'add') {\n    if (exists)\n      throw new Error(\n        `Add File ${operation.path}: file already exists; use an update section instead`\n      );\n    planned.set(relative, {\n      original: null,\n      content:\n        operation.lines.length > 0 ? operation.lines.join('\\n') + '\\n' : '',\n    });\n    files.push({\n      path: relative,\n      action: 'add',\n      hunks: 0,\n      added: operation.lines.length,\n      removed: 0,\n    });\n    continue;\n  }\n  if (!exists || (known == null && safety.fs.stat(relative).directory))\n    throw new Error(`Update File ${operation.path}: file not found`);\n  const current = known != null ? known.content : safety.fs.readText(relative);\n  planned.set(relative, {\n    original: known != null ? known.original : current,\n    content: applyHunks(current, operation.hunks, operation.path),\n  });\n  files.push({\n    path: relative,\n    action: 'update',\n    hunks: operation.hunks.length,\n    added: operation.hunks.reduce((sum, hunk) => sum + hunk.added, 0),\n    removed: operation.hunks.reduce((sum, hunk) => sum + hunk.removed, 0),\n  });\n}\n\nif (dryRun !== true) {\n  const written = [];\n  try {\n    for (const [relative, plan] of planned) {\n      safety.fs.writeText(relative, plan.content);\n      written.push([relative, plan]);\n    }\n  } catch (e) {\n    for (const [relative, plan] of written.reverse()) {\n      try {\n        if (plan.original == null) safety.fs.delete(relative);\n        else safety.fs.writeText(relative, plan.original);\n      } catch (restoreError) {\n        console.log(`restore failed for ${relative}: ${restoreError.message}`);\n      }\n    }\n    throw new Error(\n      `write failed, files already written were restored: ${e.message}`\n    );\n  }\n}\nreturn { ok: true, format, dryRun: dryRun === true, files };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to apply a patch to files. Allow '{toolName}' with {args}?"
+    },
+    "draft": true
+  },
+  {
+    "toolId": "29d37b35-c32b-4804-8ceb-a4af43529678",
+    "name": "editNotebookCell",
+    "description": "Edits one cell of a Jupyter notebook (.ipynb) and writes the notebook back as valid nbformat JSON. editMode 'replace' swaps a cell's source (optionally changing its type), 'insert' adds a new cell after the target cell (or at the top when no target is given), and 'delete' removes the target cell from the notebook. Edited and new code cells get empty outputs and a null execution count; new cells get an id when the notebook format supports ids. Target a cell by cellId or by 0-based cellIndex. Writes are confined to the working directory. Returns: { ok, path, editMode, cellIndex, cellCount, cellId? }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "path",
+        "description": "Notebook file to edit. A relative path resolves inside the working directory (the only writable location); absolute paths outside it and `../` escapes are rejected.",
+        "required": true,
+        "type": "STRING",
+        "testValue": "sample.ipynb"
+      },
+      {
+        "name": "editMode",
+        "description": "'replace' (default), 'insert' or 'delete'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "replace"
+      },
+      {
+        "name": "cellIndex",
+        "description": "0-based index of the target cell",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "0"
+      },
+      {
+        "name": "cellId",
+        "description": "Id of the target cell; takes precedence over cellIndex",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      },
+      {
+        "name": "source",
+        "description": "New cell source (required for replace and insert)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "# Updated analysis"
+      },
+      {
+        "name": "cellType",
+        "description": "'code', 'markdown' or 'raw'; required for insert, optional for replace",
+        "required": false,
+        "type": "STRING",
+        "testValue": ""
+      }
+    ],
+    "code": "if (path == null || path === '') throw new Error('path required');\nconst mode = editMode == null || editMode === '' ? 'replace' : String(editMode);\nif (!['replace', 'insert', 'delete'].includes(mode))\n  throw new Error(\n    `editMode must be 'replace', 'insert' or 'delete' (got '${mode}')`\n  );\nconst type = cellType == null || cellType === '' ? null : String(cellType);\nif (type != null && !['code', 'markdown', 'raw'].includes(type))\n  throw new Error(\n    `cellType must be 'code', 'markdown' or 'raw' (got '${type}')`\n  );\nif (mode !== 'delete' && source == null)\n  throw new Error(`source is required for editMode '${mode}'`);\nif (mode === 'insert' && type == null)\n  throw new Error(\"cellType is required for editMode 'insert'\");\nif (!String(path).toLowerCase().endsWith('.ipynb'))\n  throw new Error(`not an .ipynb file: ${path}`);\n\nlet notebook;\ntry {\n  notebook = JSON.parse(safety.fs.readText(path));\n} catch (e) {\n  throw new Error(`not a readable .ipynb notebook: ${path} (${e.message})`);\n}\nif (notebook == null || !Array.isArray(notebook.cells))\n  throw new Error(`not a notebook (no cells array): ${path}`);\nconst cells = notebook.cells;\n\nconst locate = () => {\n  if (cellId != null && cellId !== '') {\n    const found = cells.findIndex((cell) => cell.id === String(cellId));\n    if (found < 0) throw new Error(`no cell with id '${cellId}'`);\n    return found;\n  }\n  if (cellIndex != null) {\n    if (\n      !Number.isInteger(cellIndex) ||\n      cellIndex < 0 ||\n      cellIndex >= cells.length\n    ) {\n      throw new Error(\n        `cellIndex ${cellIndex} is out of range (the notebook has ${cells.length} cells)`\n      );\n    }\n    return cellIndex;\n  }\n  return null;\n};\n\nconst toSourceLines = (text) =>\n  text === '' ? [] : String(text).split(/(?<=\\n)/);\nconst supportsIds =\n  notebook.nbformat > 4 ||\n  (notebook.nbformat === 4 && notebook.nbformat_minor >= 5);\nconst shapeCell = (cell, cellTypeName) => {\n  const shaped = {};\n  if (cellTypeName !== 'code' && cell.attachments != null)\n    shaped.attachments = cell.attachments;\n  shaped.cell_type = cellTypeName;\n  if (cellTypeName === 'code') shaped.execution_count = null;\n  if (supportsIds)\n    shaped.id = cell.id || crypto.randomUUID().replace(/-/g, '').slice(0, 8);\n  shaped.metadata = cell.metadata || {};\n  if (cellTypeName === 'code') shaped.outputs = [];\n  shaped.source = cell.source;\n  return shaped;\n};\n\nconst target = locate();\nlet resultIndex;\nif (mode === 'insert') {\n  resultIndex = target == null ? 0 : target + 1;\n  cells.splice(\n    resultIndex,\n    0,\n    shapeCell({ source: toSourceLines(source) }, type)\n  );\n} else {\n  if (target == null)\n    throw new Error(`cellIndex or cellId is required for editMode '${mode}'`);\n  resultIndex = target;\n  if (mode === 'delete') {\n    cells.splice(target, 1);\n  } else {\n    const existing = cells[target];\n    cells[target] = shapeCell(\n      { ...existing, source: toSourceLines(source) },\n      type || existing.cell_type\n    );\n  }\n}\n\nconst written = safety.fs.writeText(\n  path,\n  JSON.stringify(notebook, null, 1) + '\\n'\n);\nconst result = {\n  ok: true,\n  path: written,\n  editMode: mode,\n  cellIndex: resultIndex,\n  cellCount: cells.length,\n};\nif (mode !== 'delete' && cells[resultIndex].id != null)\n  result.cellId = cells[resultIndex].id;\nreturn result;",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "FILE",
+    "tags": [
+      "pipeline"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": true,
+      "fileWrite": true,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.fs/v1",
+          "tool-safety-helpers/v1#crypto"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "FILE"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": true,
+        "fileWrite": true
+      }
+    },
+    "humanInTheLoop": {
+      "mode": "REQUIRED",
+      "promptTemplate": "The assistant wants to edit a notebook cell. Allow '{toolName}' with {args}?"
     },
     "draft": true
   }

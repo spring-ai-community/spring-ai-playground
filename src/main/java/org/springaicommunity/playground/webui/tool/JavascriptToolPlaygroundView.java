@@ -33,6 +33,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.page.PendingJavaScriptResult;
 import com.vaadin.flow.component.textfield.TextArea;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionResult;
 import org.springaicommunity.playground.service.tool.ToolManifest.HumanInTheLoop;
@@ -105,7 +106,9 @@ public class JavascriptToolPlaygroundView extends VerticalLayout {
         this.currentToolParamNamesSupplier = currentToolParamNamesSupplier;
         this.currentToolNameSupplier = currentToolNameSupplier;
         this.staticVariableForms = new ArrayList<>();
-        this.sandboxView = new SandboxCapabilitiesView(options, postureCalculator);
+        this.sandboxView = new SandboxCapabilitiesView(options, postureCalculator,
+                toolSpecService == null || toolSpecService.workspaceBase() == null
+                        ? null : toolSpecService.workspaceBase().toString());
 
         setSizeFull();
         setPadding(false);
@@ -194,9 +197,9 @@ public class JavascriptToolPlaygroundView extends VerticalLayout {
         HorizontalLayout consoleHeader = new HorizontalLayout(new H5("Debug Console"), this.consoleStatusRow);
         consoleHeader.setAlignItems(HorizontalLayout.Alignment.BASELINE);
         consoleHeader.setSpacing(false);
-        consoleHeader.getStyle().set("gap", "var(--lumo-space-m)");
+        consoleHeader.addClassNames(LumoUtility.Gap.MEDIUM);
         bottomContainer.add(consoleHeader, consoleTextArea);
-        bottomContainer.getStyle().set("display", "flex").set("flex-direction", "column");
+        bottomContainer.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
 
         this.testRunButton = new Button("Test Run", VaadinIcon.PLAY.create(), e -> runTestJavascript());
         Button clearButton = new Button("Clear", VaadinIcon.ERASER.create(), e -> ace.clear());
@@ -237,7 +240,7 @@ public class JavascriptToolPlaygroundView extends VerticalLayout {
 
         actionBar.setPadding(false);
         actionBar.setSpacing(false);
-        actionBar.getStyle().set("gap", "var(--lumo-space-s)");
+        actionBar.addClassNames(LumoUtility.Gap.SMALL);
         actionBar.setWidthFull();
 
         add(new H4("Tool Action"), this.sandboxView, staticVarsSection, new H5("JS Code Editor"), ace, actionBar, bottomContainer);
@@ -485,6 +488,7 @@ public class JavascriptToolPlaygroundView extends VerticalLayout {
                                 dropRows.add(row);
                                 dropRows.add(row + 1);
                             }
+                            if (/\\?\\?|\\?\\.(?!\\d)/.test(line)) dropRows.add(row);
                         }
                         originalSetAnnotations((annotations || []).filter(annotation => !dropRows.has(annotation.row)));
                     };

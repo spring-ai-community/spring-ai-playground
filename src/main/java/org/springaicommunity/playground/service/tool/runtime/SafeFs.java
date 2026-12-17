@@ -144,7 +144,7 @@ public final class SafeFs {
             lines.forEach(line -> {
                 lineNo[0]++;
                 if (out.size() >= cap) return;
-                if (regex.matcher(line).find()) {
+                if (regex.matcher(BoundedRegexInput.of(line, "safety.fs.grep")).find()) {
                     out.add(numbered ? lineNo[0] + ":" + line : line);
                 }
             });
@@ -201,7 +201,9 @@ public final class SafeFs {
         List<String> out = new ArrayList<>();
         try (Stream<String> lines = Files.lines(target, StandardCharsets.UTF_8)) {
             lines.forEach(line -> {
-                String[] parts = compiled.split(line, -1);
+                String[] parts = regexDelimiter
+                        ? compiled.split(BoundedRegexInput.of(line, "safety.fs.cut"), -1)
+                        : compiled.split(line, -1);
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < fields.size(); i++) {
                     int idx = fields.get(i) - 1;
@@ -441,7 +443,7 @@ public final class SafeFs {
             }
             for (int i = 0; i < lines.size(); i++) {
                 if (out.size() >= cap) break;
-                if (regex.matcher(lines.get(i)).find()) {
+                if (regex.matcher(BoundedRegexInput.of(lines.get(i), "safety.fs.searchInFiles")).find()) {
                     out.add(new Match(displayPath(scope, file), i + 1, lines.get(i)));
                 }
             }

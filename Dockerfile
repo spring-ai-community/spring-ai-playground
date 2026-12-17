@@ -59,6 +59,7 @@ RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination 
 # Module set was derived by running `jdeps --print-module-deps --recursive
 # --ignore-missing-deps` against the extracted Spring Boot layers, plus a
 # small safety margin for reflection-loaded modules:
+#   - jdk.charsets                        : EUC-KR, MS949, Shift_JIS and GBK for text files
 #   - jdk.crypto.cryptoki / jdk.crypto.ec : Bouncy Castle / TLS edge cases
 #   - jdk.dynalink                        : GraalVM JS invokedynamic
 #   - jdk.localedata                      : full locale catalog (ICU/Vaadin)
@@ -76,7 +77,7 @@ RUN "$JAVA_HOME/bin/jlink" \
       --add-modules \
         java.base,java.compiler,java.desktop,java.instrument,java.naming,\
 java.net.http,java.prefs,java.rmi,java.scripting,java.security.jgss,java.sql,\
-java.xml.crypto,jdk.attach,jdk.jdi,jdk.jfr,jdk.management,jdk.unsupported,\
+java.xml.crypto,jdk.attach,jdk.charsets,jdk.jdi,jdk.jfr,jdk.management,jdk.unsupported,\
 jdk.crypto.cryptoki,jdk.crypto.ec,jdk.dynalink,jdk.httpserver,jdk.localedata,\
 jdk.naming.dns,jdk.security.auth,jdk.zipfs \
       --no-header-files \

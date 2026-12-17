@@ -16,10 +16,9 @@
 package org.springaicommunity.playground.service.tool.runtime;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 
 public final class SandboxGuardMetrics {
-
-    public static final String COUNTER_NAME = "sandbox.guard.blocked";
 
     private static volatile MeterRegistry meterRegistry;
 
@@ -32,9 +31,9 @@ public final class SandboxGuardMetrics {
     public static void recordBlock(String category, String reason) {
         MeterRegistry r = meterRegistry;
         if (r == null) return;
-        r.counter(COUNTER_NAME,
-                "category", safeTag(category),
-                "reason", safeTag(reason)).increment();
+        r.counter(PlaygroundConventions.SANDBOX_BLOCKED,
+                PlaygroundConventions.SANDBOX_CATEGORY, safeTag(category),
+                PlaygroundConventions.SANDBOX_REASON, safeTag(reason)).increment();
     }
 
     private static String safeTag(String value) {

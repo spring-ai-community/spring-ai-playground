@@ -1,0 +1,10 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://spring\\.io/blog\\.atom$",
+      "status": 200,
+      "contentType": "application/atom+xml; charset=utf-8",
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n  <title>Spring</title>\n  <link href=\"https://spring.io/blog\" rel=\"alternate\"/>\n  <link href=\"https://spring.io/blog.atom\" rel=\"self\"/>\n  <id>https://spring.io/blog.atom</id>\n  <subtitle>News and updates from the Spring team</subtitle>\n  <updated>2026-11-14T09:00:00Z</updated>\n  <entry>\n    <title>This Week in Spring</title>\n    <link href=\"https://spring.io/blog/2026/11/14/this-week-in-spring\" rel=\"alternate\"/>\n    <id>tag:spring.io,2026-11-14:this-week-in-spring</id>\n    <published>2026-11-14T09:00:00Z</published>\n    <updated>2026-11-14T09:00:00Z</updated>\n    <author><name>Spring Team</name></author>\n    <summary>A roundup of releases and community posts from the past week.</summary>\n  </entry>\n  <entry>\n    <title>Spring AI maintenance release available</title>\n    <link href=\"https://spring.io/blog/2026/11/12/spring-ai-maintenance-release\" rel=\"alternate\"/>\n    <id>tag:spring.io,2026-11-12:spring-ai-maintenance-release</id>\n    <published>2026-11-12T15:30:00Z</published>\n    <updated>2026-11-12T15:30:00Z</updated>\n    <author><name>Release Bot</name></author>\n    <summary>Bug fixes and dependency upgrades for the current Spring AI line.</summary>\n  </entry>\n</feed>\n"
+    }
+  ]
+}

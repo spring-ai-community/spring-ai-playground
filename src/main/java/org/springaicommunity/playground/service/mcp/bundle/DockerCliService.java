@@ -18,6 +18,8 @@ package org.springaicommunity.playground.service.mcp.bundle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.config.ChildProcessEnvironment;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -47,7 +49,8 @@ import java.util.regex.Pattern;
 public class DockerCliService {
 
     private static final Logger logger = LoggerFactory.getLogger(DockerCliService.class);
-    private static final Pattern HOST_PORT_PATTERN = Pattern.compile(":(\\d+)->8282/tcp");
+    private static final Pattern HOST_PORT_PATTERN =
+            Pattern.compile(":(\\d+)->" + BundleExportService.CONTAINER_HTTP_PORT + "/tcp");
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration COMPOSE_TIMEOUT = Duration.ofMinutes(10);
@@ -89,14 +92,19 @@ public class DockerCliService {
     public enum ContainerState { RUNNING, STARTING, STOPPED, ABSENT }
 
     public record ContainerStatus(ContainerState state, Integer hostPort,
-            List<BundleDependencyMonitor.Dependency> unavailable) {
+            List<BundleDependencyMonitor.Dependency> unavailable, String uiAccess) {
 
         public ContainerStatus {
             unavailable = unavailable == null ? List.of() : List.copyOf(unavailable);
         }
 
         public ContainerStatus(ContainerState state, Integer hostPort) {
-            this(state, hostPort, null);
+            this(state, hostPort, null, null);
+        }
+
+        public ContainerStatus(ContainerState state, Integer hostPort,
+                List<BundleDependencyMonitor.Dependency> unavailable) {
+            this(state, hostPort, unavailable, null);
         }
     }
 
@@ -221,7 +229,7 @@ public class DockerCliService {
     public ContainerStatus status(DeployTarget target, String serverName, Optional<String> authToken) {
         String container = containerName(serverName);
         ProcResult result = this.commandRunner.run(
-                command(target, "ps", "-a", "--filter", "name=^" + container + "$",
+                command(target, "ps", "-a", "--filter", "name=" + exactNameFilter(container),
                         "--format", "{{.State}}|{{.Ports}}"), Map.of(), COMMAND_TIMEOUT);
         if (!result.ok() || result.stdout().isBlank()) {
             this.inspectedTokens.remove(serverName);
@@ -231,7 +239,8 @@ public class DockerCliService {
         boolean running = "running".equalsIgnoreCase(parts[0]);
         if (!running) this.inspectedTokens.remove(serverName);
         Optional<String> token = authToken.or(() -> running
-                ? this.inspectedTokens.computeIfAbsent(serverName, name -> containerAuthToken(target, name))
+                ? Objects.requireNonNullElse(this.inspectedTokens.computeIfAbsent(serverName,
+                        name -> inspectAuthToken(target, name)), Optional.empty())
                 : Optional.empty());
         Integer hostPort = null;
         if (running && parts.length > 1) {
@@ -246,21 +255,27 @@ public class DockerCliService {
         if (hostPort != null && !this.healthProbe.serving(target.probeUrl(hostPort))) {
             return new ContainerStatus(ContainerState.STARTING, hostPort);
         }
-        List<BundleDependencyMonitor.Dependency> unavailable = hostPort == null ? List.of()
-                : this.healthProbe.bundleStatus(target.probeUrl(hostPort), token)
-                        .map(BundleDependencyMonitor.Status::unavailable).orElse(List.of());
-        return new ContainerStatus(ContainerState.RUNNING, hostPort, unavailable);
+        Optional<BundleDependencyMonitor.Status> bundle = hostPort == null ? Optional.empty()
+                : this.healthProbe.bundleStatus(target.probeUrl(hostPort), token);
+        return new ContainerStatus(ContainerState.RUNNING, hostPort,
+                bundle.map(BundleDependencyMonitor.Status::unavailable).orElse(List.of()),
+                bundle.map(status -> status.uiAccess() == null
+                        ? BundleDependencyMonitor.Status.UI_NOT_REPORTED : status.uiAccess()).orElse(null));
     }
 
-    Optional<String> containerAuthToken(DeployTarget target, String serverName) {
+    static String exactNameFilter(String container) {
+        return "^" + container.replace(".", "\\.") + "$";
+    }
+
+    private Optional<String> inspectAuthToken(DeployTarget target, String serverName) {
         ProcResult result;
         try {
             result = this.commandRunner.run(command(target, "inspect", "--format",
                     "{{range .Config.Env}}{{println .}}{{end}}", containerName(serverName)), Map.of(), COMMAND_TIMEOUT);
         } catch (RuntimeException e) {
-            return Optional.empty();
+            return null;
         }
-        if (!result.ok()) return Optional.empty();
+        if (!result.ok()) return null;
         Optional<String> token = result.stdout().lines()
                 .filter(line -> line.startsWith(CONTAINER_AUTH_TOKEN_ENV + "="))
                 .map(line -> line.substring(CONTAINER_AUTH_TOKEN_ENV.length() + 1).strip())
@@ -304,7 +319,9 @@ public class DockerCliService {
         containerName(serverName);
         Map<String, String> providedEnv = new LinkedHashMap<>();
         envValues.forEach((name, value) -> {
-            if (value != null && !value.isBlank()) providedEnv.put(name, value);
+            if (value != null && (!value.isBlank() || OtlpCollector.FORWARDED_VARIABLES.contains(name))) {
+                providedEnv.put(name, value);
+            }
         });
         ProcResult result = this.commandRunner.run(
                 command(target, "compose", "-f", bundleDir.resolve("compose.yaml").toString(),
@@ -330,8 +347,13 @@ public class DockerCliService {
                 command(target, "compose", "-f", bundleDir.resolve("compose.yaml").toString(), "down"),
                 Map.of(), COMPOSE_TIMEOUT);
         requireOk(result, "docker compose down failed");
-        this.inspectedTokens.remove(serverName);
+        forget(serverName);
         logger.info("Stopped bundle container {} on target '{}'", containerName(serverName), target.name());
+    }
+
+    public void forget(String serverName) {
+        this.inspectedTokens.remove(serverName);
+        this.lastAuthTokens.remove(serverName);
     }
 
     public String logsTail(DeployTarget target, String serverName, int lines) {
@@ -388,7 +410,7 @@ public class DockerCliService {
     private static ProcResult runProcess(List<String> command, Map<String, String> extraEnv,
             Duration timeout) {
         try {
-            ProcessBuilder builder = new ProcessBuilder(command);
+            ProcessBuilder builder = ChildProcessEnvironment.scrub(new ProcessBuilder(command));
             builder.environment().putAll(extraEnv);
             Process process = builder.start();
             CompletableFuture<String> stdout = CompletableFuture.supplyAsync(

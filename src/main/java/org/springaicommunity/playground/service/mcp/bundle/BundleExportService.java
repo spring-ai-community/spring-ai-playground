@@ -43,7 +43,9 @@ import java.util.regex.Pattern;
 public class BundleExportService {
 
     private static final Logger logger = LoggerFactory.getLogger(BundleExportService.class);
-    static final Pattern SERVER_NAME_PATTERN = Pattern.compile("[A-Za-z0-9._-]+");
+    static final Pattern SERVER_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
+    private static final Pattern MODEL_PROVIDER_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*");
+    private static final Pattern MODEL_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/@+-]*");
     private static final Pattern IMAGE_TAG_PATTERN = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}");
     private static final Pattern RELEASE_VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+(-M\\d+)?");
     private static final Pattern GA_VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
@@ -51,6 +53,7 @@ public class BundleExportService {
     private static final String UNRELEASED_IMAGE_TAG = "latest";
     public static final String BUILD_CONFIG_FILE = "build-config.json";
     public static final int DEFAULT_HTTP_PORT = 18282;
+    public static final int CONTAINER_HTTP_PORT = 8282;
 
     public static final String CONFIGURED_SERVERS_PROPERTY = "spring.ai.playground.shipyard.servers";
     public static final String DEFAULT_VERSION = "0.1.0";
@@ -139,13 +142,25 @@ public class BundleExportService {
         if (request.serverName() == null || request.serverName().isBlank()) {
             draft.block("Server name is required");
         } else if (!SERVER_NAME_PATTERN.matcher(request.serverName()).matches()) {
-            draft.block("Server name may only contain letters, digits, '.', '_' and '-'");
-        } else if (this.registryService.find(request.serverName()).isPresent()) {
-            draft.warn("Server '" + request.serverName() + "' already exists; shipping replaces its bundle");
+            draft.block("Server name may only contain letters, digits, '.', '_' and '-', and must start with a "
+                    + "letter or digit");
+        } else {
+            String colliding = collidingServer(request.serverName());
+            if (colliding != null) {
+                draft.block("Server '" + request.serverName() + "' collides with existing server '" + colliding
+                        + "': names that differ only in letter case or '.' share one bundle folder, image and "
+                        + "compose project; pick another name");
+            } else if (this.registryService.find(request.serverName()).isPresent()) {
+                draft.warn("Server '" + request.serverName() + "' already exists; shipping replaces its bundle");
+            }
         }
         if (request.version() == null || !IMAGE_TAG_PATTERN.matcher(request.version()).matches()) {
             draft.block("Version must be a valid image tag: letters, digits, '_', '.' and '-', "
                     + "not starting with '.' or '-'");
+        }
+        if (request.models() != null) {
+            blockUnsafeModel(request.models().chat(), "Chat model", draft);
+            blockUnsafeModel(request.models().embedding(), "Embedding model", draft);
         }
         if (request.toolCount() == 0) {
             draft.block("Select at least one tool");
@@ -157,10 +172,27 @@ public class BundleExportService {
                     true));
         }
         if (!imageTagConfigured() && !isReleaseVersion()) {
-            draft.warn("App version '" + this.appVersion + "' is not a release or milestone; generated artifacts pin image tag '"
-                    + UNRELEASED_IMAGE_TAG + "'");
+            draft.warn("App version '" + this.appVersion + "' is not a release or milestone; generated artifacts "
+                    + "pin image tag '" + UNRELEASED_IMAGE_TAG + "'");
         }
         return draft;
+    }
+
+    private String collidingServer(String serverName) {
+        String key = ServerLocks.identityKey(serverName);
+        return this.registryService.list().stream().map(BundleRegistryService.BundleEntry::name)
+                .filter(existing -> !existing.equals(serverName) && ServerLocks.identityKey(existing).equals(key))
+                .findFirst().orElse(null);
+    }
+
+    private static void blockUnsafeModel(BundleManifest.ModelRef model, String label, ShipDraft draft) {
+        if (model == null) return;
+        if (model.provider() == null || !MODEL_PROVIDER_PATTERN.matcher(model.provider()).matches()) {
+            draft.block(label + " provider may only contain letters, digits, '_' and '-'");
+        }
+        if (model.model() != null && !MODEL_NAME_PATTERN.matcher(model.model()).matches()) {
+            draft.block(label + " name may only contain letters, digits, '.', '_', ':', '/', '@', '+' and '-'");
+        }
     }
 
     private static void blockNameClashes(ShipDraft draft) {
@@ -175,11 +207,11 @@ public class BundleExportService {
     }
 
     public ExportResult exportBundle(ShipRequest request) {
-        return export(request, validate(request));
+        return ServerLocks.call(request.serverName(), () -> export(request, validate(request)));
     }
 
     ExportResult exportConfigured(ShipRequest request) {
-        return export(request, validateContent(request));
+        return ServerLocks.call(request.serverName(), () -> export(request, validateContent(request)));
     }
 
     public Map<String, String> fingerprints(ShipRequest rawRequest) {

@@ -25,8 +25,11 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
+import org.springaicommunity.playground.service.tool.UserChoiceAnswer;
+import org.springaicommunity.playground.service.tool.UserChoiceQuestion;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springaicommunity.playground.webui.CountdownLabel;
 import org.springaicommunity.playground.webui.mcp.McpRiskChip;
@@ -75,6 +78,28 @@ public final class ChatHumanQuestionHandler implements HumanQuestionHandler {
             this.pendingCancel.set(null);
             closeQuietly(dialogRef.get());
             closeQuietly(confirmRef.get());
+        }
+    }
+
+    @Override
+    public UserChoiceAnswer askChoice(UserChoiceQuestion question) {
+        CompletableFuture<UserChoiceAnswer> answer = new CompletableFuture<>();
+        AtomicReference<Dialog> dialogRef = new AtomicReference<>();
+        this.pendingCancel.set(() -> answer.complete(UserChoiceAnswer.of(UserChoiceAnswer.Outcome.CANCELLED)));
+        try {
+            this.ui.access(() -> dialogRef.set(ChatUserChoiceDialog.open(question, answer,
+                    Duration.ofSeconds(this.decisionTimeoutSeconds))));
+        } catch (RuntimeException e) {
+            logger.warn("user-choice.dialog-failed error={}", e.getMessage());
+            this.pendingCancel.set(null);
+            return UserChoiceAnswer.of(UserChoiceAnswer.Outcome.UNAVAILABLE);
+        }
+        try {
+            return DialogInteractions.await(answer, this.decisionTimeoutSeconds,
+                    () -> UserChoiceAnswer.of(UserChoiceAnswer.Outcome.TIMED_OUT));
+        } finally {
+            this.pendingCancel.set(null);
+            closeQuietly(dialogRef.get());
         }
     }
 
@@ -222,7 +247,16 @@ public final class ChatHumanQuestionHandler implements HumanQuestionHandler {
             body.add(chip);
         }
         Span text = new Span(question.question());
-        text.getStyle().set("font-size", "var(--lumo-font-size-s)");
+        text.addClassName("hitl-question-text");
+        text.addClassNames(LumoUtility.FontSize.SMALL,
+                LumoUtility.Whitespace.PRE_WRAP,
+                LumoUtility.BorderRadius.MEDIUM);
+        text.getStyle().set("overflow-wrap", "anywhere")
+                .set("max-height", "50vh")
+                .set("overflow-y", "auto")
+                .set("align-self", "stretch")
+                .set("background", "var(--lumo-contrast-5pct)")
+                .set("padding", "var(--lumo-space-xs) var(--lumo-space-s)");
         body.add(text);
         String caution = question.caution();
         if (caution != null) {

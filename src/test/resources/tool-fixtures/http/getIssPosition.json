@@ -1,0 +1,24 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.wheretheiss\\.at/v1/satellites/25544\\?units=kilometers$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "name": "iss",
+        "id": 25544,
+        "latitude": 21.3175492,
+        "longitude": -112.4783014,
+        "altitude": 418.3612,
+        "velocity": 27581.2483,
+        "visibility": "daylight",
+        "footprint": 4485.6431,
+        "timestamp": 1763164800,
+        "daynum": 2461360.5,
+        "solar_lat": -18.47,
+        "solar_lon": 58.12,
+        "units": "kilometers"
+      }
+    }
+  ]
+}

@@ -169,7 +169,7 @@ class McpToolDefinitionTest {
     void categoryAlignsWithToolCatalogIds() {
         Set<String> toolCatalogIds = Set.of(
                 "TEXT", "DATA", "DATETIME", "MATH", "ENCODING", "CRYPTO", "SECURITY",
-                "WEB", "PRODUCTIVITY", "MESSAGING", "AI", "CUSTOM");
+                "WEB", "VISUALIZATION", "PRODUCTIVITY", "MESSAGING", "AI", "AGENT", "CUSTOM");
         McpToolDefinition tool = exampleTool();
         assertTrue(toolCatalogIds.contains(tool.category()),
                 "tool.category() = " + tool.category() + " not in tool-catalog id set");

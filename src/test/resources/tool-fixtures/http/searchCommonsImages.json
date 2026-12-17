@@ -1,0 +1,83 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://commons\\.wikimedia\\.org/w/api\\.php\\?action=query&format=json&formatversion=2&generator=search&gsrsearch=golden\\+gate\\+bridge&gsrnamespace=6&gsrlimit=5&prop=imageinfo&",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "batchcomplete": true,
+        "continue": {
+          "gsroffset": 5,
+          "continue": "gsroffset||"
+        },
+        "query": {
+          "pages": [
+            {
+              "pageid": 1239852,
+              "ns": 6,
+              "title": "File:GoldenGateBridge-001.jpg",
+              "index": 1,
+              "imagetype": "image/jpeg",
+              "imageinfo": [
+                {
+                  "size": 2104123,
+                  "width": 3008,
+                  "height": 2000,
+                  "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/GoldenGateBridge-001.jpg/640px-GoldenGateBridge-001.jpg?utm_source=commons.wikimedia.org",
+                  "thumbwidth": 640,
+                  "thumbheight": 426,
+                  "url": "https://upload.wikimedia.org/wikipedia/commons/0/0c/GoldenGateBridge-001.jpg",
+                  "descriptionurl": "https://commons.wikimedia.org/wiki/File:GoldenGateBridge-001.jpg",
+                  "mime": "image/jpeg",
+                  "extmetadata": {
+                    "ImageDescription": {
+                      "value": "The <a href=\"https://en.wikipedia.org/wiki/Golden_Gate_Bridge\">Golden Gate Bridge</a> from Marin Headlands",
+                      "source": "commons-desc-page"
+                    },
+                    "Credit": {
+                      "value": "Own work",
+                      "source": "commons-desc-page"
+                    },
+                    "Artist": {
+                      "value": "<a href=\"//commons.wikimedia.org/wiki/User:Rich_Niewiroski_Jr.\">Rich Niewiroski Jr.</a>",
+                      "source": "commons-desc-page"
+                    },
+                    "LicenseShortName": {
+                      "value": "CC BY 2.5",
+                      "source": "commons-desc-page"
+                    },
+                    "LicenseUrl": {
+                      "value": "https://creativecommons.org/licenses/by/2.5",
+                      "source": "commons-desc-page"
+                    },
+                    "AttributionRequired": {
+                      "value": "true",
+                      "source": "commons-desc-page"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "pageid": 5551234,
+              "ns": 6,
+              "title": "File:Golden Gate Bridge fog timelapse.webm",
+              "index": 2,
+              "imageinfo": [
+                {
+                  "size": 9201311,
+                  "width": 1920,
+                  "height": 1080,
+                  "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Golden_Gate_Bridge_fog_timelapse.webm",
+                  "descriptionurl": "https://commons.wikimedia.org/wiki/File:Golden_Gate_Bridge_fog_timelapse.webm",
+                  "mime": "video/webm",
+                  "extmetadata": {}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

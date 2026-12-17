@@ -46,12 +46,14 @@ class McpCatalogOAuthInstantiateTest {
     }
 
     @Test
-    void notionInstantiationWiresClientIdTemplate() throws Exception {
+    void notionInstantiationLeavesTheClientIdForAutomaticRegistration() throws Exception {
         McpCatalogEntry entry = catalogService.findById("Notion").orElseThrow();
         McpServerInfo info = catalogService.instantiate(entry, null, Map.of());
         JsonNode oauth = oauthNode(info);
-        assertThat(oauth.get("client-id").asText()).isEqualTo("${NOTION_OAUTH_CLIENT_ID}");
+        assertThat(oauth.get("client-id").isNull()).isTrue();
         assertThat(oauth.get("client-secret").isNull()).isTrue();
+        assertThat(oauth.get("issuer-uri").asText()).isEqualTo("https://mcp.notion.com");
+        assertThat(entry.transports().getFirst().requiredEnv()).isEmpty();
     }
 
     @Test
@@ -85,6 +87,16 @@ class McpCatalogOAuthInstantiateTest {
     }
 
     @Test
+    void netlifyCarriesExplicitEndpointsInsteadOfAnIssuer() throws Exception {
+        McpCatalogEntry entry = catalogService.findById("Netlify").orElseThrow();
+        JsonNode oauth = connectionNode(catalogService.instantiate(entry, null, Map.of())).get("oauth");
+        assertThat(oauth.has("issuer-uri") && !oauth.get("issuer-uri").isNull()).isFalse();
+        assertThat(oauth.get("authorization-uri").asText()).isEqualTo("https://netlify-mcp.netlify.app/oauth-server/auth");
+        assertThat(oauth.get("token-uri").asText()).isEqualTo("https://netlify-mcp.netlify.app/oauth-server/token");
+        assertThat(oauth.get("client-id").isNull()).isTrue();
+    }
+
+    @Test
     void bearerEntryHasNoOAuthBlock() throws Exception {
         McpCatalogEntry entry = catalogService.findById("Kakao-PlayMCP").orElseThrow();
         McpServerInfo info = catalogService.instantiate(entry, null, Map.of());
@@ -111,8 +123,9 @@ class McpCatalogOAuthInstantiateTest {
     }
 
     @Test
-    void allOAuthCapableEntriesGetClientIdTemplateOnInstantiate() throws Exception {
-        int checked = 0;
+    void oauthEntriesEitherRegisterAutomaticallyOrWireTheirClientIdTemplate() throws Exception {
+        int automatic = 0;
+        int templated = 0;
         for (McpCatalogEntry entry : catalogService.getCatalog()) {
             McpCatalogEntry.TransportSpec transport = entry.transports().getFirst();
             String auth = transport.auth();
@@ -121,12 +134,18 @@ class McpCatalogOAuthInstantiateTest {
             McpServerInfo info = catalogService.instantiate(entry, transport, Map.of());
             JsonNode oauth = oauthNode(info);
             String expectedClientId = "${" + entry.id().replace("-", "_").toUpperCase() + "_OAUTH_CLIENT_ID}";
-            assertThat(oauth.get("client-id").asText())
-                    .as("entry %s OAuth client-id auto-wired", entry.id())
-                    .isEqualTo(expectedClientId);
-            checked++;
+            if (transport.requiredEnv().contains(expectedClientId.substring(2, expectedClientId.length() - 1))) {
+                assertThat(oauth.get("client-id").asText()).as("entry %s client-id template", entry.id())
+                        .isEqualTo(expectedClientId);
+                templated++;
+            } else {
+                assertThat(oauth.get("client-id").isNull()).as("entry %s registers automatically", entry.id())
+                        .isTrue();
+                automatic++;
+            }
         }
-        assertThat(checked).as("oauth-capable catalog entries actually checked").isPositive();
+        assertThat(automatic).as("catalog entries that register their OAuth client automatically").isEqualTo(24);
+        assertThat(templated).as("catalog entries that need a vendor OAuth app").isEqualTo(20);
     }
 
     @Test

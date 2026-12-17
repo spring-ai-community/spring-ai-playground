@@ -22,6 +22,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Span;
@@ -34,6 +35,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.Tabs;
 import com.vaadin.flow.component.textfield.TextArea;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.bundle.BundleArtifactWriter;
 import org.springaicommunity.playground.service.mcp.bundle.BundleDependencyMonitor;
@@ -50,6 +52,8 @@ import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.Cont
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ContainerStatus;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.DockerAvailability;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService;
+import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleInfo;
+import org.springaicommunity.playground.webui.ConsoleLinks;
 import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.BundleFile;
 
 import java.util.ArrayList;
@@ -85,10 +89,11 @@ public class ServerPageView extends Div {
         this.changes = changes;
         this.live = status.state() == ContainerState.RUNNING || status.state() == ContainerState.STARTING;
         int hostPort = status.hostPort() != null ? status.hostPort() : entry.effectiveHttpPort();
+        ConsoleInfo console = ShipyardService.consoleInfo(entry, target, status, hostPort);
 
-        add(hero(entry, target, docker, status, managedByConfiguration, !changes.isEmpty(), actions));
+        add(hero(entry, target, docker, status, managedByConfiguration, !changes.isEmpty(), console, actions));
 
-        addTab("Overview", overviewPanel(entry, target, status, image, hostPort, authToken,
+        addTab("Overview", overviewPanel(entry, target, status, image, hostPort, authToken, console,
                 connectionSnippetService, testResult, actions));
         addTab("Tools (" + entry.manifest().contents().toolCount() + ")", toolsPanel(entry));
         if (!entry.manifest().contents().ragPipelines().isEmpty()) {
@@ -119,19 +124,20 @@ public class ServerPageView extends Div {
     }
 
     private Component hero(BundleEntry entry, DeployTarget target, DockerAvailability docker,
-            ContainerStatus status, boolean managedByConfiguration, boolean outOfDate, Actions actions) {
+            ContainerStatus status, boolean managedByConfiguration, boolean outOfDate, ConsoleInfo console,
+            Actions actions) {
         Div avatar = ShipyardVisuals.serverAvatar(entry.name(), ShipyardVisuals.AvatarSize.HERO);
 
         H2 title = new H2(entry.name());
-        title.getStyle().set("margin", "0");
+        title.addClassNames(LumoUtility.Margin.NONE);
         VerticalLayout identity = new VerticalLayout(title);
         identity.setPadding(false);
         identity.setSpacing(false);
         String description = entry.manifest().server().description();
         if (description != null && !description.isBlank()) {
             Span descriptionSpan = new Span(description);
-            descriptionSpan.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)").set("max-width", "62ch");
+            descriptionSpan.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
+            descriptionSpan.getStyle().set("max-width", "62ch");
             identity.add(descriptionSpan);
         }
         Span statusChip = ShipyardVisuals.statusChip(target, docker, status);
@@ -155,8 +161,7 @@ public class ServerPageView extends Div {
                     + "; edit the configuration and restart to change it");
             chips.add(managed);
         }
-        chips.getStyle().set("gap", "var(--lumo-space-xs)").set("flex-wrap", "wrap")
-                .set("margin-top", "var(--lumo-space-xs)");
+        chips.addClassNames(LumoUtility.Gap.XSMALL, LumoUtility.FlexWrap.WRAP, LumoUtility.Margin.Top.XSMALL);
         identity.add(chips);
 
         boolean running = status.state() == ContainerState.RUNNING;
@@ -180,6 +185,11 @@ public class ServerPageView extends Div {
                     + "target in the run dialog");
         }
 
+        Button openConsoleButton = new Button(ConsoleLinks.OPEN_LABEL, VaadinIcon.EXTERNAL_LINK.create());
+        openConsoleButton.setEnabled(console.available());
+        Anchor openConsole = ConsoleLinks.launch(entry.name(), openConsoleButton);
+        ConsoleLinks.availability(openConsole, entry.name(), console);
+
         MenuBar overflow = new MenuBar();
         overflow.addThemeVariants(MenuBarVariant.LUMO_TERTIARY);
         MenuItem more = overflow.addItem(VaadinIcon.ELLIPSIS_DOTS_H.create());
@@ -189,9 +199,9 @@ public class ServerPageView extends Div {
         more.getSubMenu().addItem("Rebuild", e -> actions.rebuild().run()).setEnabled(!managedByConfiguration);
         more.getSubMenu().addItem("Delete", e -> actions.delete().run()).setEnabled(!managedByConfiguration);
 
-        HorizontalLayout ctas = new HorizontalLayout(primary, overflow);
+        HorizontalLayout ctas = new HorizontalLayout(primary, openConsole, overflow);
         ctas.setAlignItems(HorizontalLayout.Alignment.CENTER);
-        ctas.getStyle().set("gap", "var(--lumo-space-xs)");
+        ctas.addClassNames(LumoUtility.Gap.XSMALL);
 
         HorizontalLayout row = new HorizontalLayout(avatar, identity, ctas);
         row.setWidthFull();
@@ -203,7 +213,7 @@ public class ServerPageView extends Div {
     private Component outOfDateBanner(List<SourceChange> changes, boolean managedByConfiguration, boolean live,
             Actions actions) {
         Span title = new Span("Sources changed since this bundle was shipped");
-        title.getStyle().set("font-weight", "600").set("display", "block");
+        title.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.Display.BLOCK);
         List<String> parts = new ArrayList<>();
         changes.stream().filter(change -> change.knowledge().isEmpty())
                 .map(change -> change.label() + (change.change() == Change.REMOVED ? " was removed" : " changed"))
@@ -212,7 +222,7 @@ public class ServerPageView extends Div {
         Span detail = new Span(String.join(", ", parts) + (managedByConfiguration
                         ? ". The configured server rebuilds on the next start." : ". The bundle still ships the "
                                 + "versions it was built with; rebuild to ship the current ones."));
-        detail.getStyle().set("font-size", "var(--lumo-font-size-s)");
+        detail.addClassNames(LumoUtility.FontSize.SMALL);
         Div text = new Div(title, detail);
         HorizontalLayout banner = new HorizontalLayout(text);
         banner.setWidthFull();
@@ -229,16 +239,17 @@ public class ServerPageView extends Div {
             if (live) {
                 rebuild.setEnabled(false);
                 Span stopFirst = new Span("Stop the server to rebuild");
-                stopFirst.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                        .set("color", "var(--lumo-secondary-text-color)").set("white-space", "nowrap");
+                stopFirst.addClassNames(LumoUtility.FontSize.XSMALL,
+                        LumoUtility.TextColor.SECONDARY,
+                        LumoUtility.Whitespace.NOWRAP);
                 banner.add(stopFirst);
             }
             banner.add(rebuild);
         }
+        banner.addClassNames(LumoUtility.BorderRadius.LARGE, LumoUtility.BoxSizing.BORDER);
         banner.getStyle().set("background", "var(--lumo-warning-color-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
-                .set("margin", "var(--lumo-space-m) 0 0").set("box-sizing", "border-box");
+                .set("margin", "var(--lumo-space-m) 0 0");
         return banner;
     }
 
@@ -270,9 +281,9 @@ public class ServerPageView extends Div {
     }
 
     private Component overviewPanel(BundleEntry entry, DeployTarget target, ContainerStatus status, String image,
-            int hostPort, Optional<String> authToken, ConnectionSnippetService connectionSnippetService,
-            Span testResult, Actions actions) {
-        ConnectSection connect = new ConnectSection(entry, target, hostPort, authToken,
+            int hostPort, Optional<String> authToken, ConsoleInfo console,
+            ConnectionSnippetService connectionSnippetService, Span testResult, Actions actions) {
+        ConnectSection connect = new ConnectSection(entry, target, hostPort, authToken, console,
                 connectionSnippetService, actions.addToThisApp(), actions.testConnection(), testResult);
         connect.setWidthFull();
 
@@ -295,8 +306,8 @@ public class ServerPageView extends Div {
     private Component unavailableSection(List<BundleDependencyMonitor.Dependency> unavailable) {
         Div section = new Div();
         Span heading = new Span("Unavailable right now");
-        heading.getStyle().set("font-weight", "600").set("display", "block")
-                .set("margin-bottom", "var(--lumo-space-xs)");
+        heading.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.Display.BLOCK);
+        heading.getStyle().set("margin-bottom", "var(--lumo-space-xs)");
         section.add(heading);
         for (BundleDependencyMonitor.Dependency dependency : unavailable) {
             String affected = dependency.tools().isEmpty() ? "" : " · affects " + String.join(", ", dependency.tools());
@@ -306,14 +317,16 @@ public class ServerPageView extends Div {
             section.add(line);
         }
         Span retry = new Span("The server keeps serving its other tools and retries these automatically.");
-        retry.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("margin-top", "var(--lumo-space-xs)");
+        retry.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Margin.Top.XSMALL);
         section.add(retry);
         section.setWidthFull();
+        section.addClassNames(LumoUtility.BorderRadius.LARGE, LumoUtility.BoxSizing.BORDER);
         section.getStyle().set("background", "var(--lumo-warning-color-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
-                .set("margin-bottom", "var(--lumo-space-m)").set("box-sizing", "border-box");
+                .set("margin-bottom", "var(--lumo-space-m)");
         return section;
     }
 
@@ -377,8 +390,9 @@ public class ServerPageView extends Div {
         argumentsField.setWidthFull();
         argumentsField.setMinHeight("120px");
         Div output = new Div();
-        output.getStyle().set("white-space", "pre-wrap").set("font-size", "var(--lumo-font-size-s)")
-                .set("max-height", "40vh").set("overflow-y", "auto");
+        output.addClassNames(LumoUtility.Whitespace.PRE_WRAP, LumoUtility.FontSize.SMALL);
+        output.getStyle().set("max-height", "40vh")
+                .set("overflow-y", "auto");
         Button run = new Button("Run", VaadinIcon.PLAY.create(), e -> {
             output.removeAll();
             try {
@@ -391,12 +405,12 @@ public class ServerPageView extends Div {
                         .collect(Collectors.joining("\n\n"));
                 Span answer = new Span(text.isBlank() ? "(no text content)" : text);
                 if (Boolean.TRUE.equals(result.isError())) {
-                    answer.getStyle().set("color", "var(--lumo-error-text-color)");
+                    answer.addClassNames(LumoUtility.TextColor.ERROR);
                 }
                 output.add(answer);
             } catch (RuntimeException ex) {
                 Span failure = new Span("Call failed: " + ex.getMessage());
-                failure.getStyle().set("color", "var(--lumo-error-text-color)");
+                failure.addClassNames(LumoUtility.TextColor.ERROR);
                 output.add(failure);
             }
         });
@@ -477,10 +491,13 @@ public class ServerPageView extends Div {
     }
 
     private Component publishPanel(BundleEntry entry, DeployTarget target) {
-        Span lead = new Span("Push the image you ran on " + target.name() + " under your registry name, then publish the starter "
-                + "server.json to the official MCP Registry. Replace OWNER with your GitHub username.");
+        Span lead = new Span("From the bundle folder, build the image on " + target.name() + " under your registry "
+                + "name with the ownership label the registry checks, push it, then publish the starter server.json "
+                + "to the official MCP Registry. Replace OWNER with your GitHub username in the commands and in "
+                + "server.json (its name and the package identifier) first.");
+        lead.addClassNames(LumoUtility.Display.BLOCK);
         lead.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)").set("display", "block");
+                .set("font-size", "var(--lumo-font-size-s)");
 
         TextArea steps = new TextArea("Publish");
         steps.setValue(this.connectionSnippetService.publishSteps(entry, target));
@@ -508,9 +525,8 @@ public class ServerPageView extends Div {
         grid.setAllRowsVisible(true);
 
         Span folder = new Span(entry.dir().toString());
-        folder.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)").set("display", "block");
+        folder.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY, LumoUtility.Display.BLOCK);
+        folder.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)");
 
         VerticalLayout panel = new VerticalLayout(folder, grid);
         panel.setPadding(false);
@@ -525,10 +541,11 @@ public class ServerPageView extends Div {
     private Component factLine(String label, String value) {
         Span line = new Span();
         Span labelSpan = new Span(label + " · ");
-        labelSpan.getStyle().set("font-weight", "600");
+        labelSpan.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         line.add(labelSpan, new Span(value));
+        line.addClassNames(LumoUtility.TextColor.SECONDARY);
         line.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)").set("display", "block");
+                .set("display", "block");
         return line;
     }
 

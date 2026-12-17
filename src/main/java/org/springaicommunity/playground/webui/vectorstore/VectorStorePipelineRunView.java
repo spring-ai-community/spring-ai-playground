@@ -32,6 +32,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.chat.ChatService;
 import org.springaicommunity.playground.service.vectorstore.KnowledgeSearchService;
 import org.springaicommunity.playground.webui.shipyard.ShipFlowPrefill;
@@ -63,10 +64,16 @@ public class VectorStorePipelineRunView extends VerticalLayout {
     private final List<TraceEvent> currentRunEvents = new CopyOnWriteArrayList<>();
     private final RagPipelineExecutor.Session runSession;
 
+    private final boolean shippable;
     private RagPipeline currentPipeline;
     private Consumer<RagPipeline> onEditRequest;
 
     public VectorStorePipelineRunView(RagPipelineExecutor ragPipelineExecutor) {
+        this(ragPipelineExecutor, true);
+    }
+
+    public VectorStorePipelineRunView(RagPipelineExecutor ragPipelineExecutor, boolean shippable) {
+        this.shippable = shippable;
         this.ragPipelineExecutor = ragPipelineExecutor;
         this.runSession = ragPipelineExecutor.newSession();
         addClassName("vstore-pipeline-run");
@@ -85,7 +92,7 @@ public class VectorStorePipelineRunView extends VerticalLayout {
         this.body = new Div();
         this.body.addClassName("vstore-pipeline-body");
         this.body.setWidthFull();
-        this.body.getStyle().set("flex", "1 1 auto").set("min-height", "0");
+        this.body.addClassNames(LumoUtility.Flex.AUTO, LumoUtility.MinHeight.NONE);
         this.body.add(this.placeholder);
 
         this.queryField.setPlaceholder("Ask a test question…");
@@ -196,7 +203,10 @@ public class VectorStorePipelineRunView extends VerticalLayout {
             ShipyardView.requestShipFlowWith(ShipFlowPrefill.knowledge(knowledgeSourceId(this.currentPipeline),
                     this.lastQuery));
         });
-        container.add(editButton, shipButton);
+        container.add(editButton);
+        if (this.shippable) {
+            container.add(shipButton);
+        }
         return container;
     }
 
@@ -421,7 +431,7 @@ public class VectorStorePipelineRunView extends VerticalLayout {
         private RunProgressBubble(RagPipeline pipeline) {
             addClassNames("vstore-chat-assistant", "vstore-chat-pending");
             add(new ElapsedLabel("Running pipeline… "));
-            this.stepList.getStyle().set("margin-top", "var(--lumo-space-xs)");
+            this.stepList.addClassNames(LumoUtility.Margin.Top.XSMALL);
             this.steps.add(new StepRow("Pre-Retrieval",
                     String.join(" · ", preRetrievalSummary(pipeline.preRetrieval()))));
             this.steps.add(new StepRow("Retrieval", String.join(" · ", retrievalSummary(pipeline))));
@@ -515,14 +525,16 @@ public class VectorStorePipelineRunView extends VerticalLayout {
         private boolean done;
 
         private StepRow(String label, String settings) {
-            getStyle().set("margin-top", "var(--lumo-space-xs)");
+            addClassNames(LumoUtility.Margin.Top.XSMALL);
             Span name = new Span(label);
-            name.getStyle().set("font-weight", "600").set("margin-left", "0.4em");
+            name.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+            name.getStyle().set("margin-left", "0.4em");
             Span settingsText = new Span(settings);
-            settingsText.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-xs)").set("margin-left", "0.6em");
-            this.elapsedBox.getStyle().set("display", "inline").set("margin-left", "0.6em")
-                    .set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-xs)")
+            settingsText.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
+            settingsText.getStyle().set("margin-left", "0.6em");
+            this.elapsedBox.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
+            this.elapsedBox.getStyle().set("display", "inline")
+                    .set("margin-left", "0.6em")
                     .set("font-variant-numeric", "tabular-nums");
             Div header = new Div(this.status, name, settingsText, this.elapsedBox);
             this.notes.addClassName("vstore-chat-trace");

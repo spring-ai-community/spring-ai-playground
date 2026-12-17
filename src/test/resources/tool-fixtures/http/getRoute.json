@@ -1,0 +1,97 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://router\\.project-osrm\\.org/route/v1/driving/126\\.978,37\\.5665;127\\.0276,37\\.4979\\?overview=false&steps=true$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "code": "Ok",
+        "routes": [
+          {
+            "distance": 11423.7,
+            "duration": 1298.4,
+            "weight": 1298.4,
+            "weight_name": "routability",
+            "legs": [
+              {
+                "distance": 11423.7,
+                "duration": 1298.4,
+                "weight": 1298.4,
+                "summary": "Sejong-daero, Gangnam-daero",
+                "steps": [
+                  {
+                    "distance": 412.3,
+                    "duration": 61.2,
+                    "name": "Sejong-daero",
+                    "mode": "driving",
+                    "maneuver": {
+                      "type": "depart",
+                      "modifier": "right",
+                      "location": [
+                        126.978,
+                        37.5665
+                      ],
+                      "bearing_before": 0,
+                      "bearing_after": 178
+                    }
+                  },
+                  {
+                    "distance": 10890.1,
+                    "duration": 1230.0,
+                    "name": "Gangnam-daero",
+                    "mode": "driving",
+                    "maneuver": {
+                      "type": "turn",
+                      "modifier": "left",
+                      "location": [
+                        126.9785,
+                        37.5628
+                      ],
+                      "bearing_before": 178,
+                      "bearing_after": 92
+                    }
+                  },
+                  {
+                    "distance": 121.3,
+                    "duration": 7.2,
+                    "name": "",
+                    "mode": "driving",
+                    "maneuver": {
+                      "type": "arrive",
+                      "location": [
+                        127.0276,
+                        37.4979
+                      ],
+                      "bearing_before": 160,
+                      "bearing_after": 0
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "waypoints": [
+          {
+            "hint": "a",
+            "distance": 3.1,
+            "name": "Sejong-daero",
+            "location": [
+              126.978,
+              37.5665
+            ]
+          },
+          {
+            "hint": "b",
+            "distance": 5.2,
+            "name": "Gangnam-daero",
+            "location": [
+              127.0276,
+              37.4979
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -16,6 +16,8 @@
 package org.springaicommunity.playground.observability;
 
 import org.springframework.stereotype.Component;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
@@ -156,11 +158,11 @@ public class ObservabilityRingBuffer extends BoundedRingBuffer<TraceRecord> {
     }
 
     private static String toolCallIdOf(SpanRecord span) {
-        if (!ObservabilityCollector.TOOL_SPAN_NAME.equals(span.name())) return null;
+        if (!SpringObservationNames.TOOL.equals(span.name())) return null;
         Map<String, String> a = span.attributes();
         if (a == null) return null;
-        String id = a.get(ObservabilityCollector.TOOL_CALL_ID_ATTR);
-        if (id == null || id.isBlank()) id = a.get("gen_ai.tool.call.id");
+        String id = a.get(SpringObservationNames.TOOL_CALL_ID);
+        if (id == null || id.isBlank()) id = a.get(SemanticConventions.GEN_AI_TOOL_CALL_ID);
         return id == null || id.isBlank() ? null : id;
     }
 
@@ -175,7 +177,7 @@ public class ObservabilityRingBuffer extends BoundedRingBuffer<TraceRecord> {
 
     private static int countToolSpans(List<SpanRecord> spans) {
         return (int) spans.stream()
-                .filter(s -> ObservabilityCollector.TOOL_SPAN_NAME.equals(s.name()))
+                .filter(span -> SpringObservationNames.TOOL.equals(span.name()))
                 .count();
     }
 

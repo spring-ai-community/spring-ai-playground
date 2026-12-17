@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.agent;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
 import org.springaicommunity.playground.service.tool.ToolManifest;
@@ -34,7 +35,7 @@ import java.util.Map;
 final class HitlApprovalInterceptor implements AgentRoundInterceptor {
 
     private static final Logger logger = LoggerFactory.getLogger(HitlApprovalInterceptor.class);
-    private static final int ARGS_DISPLAY_MAX_CHARS = 400;
+    static final int ARGS_DISPLAY_MAX_CHARS = 20_000;
 
     private final ObjectProvider<ToolSpecService> toolSpecServiceProvider;
     private final MeterRegistry meterRegistry;
@@ -127,7 +128,8 @@ final class HitlApprovalInterceptor implements AgentRoundInterceptor {
     private static String displayArgs(String arguments) {
         if (arguments == null) return "{}";
         if (arguments.length() <= ARGS_DISPLAY_MAX_CHARS) return arguments;
-        return arguments.substring(0, ARGS_DISPLAY_MAX_CHARS) + "...";
+        int hidden = arguments.length() - ARGS_DISPLAY_MAX_CHARS;
+        return arguments.substring(0, ARGS_DISPLAY_MAX_CHARS) + "\n...[" + hidden + " more characters not shown]";
     }
 
     private void countDenial(ToolCall call, String outcome) {
@@ -136,10 +138,12 @@ final class HitlApprovalInterceptor implements AgentRoundInterceptor {
     }
 
     private void countDecision(String outcome) {
-        this.meterRegistry.counter("mcp.hitl.decision", "outcome", outcome, "side", "chat").increment();
+        this.meterRegistry.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME, outcome,
+                PlaygroundConventions.HITL_SIDE, "chat").increment();
     }
 
     private void countLoop(String outcome) {
-        this.meterRegistry.counter("chat.tool.loop", "outcome", outcome).increment();
+        this.meterRegistry.counter(PlaygroundConventions.AGENT_TOOL_LOOP,
+                PlaygroundConventions.AGENT_TOOL_LOOP_OUTCOME, outcome).increment();
     }
 }

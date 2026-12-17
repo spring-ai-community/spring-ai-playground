@@ -1,0 +1,74 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://marine-api\\.open-meteo\\.com/v1/marine\\?latitude=35\\.1&longitude=129\\.1&daily=wave_height_max,wave_direction_dominant,wave_period_max,swell_wave_height_max&hourly=wave_height,sea_surface_temperature&forecast_days=3&timezone=Asia%2FSeoul$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "latitude": 35.125,
+        "longitude": 129.125,
+        "generationtime_ms": 0.15,
+        "utc_offset_seconds": 32400,
+        "timezone": "Asia/Seoul",
+        "timezone_abbreviation": "GMT+9",
+        "elevation": 0.0,
+        "hourly_units": {
+          "time": "iso8601",
+          "wave_height": "m",
+          "sea_surface_temperature": "°C"
+        },
+        "hourly": {
+          "time": [
+            "2026-11-15T00:00",
+            "2026-11-15T01:00",
+            "2026-11-15T02:00"
+          ],
+          "wave_height": [
+            0.82,
+            0.86,
+            0.9
+          ],
+          "sea_surface_temperature": [
+            18.4,
+            18.4,
+            18.3
+          ]
+        },
+        "daily_units": {
+          "time": "iso8601",
+          "wave_height_max": "m",
+          "wave_direction_dominant": "°",
+          "wave_period_max": "s",
+          "swell_wave_height_max": "m"
+        },
+        "daily": {
+          "time": [
+            "2026-11-15",
+            "2026-11-16",
+            "2026-11-17"
+          ],
+          "wave_height_max": [
+            1.12,
+            1.48,
+            0.96
+          ],
+          "wave_direction_dominant": [
+            112,
+            98,
+            140
+          ],
+          "wave_period_max": [
+            6.4,
+            7.1,
+            5.9
+          ],
+          "swell_wave_height_max": [
+            0.52,
+            0.71,
+            0.44
+          ]
+        }
+      }
+    }
+  ]
+}

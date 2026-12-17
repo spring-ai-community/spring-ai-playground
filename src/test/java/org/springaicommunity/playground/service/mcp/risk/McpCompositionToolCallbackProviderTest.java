@@ -32,6 +32,7 @@ import org.springframework.beans.factory.ObjectProvider;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,6 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class McpCompositionToolCallbackProviderTest {
@@ -143,6 +146,7 @@ class McpCompositionToolCallbackProviderTest {
         when(evaluator.composedRisk(eq(info), eq("list_repos"),
                 eq("desc"), any()))
                 .thenReturn(new McpToolRiskComposer.Composed(RiskLevel.L2, RiskLevel.L1, RiskLevel.L2, null));
+        whenInherentLevel(evaluator, RiskLevel.L2);
         McpToolHashLedger ledger = mock(McpToolHashLedger.class);
         when(ledger.get("GitHub", "list_repos")).thenReturn(Optional.empty());
 
@@ -154,6 +158,69 @@ class McpCompositionToolCallbackProviderTest {
                         .isEqualTo(RiskLevel.L2));
     }
 
+    @Test
+    void asksEachUpstreamServerForItsToolsOncePerLookup() {
+        McpServerInfo info = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "calc-desk", "", 0L, 0L, "{}");
+        McpCompositionService composition = mock(McpCompositionService.class);
+        McpComposition enabled = new McpComposition("c1", "dev", "", List.of(
+                new McpComposition.Member("calc-desk", "convertUnits", "calc__convertUnits", ""),
+                new McpComposition.Member("calc-desk", "addNumbers", "calc__addNumbers", "")),
+                true, RiskLevel.L3, 1L, 1L, 1L);
+        when(composition.getEnabled()).thenReturn(List.of(enabled));
+        McpServerInfoService infoService = mock(McpServerInfoService.class);
+        when(infoService.read()).thenReturn(List.of(info));
+        McpClientService clientService = mock(McpClientService.class);
+        when(clientService.isConnecting(info)).thenReturn(true);
+        ToolCallbackProvider upstream = upstreamProviderFor("convertUnits", "addNumbers");
+        when(clientService.buildToolCallbackProviders(info)).thenReturn(List.of(upstream));
+        McpToolRiskEvaluator evaluator = mock(McpToolRiskEvaluator.class);
+        when(evaluator.composedRisk(eq(info), any(), any(), any()))
+                .thenReturn(new McpToolRiskComposer.Composed(RiskLevel.L1, RiskLevel.L1, RiskLevel.L1, null));
+        whenInherentLevel(evaluator, RiskLevel.L1);
+
+        McpCompositionToolCallbackProvider provider = new McpCompositionToolCallbackProvider(composition, infoService,
+                clientService, providerOf(evaluator), mock(McpToolHashLedger.class), new ObjectMapper(),
+                new SimpleMeterRegistry());
+
+        assertThat(provider.getToolCallbacks()).extracting(callback -> callback.getToolDefinition().name())
+                .containsExactly("calc__convertUnits", "calc__addNumbers");
+        verify(clientService, times(1)).buildToolCallbackProviders(info);
+
+        provider.getToolCallbacks();
+        verify(clientService, times(2)).buildToolCallbackProviders(info);
+    }
+
+    @Test
+    void aToolAboveTheCapIsWithheldWhenItsServerListsItAgain() {
+        McpServerInfo info = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "files", "", 0L, 0L, "{}");
+        McpCompositionService composition = mock(McpCompositionService.class);
+        McpComposition enabled = new McpComposition("c1", "dev", "", List.of(
+                new McpComposition.Member("files", "delete_file", "files__delete_file", "")),
+                true, RiskLevel.L2, 1L, 1L, 1L);
+        when(composition.getEnabled()).thenReturn(List.of(enabled));
+        McpServerInfoService infoService = mock(McpServerInfoService.class);
+        when(infoService.read()).thenReturn(List.of(info));
+        McpClientService clientService = mock(McpClientService.class);
+        when(clientService.isConnecting(info)).thenReturn(true);
+        ToolCallbackProvider upstream = upstreamProviderFor("delete_file");
+        when(clientService.buildToolCallbackProviders(info)).thenReturn(List.of(upstream));
+        McpToolRiskEvaluator evaluator = mock(McpToolRiskEvaluator.class);
+        when(evaluator.composedRisk(eq(info), any(), any(), any()))
+                .thenReturn(new McpToolRiskComposer.Composed(RiskLevel.L4, RiskLevel.L1, RiskLevel.L4, null));
+        whenInherentLevel(evaluator, RiskLevel.L4);
+
+        McpCompositionToolCallbackProvider provider = new McpCompositionToolCallbackProvider(composition, infoService,
+                clientService, providerOf(evaluator), mock(McpToolHashLedger.class), new ObjectMapper(),
+                new SimpleMeterRegistry());
+
+        assertThat(provider.getToolCallbacks()).isEmpty();
+    }
+
+    private static void whenInherentLevel(McpToolRiskEvaluator evaluator, RiskLevel level) {
+        when(evaluator.evaluateTool(any(McpServerInfo.class), any(), any(), any()))
+                .thenReturn(new McpToolRiskEvaluator.ToolRiskView(level, level, level, null, null));
+    }
+
     @SuppressWarnings("unchecked")
     private static ObjectProvider<McpToolRiskEvaluator> providerOf(McpToolRiskEvaluator evaluator) {
         ObjectProvider<McpToolRiskEvaluator> provider = mock(ObjectProvider.class);
@@ -161,16 +228,23 @@ class McpCompositionToolCallbackProviderTest {
         return provider;
     }
 
-    private static ToolCallbackProvider upstreamProviderFor(String toolName) {
-        ToolDefinition def = mock(ToolDefinition.class);
-        when(def.name()).thenReturn(toolName);
-        when(def.description()).thenReturn("desc");
-        when(def.inputSchema()).thenReturn("{}");
-        ToolCallback cb = mock(ToolCallback.class);
-        when(cb.getToolDefinition()).thenReturn(def);
+    private static ToolCallbackProvider upstreamProviderFor(String... toolNames) {
+        ToolCallback[] callbacks = Arrays.stream(toolNames)
+                .map(McpCompositionToolCallbackProviderTest::upstreamTool)
+                .toArray(ToolCallback[]::new);
         ToolCallbackProvider upstream = mock(ToolCallbackProvider.class);
-        when(upstream.getToolCallbacks()).thenReturn(new ToolCallback[]{cb});
+        when(upstream.getToolCallbacks()).thenReturn(callbacks);
         return upstream;
+    }
+
+    private static ToolCallback upstreamTool(String toolName) {
+        ToolDefinition definition = mock(ToolDefinition.class);
+        when(definition.name()).thenReturn(toolName);
+        when(definition.description()).thenReturn("desc");
+        when(definition.inputSchema()).thenReturn("{}");
+        ToolCallback callback = mock(ToolCallback.class);
+        when(callback.getToolDefinition()).thenReturn(definition);
+        return callback;
     }
 
     private static McpCompositionToolCallbackProvider newProvider(McpCompositionService composition,

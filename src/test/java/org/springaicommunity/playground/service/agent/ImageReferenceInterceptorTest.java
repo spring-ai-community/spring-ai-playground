@@ -26,6 +26,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,7 +98,8 @@ class ImageReferenceInterceptorTest {
                 Map.of(ImageReferenceHandler.TOOL_CONTEXT_KEY, handler));
 
         assertTrue(claims.get("1").response().contains("Do NOT call 'describeImage' again"));
-        assertTrue(turn.isDeclined("describeImage"));
+        assertTrue(turn.skippedNote("describeImage").isPresent());
+        assertFalse(turn.isDeclined("describeImage"));
     }
 
     @Test

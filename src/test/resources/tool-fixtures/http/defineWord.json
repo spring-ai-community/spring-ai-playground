@@ -1,0 +1,39 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://en\\.wiktionary\\.org/api/rest_v1/page/definition/serendipity$",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8; profile=\"https://www.mediawiki.org/wiki/Specs/definition/0.8.0\"",
+      "json": {
+        "en": [
+          {
+            "partOfSpeech": "Noun",
+            "language": "English",
+            "definitions": [
+              {
+                "definition": "A combination of events which have come together by <a rel=\"mw:WikiLink\" href=\"/wiki/chance\" title=\"chance\">chance</a> to make a surprisingly good or wonderful outcome.",
+                "examples": [
+                  "It was pure <b>serendipity</b> that we met."
+                ]
+              },
+              {
+                "definition": "An unsought, unintended, and/or unexpected, but fortunate, discovery or learning experience."
+              }
+            ]
+          }
+        ],
+        "fr": [
+          {
+            "partOfSpeech": "Noun",
+            "language": "French",
+            "definitions": [
+              {
+                "definition": "serendipity"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

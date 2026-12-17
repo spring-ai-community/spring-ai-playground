@@ -1,0 +1,10 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://hooks\\.slack\\.com/services/",
+      "status": 200,
+      "contentType": "text/html",
+      "body": "ok"
+    }
+  ]
+}

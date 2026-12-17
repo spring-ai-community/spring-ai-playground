@@ -21,6 +21,7 @@ import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.McpBreakdown;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.OAuthSummary;
@@ -90,37 +91,35 @@ public class McpTab extends BaseDashboardTab {
         Div oauthKpis = DashboardLayout.kpiGrid(oauthAuthorizedCard, oauthAwaitingCard,
                 oauthErroredCard, oauthExpiringCard);
         Div cardRow = new Div();
-        cardRow.getStyle().set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("width", "100%");
-        cardRow.add(DashboardLayout.kpiGroupHeader("Servers — volume"), serverKpis);
-        cardRow.add(DashboardLayout.kpiGroupHeader("Calls — routing & outcome"), outcomeKpis);
+        cardRow.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.Width.FULL);
+        cardRow.add(DashboardLayout.kpiGroupHeader("Servers - volume"), serverKpis);
+        cardRow.add(DashboardLayout.kpiGroupHeader("Calls - routing & outcome"), outcomeKpis);
         cardRow.add(DashboardLayout.kpiGroupHeader("OAuth state"), oauthKpis);
 
         configureOAuthGrid();
         Div oauthGridCard = new Div(oauthGrid);
-        oauthGridCard.getStyle()
-                .set("background", "var(--lumo-base-color)")
+        oauthGridCard.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+        oauthGridCard.getStyle().set("background", "var(--lumo-base-color)")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("padding", "var(--lumo-space-s)");
         H3 oauthHeader = new H3("OAuth state");
+        oauthHeader.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontWeight.SEMIBOLD);
         oauthHeader.getStyle().set("margin", "var(--lumo-space-l) 0 var(--lumo-space-xs) 0")
-                .set("font-size", "var(--lumo-font-size-l)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-weight", "600");
+                .set("font-size", "var(--lumo-font-size-l)");
 
         Div grid = DashboardLayout.chartGrid();
         grid.add(
                 DashboardLayout.chartCard("MCP calls / minute",
-                        "by transport — STDIO / HTTP / SSE",
+                        "by transport - STDIO / HTTP / SSE",
                         "Bar height = spring.ai.tool span count per bucket (external MCP only, direct or " +
-                                "proxied through the built-in server — self-loopback excluded). Stacked by " +
+                                "proxied through the built-in server - self-loopback excluded). Stacked by " +
                                 "network.transport tag.",
                         mcpCallsStacked),
                 DashboardLayout.chartCard("Latency p50 / p95 / p99",
-                        "ms — across transports",
+                        "ms - across transports",
                         "Wall-clock duration of MCP tool spans, percentile-ed per bucket (exact).",
                         latencyChart),
                 DashboardLayout.chartCard("Top servers",
@@ -134,16 +133,16 @@ public class McpTab extends BaseDashboardTab {
                         topToolsBar),
                 DashboardLayout.chartCard("Transport mix",
                         "STDIO / HTTP / SSE",
-                        "Distribution by network.transport tag — shows which transports the workload uses.",
+                        "Distribution by network.transport tag - shows which transports the workload uses.",
                         transportDonut),
                 DashboardLayout.chartCard("Server status",
                         "current state by server",
-                        "Live read of McpClientService.snapshotStatuses() — OK / OFFLINE / ERROR / " +
+                        "Live read of McpClientService.snapshotStatuses() - OK / OFFLINE / ERROR / " +
                                 "AWAITING_AUTHORIZATION. Self-loopback excluded.",
                         serverStatusBar),
                 DashboardLayout.chartCard("Lifecycle events by transport class",
-                        "stdio (process) vs remote (network) — connect / disconnect / error / auth",
-                        "Counter mcp.server.lifecycle aggregated per outcome × {STDIO, remote}. " +
+                        "stdio (process) vs remote (network) - connect / disconnect / error / auth",
+                        "Counter saip.mcp.connection aggregated per outcome x {STDIO, remote}. " +
                                 "STDIO failures are process crashes; remote are network drops + reconnects.",
                         lifecycleStacked),
                 DashboardLayout.chartCard("Callers",
@@ -188,7 +187,7 @@ public class McpTab extends BaseDashboardTab {
         activeServersCard.setValue(String.valueOf(breakdown.serverCounts().size()),
                 "Distinct saip.mcp.server values invoked in window (external MCP only, self-loopback excluded)");
         mcpCallsCard.setValue(String.valueOf(total),
-                "Σ spring.ai.tool span count where network.transport ≠ in-process and saip.mcp.server ≠ " +
+                "Sum of spring.ai.tool span count where network.transport != in-process and saip.mcp.server != " +
                         "self-loopback. Proxied calls denied at the human-in-the-loop gate never reach the server; " +
                         "they are shown as Denied calls, not here.");
         distinctToolsCard.setValue(String.valueOf(breakdown.toolCounts().size()),
@@ -235,7 +234,7 @@ public class McpTab extends BaseDashboardTab {
         }
 
         List<LineSeries> stackedSeries = new ArrayList<>();
-        String[] palette = ChartCanvas.DEFAULT_PALETTE;
+        String[] palette = DashboardPalette.SERIES;
         int idx = 0;
         List<Map.Entry<String, long[]>> transportEntries = new ArrayList<>(breakdown.callsByTransportPerBucket().entrySet());
         transportEntries.sort((a, e) -> Long.compare(
@@ -261,7 +260,7 @@ public class McpTab extends BaseDashboardTab {
 
         topServersBar.horizontalBarChart(breakdown.serverCounts(), DashboardPalette.PRIMARY, 8);
         topToolsBar.horizontalBarChart(breakdown.toolCounts(), DashboardPalette.SUCCESS, 8);
-        transportDonut.donutChart(breakdown.transportCounts(), ChartCanvas.DEFAULT_PALETTE);
+        transportDonut.donutChart(breakdown.transportCounts(), DashboardPalette.SERIES);
         callersBar.horizontalBarChart(breakdown.callerCounts(), DashboardPalette.INFO, 8);
 
         ServerStatusSummary servers = queryService.serverStatusSummary();
@@ -287,7 +286,7 @@ public class McpTab extends BaseDashboardTab {
                 "MCP servers with OAuth status = OK and an actual access/refresh token bound. " +
                         "Servers without OAuth config (self-loopback, unauthenticated HTTP) are excluded.");
         oauthAwaitingCard.setValue(String.valueOf(awaiting),
-                "MCP servers in AWAITING_AUTHORIZATION — need user to click Authorize");
+                "MCP servers in AWAITING_AUTHORIZATION - need user to click Authorize");
         oauthErroredCard.setValue(String.valueOf(errored),
                 "MCP servers in ERROR / OFFLINE state");
         oauthExpiringCard.setValue(String.valueOf(expiringSoon),

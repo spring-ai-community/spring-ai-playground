@@ -1,0 +1,49 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://wikimedia\\.org/api/rest_v1/metrics/pageviews/per-article/en\\.wikipedia/all-access/user/Albert_Einstein/daily/\\d{8}/\\d{8}$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "items": [
+          {
+            "project": "en.wikipedia",
+            "article": "Albert_Einstein",
+            "granularity": "daily",
+            "timestamp": "2026101500",
+            "access": "all-access",
+            "agent": "user",
+            "views": 14210
+          },
+          {
+            "project": "en.wikipedia",
+            "article": "Albert_Einstein",
+            "granularity": "daily",
+            "timestamp": "2026101600",
+            "access": "all-access",
+            "agent": "user",
+            "views": 15873
+          },
+          {
+            "project": "en.wikipedia",
+            "article": "Albert_Einstein",
+            "granularity": "daily",
+            "timestamp": "2026101700",
+            "access": "all-access",
+            "agent": "user",
+            "views": 13998
+          },
+          {
+            "project": "en.wikipedia",
+            "article": "Albert_Einstein",
+            "granularity": "daily",
+            "timestamp": "2026101800",
+            "access": "all-access",
+            "agent": "user",
+            "views": 12655
+          }
+        ]
+      }
+    }
+  ]
+}

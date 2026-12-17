@@ -24,7 +24,7 @@ Every chat turn sends the model a context window composed from five sources, eac
 | **System prompt** | a preset, a filled template, or free text | Prompt Library / settings drawer | [below](#system-prompts-presets-and-templates) |
 | **Retrieved documents** | the selected RAG source: a saved retrieval pipeline or a single indexed document | RAG source selector / Pipeline Studio | [RAG grounding](#retrieved-documents-rag) |
 | **Tools** | built-in, authored, and proxied tool schemas | chat tool selector | [Tools](#tools) |
-| **Conversation memory** | a sliding window of prior turns | Spring AI chat memory | [Memory](#conversation-memory) |
+| **Conversation memory** | a sliding window of prior turns | Spring AI session memory | [Memory](#conversation-memory) |
 | **Per-request options** | reasoning effort + generation options | reasoning control / settings drawer | [reasoning](#reasoning-effort), [generation](#generation-options) |
 
 The first one - the system prompt and the preset/template machinery that produces it - is owned entirely here; the rest are summarized below and detailed on their own pages.
@@ -57,7 +57,7 @@ The token form is `{{name}}`, `{{name:type}}`, or `{{name:type(args)}}`, each op
 
 ## Reasoning effort { #reasoning-effort }
 
-[`ReasoningEffort`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/ReasoningEffort.java) (`OFF`, `LOW`, `MEDIUM`, `HIGH`) is chosen on the selector row and applied **per turn** - it is not baked into the saved conversation options. A `null`/`OFF` choice leaves the model default untouched, which keeps non-reasoning models safe.
+[`ReasoningEffort`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/ReasoningEffort.java) (`DEFAULT`, `OFF`, `LOW`, `MEDIUM`, `HIGH`) is chosen on the selector row and applied **per turn** - it is not baked into the saved conversation options. A `null`/`DEFAULT` choice leaves the model default untouched, which keeps non-reasoning models safe.
 
 Whether the control appears, and what it is called, comes from [`ChatProvider`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/ChatProvider.java) - resolved from the active `ChatModel` bean (`OpenAiChatModel` → `OPENAI`, `OllamaChatModel` → `OLLAMA`, else `GENERIC`). The level is mapped at request-build time:
 
@@ -80,9 +80,9 @@ Saved per conversation are the standard `DefaultChatOptions` (model, temperature
 2. **OpenAI** builds `OpenAiChatOptions` with `streamUsage(true)` (so the streamed response carries token counts for the chat footer), plus seed, stop, and reasoning effort.
 3. **Ollama** builds `OllamaChatOptions`, mapping max tokens to `numPredict`, carrying top-k, and applying the thinking level.
 4. **Generic** builds a plain `DefaultToolCallingChatOptions` with the common fields.
-5. The free-form **provider-options JSON** is overlaid last with Jackson `readerForUpdating` (override wins).
+5. The free-form **provider-options JSON** is overlaid last: each key is applied through the matching setter of the options builder (override wins).
 
-The overlay mapper ignores connection fields through a mixin (`baseUrl`, `apiKey`, `credential`, `proxy`, ...), so a provider-options override can tune request parameters but **cannot touch the connection or inject credentials**; a malformed override is logged and skipped rather than breaking the chat. The Ollama option keys bind through snake_case `@JsonProperty` names, so the JSON placeholder uses `top_k`, `num_ctx`, and the like. The full property surface is in the [Configuration reference](getting-started/configuration.md#ai).
+The overlay skips connection fields by name (`baseUrl`, `apiKey`, `credential`, `proxy`, ...), so a provider-options override can tune request parameters but **cannot touch the connection or inject credentials**; a malformed override is logged and skipped rather than breaking the chat. A snake_case key is matched to the camelCase setter, so the JSON placeholder uses `top_k`, `num_ctx`, and the like. The full property surface is in the [Configuration reference](getting-started/configuration.md#ai).
 
 ## Retrieved documents (RAG)
 
@@ -102,8 +102,8 @@ The searchable pool is every Local-Passed tool (built-in and authored) plus comp
 
 Memory is split in two, so that *what you keep* and *what the model sees* are decided separately:
 
-- The **full conversation** is retained locally - the screen and the on-disk history both read from it - bounded only by a generous safety cap (`spring.ai.playground.chat.history-max-messages`, default 2000 messages).
-- Only the **last N messages** are handed to the model on each turn. [`LlmWindowChatMemory`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/LlmWindowChatMemory.java) wraps the store as a `ChatMemory` decorator and, in its `get()`, returns just that tail window to the `MessageChatMemoryAdvisor` - so older turns stay on your machine without inflating every request.
+- The **full conversation** is retained locally - the screen and the on-disk history both read from it - bounded only by a generous safety cap (`spring.ai.playground.chat.history-max-messages`, default 2000 messages); past it, the oldest whole turns are compacted away.
+- Only the **last N messages** are handed to the model on each turn. [`ConversationMemory`](https://github.com/spring-ai-community/spring-ai-playground/blob/main/src/main/java/org/springaicommunity/playground/service/chat/ConversationMemory.java) keeps the conversation in Spring AI session memory and gives the `SessionMemoryAdvisor` an `EventFilter.lastN` window with each request, so older turns stay on your machine without inflating every request. The window always opens on a user message: when the cut would land inside a turn, that whole turn is included.
 
 The window is `spring.ai.playground.chat.memory-max-messages` (default 10), and each conversation can override it through the **Recent messages** field in the [settings drawer](features/agentic-chat/index.md#the-chat-settings-drawer) (stored as `ChatExtraOptions.memoryWindow`, baked in on Apply & New Chat). This is the memory lever of context engineering: a longer window is more grounding but more tokens and latency on every turn.
 

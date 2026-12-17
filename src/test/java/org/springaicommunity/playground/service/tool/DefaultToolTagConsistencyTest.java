@@ -17,6 +17,9 @@ package org.springaicommunity.playground.service.tool;
 
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.playground.service.tool.runtime.DefaultToolSpecFixtures;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -28,19 +31,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class DefaultToolTagConsistencyTest {
 
-    private static final List<String> SHIPPED_FILES = List.of(
-            "/tool/default-tool-specs.json",
-            "/tool/default-tool-specs-builtin.json",
-            "/tool/default-tool-specs-builtin-helpers.json",
-            "/tool/default-tool-specs-builtin-fs.json",
-            "/tool/default-tool-specs-network.json",
-            "/tool/default-tool-specs-kr.json");
-
     private static final Set<String> TAG_VOCAB = Set.of(
             "korea", "example", "util", "pipeline",
-            "github", "search", "finance", "weather", "geo", "visualization");
+            "github", "search", "finance", "weather", "geo", "visualization",
+            "dev", "research", "network", "document");
 
-    private static final Set<String> WEB_ONLY_TAGS = Set.of("korea", "github", "search", "finance", "weather", "geo");
+    private static final Set<String> WEB_ONLY_TAGS = Set.of(
+            "github", "search", "finance", "weather", "dev", "research", "network");
 
     @Test
     void everyTagBelongsToTheVocabulary() throws Exception {
@@ -53,7 +50,7 @@ class DefaultToolTagConsistencyTest {
             }
         }
         assertThat(violations)
-                .as("tags must come from the v4 vocab {korea, example, util, pipeline, github, search, finance, weather, geo, visualization}")
+                .as("tags must come from the v4 vocab {korea, example, util, pipeline, github, search, finance, weather, geo, visualization, dev, research, network, document}")
                 .isEmpty();
     }
 
@@ -81,7 +78,7 @@ class DefaultToolTagConsistencyTest {
             }
         }
         assertThat(violations)
-                .as("tags {korea, github, search, finance, weather, geo} require category=WEB")
+                .as("tags {github, search, finance, weather, dev, research, network} require category=WEB")
                 .isEmpty();
     }
 
@@ -130,6 +127,19 @@ class DefaultToolTagConsistencyTest {
     }
 
     @Test
+    void documentTagLivesUnderFileCategory() throws Exception {
+        List<String> violations = new ArrayList<>();
+        for (ToolSpec spec : loadAllShipped()) {
+            if (spec.tags().contains("document") && !"FILE".equals(spec.category())) {
+                violations.add(spec.name() + " category=" + spec.category());
+            }
+        }
+        assertThat(violations)
+                .as("'document' tag is reserved for FILE-category tools backed by the document helpers")
+                .isEmpty();
+    }
+
+    @Test
     void toolIdsAreUniqueAcrossAllShippedFiles() throws Exception {
         Set<String> seen = new HashSet<>();
         List<String> duplicates = new ArrayList<>();
@@ -146,9 +156,9 @@ class DefaultToolTagConsistencyTest {
     private static List<ToolSpec> loadAllShipped() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         List<ToolSpec> out = new ArrayList<>();
-        for (String fname : SHIPPED_FILES) {
-            try (InputStream in = DefaultToolTagConsistencyTest.class.getResourceAsStream(fname)) {
-                if (in == null) continue;
+        for (Resource resource : new PathMatchingResourcePatternResolver()
+                .getResources(DefaultToolSpecFixtures.SPEC_LOCATION)) {
+            try (InputStream in = resource.getInputStream()) {
                 List<ToolSpec> batch = mapper.readValue(in,
                         mapper.getTypeFactory().constructCollectionType(List.class, ToolSpec.class));
                 out.addAll(batch);

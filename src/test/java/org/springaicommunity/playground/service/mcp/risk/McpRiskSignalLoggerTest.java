@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.mcp.risk;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 
 import java.time.Instant;
@@ -29,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McpRiskSignalLoggerTest {
 
     private double count(SimpleMeterRegistry registry, String type) {
-        return registry.counter(McpRiskSignalLogger.COUNTER, "type", type).count();
+        return registry.counter(PlaygroundConventions.RISK_SIGNAL, PlaygroundConventions.RISK_SIGNAL_TYPE,
+                type).count();
     }
 
     @Test
@@ -59,6 +61,27 @@ class McpRiskSignalLoggerTest {
     void replacesNoopContract() {
         assertThat(new McpRiskSignalLogger(new SimpleMeterRegistry(), new McpRiskEventRingBuffer()))
                 .isInstanceOf(McpRiskSignalSink.class);
+    }
+
+    @Test
+    void aComputedSignalAlreadyInTheJournalIsNotWrittenAgainAfterARestart() {
+        McpRiskEventRingBuffer journaled = new McpRiskEventRingBuffer();
+        Instant at = Instant.ofEpochMilli(1_700_000_000_000L);
+        McpRiskEvents.PoisoningHit hit = new McpRiskEvents.PoisoningHit(at, "weather-server", "get_alerts",
+                "PROMPT_INJECTION", "ignore previous instructions", "1 match(es): PROMPT_INJECTION");
+        McpRiskEvents.PoisoningHit another = new McpRiskEvents.PoisoningHit(at, "weather-server", "get_forecast",
+                "PROMPT_INJECTION", "ignore previous instructions", "1 match(es): PROMPT_INJECTION");
+        new McpRiskSignalLogger(new SimpleMeterRegistry(), journaled).onPoisoningHit(hit);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        McpRiskSignalLogger restarted = new McpRiskSignalLogger(registry, journaled);
+
+        restarted.onPoisoningHit(hit);
+        restarted.onPoisoningHit(another);
+
+        assertThat(journaled.snapshot()).extracting(McpRiskEventRingBuffer.RiskEvent::summary)
+                .containsExactlyInAnyOrder("weather-server/get_alerts matched pattern PROMPT_INJECTION",
+                        "weather-server/get_forecast matched pattern PROMPT_INJECTION");
+        assertThat(count(registry, "poisoning-hit")).isEqualTo(2.0);
     }
 
     @Test

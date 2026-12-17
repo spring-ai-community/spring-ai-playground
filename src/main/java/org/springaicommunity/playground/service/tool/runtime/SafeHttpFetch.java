@@ -15,10 +15,12 @@
  */
 package org.springaicommunity.playground.service.tool.runtime;
 
+import org.apache.commons.io.IOUtils;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.NetworkPolicy;
 
 import javax.net.ssl.SSLException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
@@ -28,7 +30,10 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -51,6 +56,8 @@ public final class SafeHttpFetch {
     private static final int MAX_BODY_BYTES = 10 * 1024 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    private static final List<String> CREDENTIAL_HEADER_MARKERS = List.of("authorization", "cookie", "token",
+            "api-key", "apikey", "api_key", "secret", "x-auth", "session", "password");
 
     private SafeHttpFetch() {}
 
@@ -65,26 +72,54 @@ public final class SafeHttpFetch {
         URI current = uri;
         String currentMethod = method == null ? "GET" : method.toUpperCase();
         byte[] currentBody = currentMethod.equals("GET") || currentMethod.equals("HEAD") ? null : body;
+        Map<String, String> currentHeaders = headers;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             enforce(current, policy, dnsResolver);
-            HttpResponse<byte[]> raw = sendOnce(client, current, currentMethod, headers, currentBody);
+            HttpResponse<InputStream> raw = sendOnce(client, current, currentMethod, currentHeaders, currentBody);
             int status = raw.statusCode();
             if (status >= 300 && status < 400 && status != 304) {
                 String location = raw.headers().firstValue("Location").orElse(null);
                 if (location == null || location.isBlank()) {
-                    return toResponse(raw, current);
+                    return toResponse(raw, current, currentMethod);
                 }
+                IOUtils.closeQuietly(raw.body());
                 URI next = current.resolve(location);
                 String nextMethod = redirectMethod(currentMethod, status);
+                if (!sameOrigin(current, next)) currentHeaders = withoutCredentials(currentHeaders);
                 current = next;
                 currentMethod = nextMethod;
                 currentBody = methodAllowsBody(nextMethod) ? currentBody : null;
                 continue;
             }
-            return toResponse(raw, current);
+            return toResponse(raw, current, currentMethod);
         }
         throw reject(JsHelperException.Kind.SECURITY, "too-many-redirects",
                 "[fetch] denied: too many redirects (max " + MAX_REDIRECTS + ")");
+    }
+
+    static boolean sameOrigin(URI from, URI to) {
+        return from.getScheme() != null && from.getScheme().equalsIgnoreCase(to.getScheme())
+                && from.getHost() != null && from.getHost().equalsIgnoreCase(to.getHost())
+                && effectivePort(from) == effectivePort(to);
+    }
+
+    private static int effectivePort(URI uri) {
+        if (uri.getPort() != -1) return uri.getPort();
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+
+    static Map<String, String> withoutCredentials(Map<String, String> headers) {
+        if (headers == null) return null;
+        Map<String, String> kept = new LinkedHashMap<>();
+        headers.forEach((name, value) -> {
+            if (name != null && !isCredentialHeader(name)) kept.put(name, value);
+        });
+        return kept;
+    }
+
+    private static boolean isCredentialHeader(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return CREDENTIAL_HEADER_MARKERS.stream().anyMatch(lower::contains);
     }
 
     static void enforce(URI uri, NetworkPolicy policy, Function<String, InetAddress[]> dnsResolver) {
@@ -233,7 +268,7 @@ public final class SafeHttpFetch {
                 .build();
     }
 
-    private static HttpResponse<byte[]> sendOnce(HttpClient client, URI uri, String method,
+    private static HttpResponse<InputStream> sendOnce(HttpClient client, URI uri, String method,
                                                  Map<String, String> headers, byte[] body) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT);
         HttpRequest.BodyPublisher publisher = body == null || body.length == 0
@@ -249,12 +284,7 @@ public final class SafeHttpFetch {
         }
         HttpRequest request = builder.build();
         try {
-            HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            if (response.body() != null && response.body().length > MAX_BODY_BYTES) {
-                throw reject(JsHelperException.Kind.SECURITY, "response-body-too-large",
-                        "[fetch] denied: response body exceeds " + MAX_BODY_BYTES + " bytes");
-            }
-            return response;
+            return client.send(request, HttpResponse.BodyHandlers.ofInputStream());
         } catch (HttpTimeoutException e) {
             throw new JsHelperException(JsHelperException.Kind.HELPER_RUNTIME, "fetch", "timeout",
                     "[fetch] timeout: " + REQUEST_TIMEOUT.toSeconds() + "s", e);
@@ -293,12 +323,34 @@ public final class SafeHttpFetch {
         return m.equals("POST") || m.equals("PUT") || m.equals("PATCH") || m.equals("DELETE");
     }
 
-    private static FetchResponse toResponse(HttpResponse<byte[]> raw, URI uri) {
+    private static FetchResponse toResponse(HttpResponse<InputStream> raw, URI uri, String method) {
         Map<String, String> outHeaders = new LinkedHashMap<>();
         raw.headers().map().forEach((k, vs) -> {
             if (!vs.isEmpty()) outHeaders.put(k, String.join(", ", vs));
         });
-        byte[] body = raw.body() == null ? new byte[0] : raw.body();
+        byte[] body = readBody(raw, method);
         return new FetchResponse(raw.statusCode(), outHeaders, body, uri.toString());
+    }
+
+    static byte[] readBody(HttpResponse<InputStream> raw, String method) {
+        try (InputStream input = raw.body()) {
+            if (input == null || Objects.equals(method, "HEAD")) return new byte[0];
+            long declared = raw.headers().firstValueAsLong("Content-Length").orElse(-1L);
+            if (declared > MAX_BODY_BYTES) throw bodyTooLarge();
+            byte[] bytes = input.readNBytes(MAX_BODY_BYTES + 1);
+            if (bytes.length > MAX_BODY_BYTES) throw bodyTooLarge();
+            return bytes;
+        } catch (HttpTimeoutException e) {
+            throw new JsHelperException(JsHelperException.Kind.HELPER_RUNTIME, "fetch", "timeout",
+                    "[fetch] timeout: " + REQUEST_TIMEOUT.toSeconds() + "s", e);
+        } catch (IOException e) {
+            throw new JsHelperException(JsHelperException.Kind.HELPER_RUNTIME, "fetch", "io",
+                    "[fetch] io: " + e.getMessage(), e);
+        }
+    }
+
+    private static FetchPolicyException bodyTooLarge() {
+        return reject(JsHelperException.Kind.SECURITY, "response-body-too-large",
+                "[fetch] denied: response body exceeds " + MAX_BODY_BYTES + " bytes");
     }
 }

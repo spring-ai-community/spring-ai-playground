@@ -18,6 +18,7 @@ package org.springaicommunity.playground.webui.common.sidebar;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.util.List;
 
@@ -27,29 +28,23 @@ public final class SidebarItemLayout {
 
     public static Div twoRow(Span dot, Span title, List<Span> pills, boolean dimmed) {
         Div row = new Div();
-        row.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.35em")
-                .set("width", "100%");
+        row.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.Width.FULL);
+        row.getStyle().set("gap", "0.35em");
         if (dimmed) row.getStyle().set("opacity", "0.78");
 
         HorizontalLayout titleRow = new HorizontalLayout();
         titleRow.setSpacing(false);
         titleRow.setAlignItems(HorizontalLayout.Alignment.CENTER);
-        titleRow.getStyle()
-                .set("gap", "0.4em")
-                .set("font-weight", "600")
-                .set("color", "var(--lumo-body-text-color)");
+        titleRow.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.TextColor.BODY);
+        titleRow.getStyle().set("gap", "0.4em");
         titleRow.add(dot, title);
         row.add(titleRow);
 
         if (pills != null && !pills.isEmpty()) {
             HorizontalLayout pillRow = new HorizontalLayout();
             pillRow.setSpacing(false);
-            pillRow.getStyle()
-                    .set("gap", "0.25em")
-                    .set("flex-wrap", "wrap")
+            pillRow.addClassNames(LumoUtility.FlexWrap.WRAP);
+            pillRow.getStyle().set("gap", "0.25em")
                     .set("padding-inline-start", "1em");
             for (Span pill : pills) {
                 if (pill != null) pillRow.add(pill);

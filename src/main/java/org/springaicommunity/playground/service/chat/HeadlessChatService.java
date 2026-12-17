@@ -23,6 +23,7 @@ import org.springaicommunity.playground.service.chat.ChatTurnService.ChatTurnReq
 import org.springaicommunity.playground.service.tool.FileUploadHandler;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
 import org.springaicommunity.playground.service.tool.ImageReferenceHandler;
+import org.springaicommunity.playground.service.tool.ToolSpec;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
@@ -43,7 +44,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -53,6 +57,7 @@ public class HeadlessChatService {
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(300);
     public static final Duration MAX_TIMEOUT = Duration.ofSeconds(1800);
     private static final int OUTCOME_LIMIT = 400;
+    private static final long COMMIT_WAIT_SECONDS = 10;
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     public record HeadlessChatRequest(String prompt, String conversationId, String model, List<String> tools,
@@ -91,14 +96,17 @@ public class HeadlessChatService {
     private final ChatSessionService chatSessionService;
     private final ChatService chatService;
     private final ToolSpecService toolSpecService;
+    private final ChatStreamRegistry streamRegistry;
 
     public HeadlessChatService(ChatTurnService chatTurnService, ChatHistoryService chatHistoryService,
-            ChatSessionService chatSessionService, ChatService chatService, ToolSpecService toolSpecService) {
+            ChatSessionService chatSessionService, ChatService chatService, ToolSpecService toolSpecService,
+            ChatStreamRegistry streamRegistry) {
         this.chatTurnService = chatTurnService;
         this.chatHistoryService = chatHistoryService;
         this.chatSessionService = chatSessionService;
         this.chatService = chatService;
         this.toolSpecService = toolSpecService;
+        this.streamRegistry = streamRegistry;
     }
 
     public List<ConversationSummary> conversations() {
@@ -120,17 +128,26 @@ public class HeadlessChatService {
         ChatTurnRecorder recorder = new ChatTurnRecorder(history, startedAt);
         Map<String, ToolCallSummary> calls = Collections.synchronizedMap(new LinkedHashMap<>());
         AtomicBoolean answering = new AtomicBoolean();
+        StringBuffer streamed = new StringBuffer();
+        AtomicReference<List<String>> cards = new AtomicReference<>(List.of());
+        CountDownLatch committed = new CountDownLatch(1);
         ChatTurnListeners listeners = new ChatTurnListeners(
                 content -> onToolEvent(content, recorder, calls, stage),
                 content -> onRagEvent(content, recorder, stage),
                 content -> recorder.thinkProcess(System.currentTimeMillis(), String.valueOf(content)),
                 recorder::applyRoundUsage,
-                signal -> commit(signal, recorder, history),
+                signal -> cards.set(commit(signal, recorder, history, streamed.toString())),
                 approvals,
                 upload -> FileUploadHandler.Result.none("File upload is not available in a turn run over MCP."),
                 (reference, gate) -> ImageReferenceHandler.Resolved.none(
                         "Image references are not available in a turn run over MCP."),
-                this.chatHistoryService::updateChatHistory);
+                completed -> {
+                    try {
+                        this.chatHistoryService.updateChatHistory(completed);
+                    } finally {
+                        committed.countDown();
+                    }
+                });
         stage.accept(new Stage(StageKind.PROMPT_SENT, modelOf(history)));
         ChatTurn turn = this.chatTurnService.send(new ChatTurnRequest(history, request.prompt(), List.of()),
                 listeners);
@@ -141,10 +158,12 @@ public class HeadlessChatService {
                         stage.accept(new Stage(StageKind.ANSWERING, null));
                     }
                     recorder.assistantStreaming();
+                    streamed.append(chunk);
                 })
                 .collectList()
                 .block(request.timeout());
-        String answer = chunks == null ? "" : String.join("", chunks);
+        awaitCommit(committed);
+        String answer = withCards(chunks == null ? "" : String.join("", chunks), cards.get());
         Optional<ChatService.ChatMeta> meta = lastUserMessage(history).map(Message::getMetadata)
                 .map(metadata -> metadata.get(ChatService.CHAT_META))
                 .filter(ChatService.ChatMeta.class::isInstance)
@@ -163,7 +182,11 @@ public class HeadlessChatService {
         ChatHistory base = this.chatSessionService.newDefaultChat();
         ChatOptions options = request.model() == null || request.model().isBlank()
                 ? base.chatOptions() : withModel(base.chatOptions(), request.model());
-        ChatToolPreferences preferences = preferencesOf(request, base.toolPreferences());
+        ChatToolPreferences defaults = base.toolPreferences() == null ? ChatToolPreferences.defaults()
+                : base.toolPreferences();
+        ChatToolPreferences withoutTools = new ChatToolPreferences(false, Set.of(), defaults.ragSourceId(), Map.of(),
+                defaults.reasoningEffort(), false);
+        ChatToolPreferences preferences = preferencesOf(request, withoutTools);
         return this.chatSessionService.startChat(new ChatSessionService.NewChatRequest(base.systemPrompt(),
                 options, base.extraOptions(), preferences));
     }
@@ -177,6 +200,11 @@ public class HeadlessChatService {
         this.chatTurnService.providerLock(history).ifPresent(lock -> {
             throw new IllegalStateException(lock);
         });
+        if (this.streamRegistry.isStreaming(history.conversationId())) {
+            throw new IllegalStateException("Conversation '" + request.conversationId() + "' is answering another "
+                    + "message in the app right now. Wait for it to finish, or leave conversationId out to start "
+                    + "a new conversation.");
+        }
         if (request.model() != null && !request.model().isBlank()
                 && !request.model().equals(modelOf(history))) {
             throw new IllegalArgumentException("Conversation '" + request.conversationId() + "' uses model '"
@@ -195,8 +223,9 @@ public class HeadlessChatService {
         boolean useBuiltin = request.tools() == null ? base.useBuiltinMcp() : !toolIds.isEmpty();
         String ragSourceId = request.ragSourceId() == null || request.ragSourceId().isBlank()
                 ? base.ragSourceId() : ragSourceOf(request.ragSourceId());
+        boolean dynamicTools = request.tools() == null && base.dynamicTools();
         return new ChatToolPreferences(useBuiltin, toolIds, ragSourceId, base.mcpServerNames(),
-                base.reasoningEffort(), base.dynamicTools());
+                base.reasoningEffort(), dynamicTools);
     }
 
     private Set<String> toolIdsOf(List<String> names) {
@@ -215,6 +244,15 @@ public class HeadlessChatService {
         if (!unknown.isEmpty()) {
             throw new IllegalArgumentException("Unknown tool(s) " + unknown + ". Use the names of published or "
                     + "exposed tools; saip_tools_list shows them.");
+        }
+        Set<String> exposedIds = this.toolSpecService.getToolMcpServerSetting().exposedToolIds();
+        List<String> notExposed = this.toolSpecService.getToolSpecList().stream()
+                .filter(spec -> ids.contains(spec.toolId()) && !exposedIds.contains(spec.toolId()))
+                .map(ToolSpec::name).toList();
+        if (!notExposed.isEmpty()) {
+            throw new IllegalArgumentException("Tool(s) " + notExposed + " are published but not exposed on the "
+                    + "built-in MCP server, and a chat turn calls tools through it. saip_tools_set_exposure "
+                    + "exposes them.");
         }
         return ids;
     }
@@ -278,21 +316,39 @@ public class HeadlessChatService {
                 SpringAiPlaygroundRagAdvisor.RAG_SEARCH_COMPLETED_MESSAGE.equals(text));
     }
 
-    private static void commit(SignalType signal, ChatTurnRecorder recorder, ChatHistory history) {
+    private static List<String> commit(SignalType signal, ChatTurnRecorder recorder, ChatHistory history,
+            String streamed) {
         if (SignalType.CANCEL.equals(signal)) recorder.markStopped();
         List<Message> messages = history.messagesSupplier().get();
-        if (messages.isEmpty()) return;
+        if (messages.isEmpty()) return List.of();
         lastUserMessage(history).map(Message::getMetadata).ifPresent(recorder::stampUserMessage);
         Map<String, Object> metadata = messages.getLast().getMetadata();
         if (!recorder.responded() && !recorder.hasProcessActivity()) {
             recorder.writeStreamStatus(metadata);
-            return;
+            return List.of();
         }
         ChatService.ChatMeta chatMeta = lastUserMessage(history).map(Message::getMetadata)
                 .map(map -> map.get(ChatService.CHAT_META))
                 .filter(ChatService.ChatMeta.class::isInstance)
                 .map(ChatService.ChatMeta.class::cast).orElse(null);
-        recorder.finish(metadata, List.of(), chatMeta, System.currentTimeMillis());
+        List<String> appended = recorder.takeActionBlocks(streamed);
+        recorder.finish(metadata, appended, chatMeta, System.currentTimeMillis());
+        return appended;
+    }
+
+    private static void awaitCommit(CountDownLatch committed) {
+        try {
+            committed.await(COMMIT_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    static String withCards(String answer, List<String> cards) {
+        if (cards == null || cards.isEmpty()) return answer;
+        StringBuilder text = new StringBuilder(answer);
+        for (String card : cards) text.append("\n\n").append(ChatActionBlocks.withoutImageData(card));
+        return text.toString();
     }
 
     private static Optional<Message> lastUserMessage(ChatHistory history) {

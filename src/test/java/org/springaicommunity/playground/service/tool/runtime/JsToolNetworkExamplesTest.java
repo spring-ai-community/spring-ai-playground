@@ -248,8 +248,8 @@ class JsToolNetworkExamplesTest {
 
     @Test
     void searchWikipediaReturnsSummary() {
-        String patched = code("searchWikipedia").replace(
-                "'https://' + language + '.wikipedia.org/api/rest_v1/page/summary/'",
+        String patched = code("searchWikipedia").replaceFirst(
+                "'https://'\\s*\\+\\s*language\\s*\\+\\s*'\\.wikipedia\\.org/api/rest_v1/page/summary/'",
                 "'" + baseUrl + "/api/rest_v1/page/summary/'");
         JsExecutionResult result = executor.execute(
                 new JsExecutionParams(
@@ -639,7 +639,8 @@ class JsToolNetworkExamplesTest {
         args.put("naverClientSecret", "${NAVER_CLIENT_SECRET}");
         JsExecutionResult r = executor.execute(
                 new JsExecutionParams(args,
-                        code("searchNaver").replace("https://openapi.naver.com", baseUrl), declaredNamesFor("searchNaver")),
+                        code("searchNaver").replace("https://openapi.naver.com", baseUrl),
+                        declaredNamesFor("searchNaver"), Set.of("naverClientId", "naverClientSecret")),
                 allowlist("127.0.0.1"));
         assertThat(r.isOk()).isFalse();
         assertThat(r.error()).contains("naverClientId env var not set");
@@ -1100,7 +1101,8 @@ class JsToolNetworkExamplesTest {
         args.put("dataGoKrKey", "${DATA_GO_KR_KEY}");
         JsExecutionResult r = executor.execute(
                 new JsExecutionParams(args,
-                        code("callDataGoKrOpenApi").replace("http://apis.data.go.kr", baseUrl), declaredNamesFor("callDataGoKrOpenApi")),
+                        code("callDataGoKrOpenApi").replace("http://apis.data.go.kr", baseUrl),
+                        declaredNamesFor("callDataGoKrOpenApi"), Set.of("dataGoKrKey")),
                 allowlist("127.0.0.1"));
         assertThat(r.isOk()).isFalse();
         assertThat(r.error()).contains("dataGoKrKey env var not set");

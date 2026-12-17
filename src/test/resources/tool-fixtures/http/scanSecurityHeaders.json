@@ -1,0 +1,18 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://spring\\.io/?$",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Spring | Home</title></head><body><main><h1>Spring makes Java simple.</h1></main></body></html>",
+      "headers": {
+        "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+        "content-security-policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()"
+      }
+    }
+  ]
+}

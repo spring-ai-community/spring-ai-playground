@@ -25,6 +25,7 @@ import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.chat.ChatHistory;
 import org.springaicommunity.playground.service.chat.ChatHistoryService;
 import org.springaicommunity.playground.service.chat.ProviderReadinessService;
@@ -98,38 +99,29 @@ class HomeChecklist extends Div {
         }
 
         Div card = new Div();
-        card.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.75rem")
+        card.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.BorderRadius.LARGE);
+        card.getStyle().set("gap", "0.75rem")
                 .set("padding", "1.25rem 1.5rem")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("background-color", "var(--lumo-base-color)");
 
         Div header = new Div();
-        header.getStyle()
-                .set("display", "flex")
-                .set("align-items", "center")
-                .set("justify-content", "space-between");
+        header.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        header.getStyle().set("justify-content", "space-between");
 
         Div headerLeft = new Div();
-        headerLeft.getStyle()
-                .set("display", "flex")
-                .set("align-items", "center")
-                .set("gap", "0.6rem");
+        headerLeft.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        headerLeft.getStyle().set("gap", "0.6rem");
         H3 title = new H3("Getting started");
-        title.getStyle()
-                .set("margin", "0")
-                .set("font-size", "var(--lumo-font-size-m)");
+        title.addClassNames(LumoUtility.Margin.NONE);
+        title.getStyle().set("font-size", "var(--lumo-font-size-m)");
         Span progress = new Span(completed + " of " + items.size() + " complete");
-        progress.getStyle()
-                .set("padding", "0.15rem 0.55rem")
+        progress.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.FontWeight.MEDIUM);
+        progress.getStyle().set("padding", "0.15rem 0.55rem")
                 .set("border-radius", "999px")
-                .set("background-color", "var(--lumo-contrast-5pct)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("font-weight", "500");
+                .set("background-color", "var(--lumo-contrast-5pct)");
         headerLeft.add(title, progress);
 
         this.toggleButton = new Button(
@@ -142,10 +134,8 @@ class HomeChecklist extends Div {
         header.add(headerLeft, this.toggleButton);
 
         this.itemsContainer = new Div();
-        this.itemsContainer.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.25rem")
+        this.itemsContainer.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        this.itemsContainer.getStyle().set("gap", "0.25rem")
                 .set("margin-top", "0.25rem");
         for (ChecklistItem item : items) {
             this.itemsContainer.add(renderRow(item));
@@ -227,12 +217,10 @@ class HomeChecklist extends Div {
 
     private static Component renderRow(ChecklistItem item) {
         Div row = new Div();
-        row.getStyle()
-                .set("display", "flex")
-                .set("align-items", "flex-start")
+        row.addClassNames(LumoUtility.Display.FLEX, LumoUtility.BorderRadius.MEDIUM);
+        row.getStyle().set("align-items", "flex-start")
                 .set("gap", "0.75rem")
                 .set("padding", "0.5rem 0.25rem")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("transition", "background-color 0.1s");
 
         if (item.target() != null) {
@@ -257,10 +245,8 @@ class HomeChecklist extends Div {
                         : "var(--lumo-tertiary-text-color)");
 
         Div text = new Div();
-        text.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.15rem");
+        text.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        text.getStyle().set("gap", "0.15rem");
 
         Span label = new Span(item.label());
         label.getStyle()
@@ -271,9 +257,7 @@ class HomeChecklist extends Div {
                 .set("text-decoration", item.done() ? "line-through" : "none");
 
         Span hint = new Span(item.hint());
-        hint.getStyle()
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-tertiary-text-color)");
+        hint.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.TERTIARY);
 
         text.add(label, hint);
         row.add(marker, text);

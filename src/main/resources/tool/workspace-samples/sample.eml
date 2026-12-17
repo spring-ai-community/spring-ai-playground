@@ -1,0 +1,19 @@
+From: Alice Kim <alice@example.com>
+To: Bob Lee <bob@example.com>
+Cc: Carol Park <carol@example.com>
+Subject: Quarterly report
+Date: Mon, 3 Nov 2025 10:00:00 +0900
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="XX"
+
+--XX
+Content-Type: text/plain; charset=utf-8
+
+Hello Bob, the numbers are attached.
+--XX
+Content-Type: text/csv; name="q3.csv"
+Content-Disposition: attachment; filename="q3.csv"
+
+id,value
+1,2
+--XX--

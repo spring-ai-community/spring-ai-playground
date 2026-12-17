@@ -17,7 +17,7 @@ package org.springaicommunity.playground.webui.mcp;
 
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions.ApprovalMode;
-import org.springaicommunity.playground.service.management.ManagementStatus;
+import org.springaicommunity.playground.management.ManagementStatus;
 
 import java.util.Set;
 

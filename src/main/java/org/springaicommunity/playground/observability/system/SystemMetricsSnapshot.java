@@ -27,13 +27,14 @@ import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.search.Search;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
-import org.springaicommunity.playground.observability.McpToolObservationFilter;
-import org.springaicommunity.playground.service.mcp.risk.McpRiskSignalLogger;
-import org.springaicommunity.playground.service.tool.runtime.SandboxGuardMetrics;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.lang.management.ManagementFactory;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -41,289 +42,337 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class SystemMetricsSnapshot {
 
+    private static final String MEMORY_POOL = SemanticConventions.JVM_MEMORY_POOL_NAME;
+    private static final Tags HEAP = Tags.of(SemanticConventions.JVM_MEMORY_TYPE, "heap");
+    private static final Tags NON_HEAP = Tags.of(SemanticConventions.JVM_MEMORY_TYPE, "non_heap");
+
     private final MeterRegistry registry;
+    private final InFlightObservations inFlight;
     private final String selfLoopbackServerName;
 
     public SystemMetricsSnapshot(MeterRegistry registry) {
-        this(registry, null);
+        this(registry, new InFlightObservations(), null);
     }
 
     @Autowired
-    public SystemMetricsSnapshot(MeterRegistry registry, SpringAiPlaygroundOptions playgroundOptions) {
+    public SystemMetricsSnapshot(MeterRegistry registry, InFlightObservations inFlight,
+            SpringAiPlaygroundOptions playgroundOptions) {
         this.registry = registry;
+        this.inFlight = inFlight;
         this.selfLoopbackServerName = playgroundOptions == null ? null
                 : playgroundOptions.builtInMcpServer().name();
     }
 
     public Snapshot capture() {
-        Snapshot s = new Snapshot();
+        Snapshot snapshot = new Snapshot();
 
-        s.jvmHeapUsedBytes = sumGauge("jvm.memory.used", Tags.of("area", "heap"));
-        s.jvmHeapMaxBytes = sumGauge("jvm.memory.max", Tags.of("area", "heap"));
-        s.jvmHeapCommittedBytes = sumGauge("jvm.memory.committed", Tags.of("area", "heap"));
-        s.jvmNonHeapUsedBytes = sumGauge("jvm.memory.used", Tags.of("area", "nonheap"));
-        s.jvmNonHeapCommittedBytes = sumGauge("jvm.memory.committed", Tags.of("area", "nonheap"));
+        snapshot.jvmHeapUsedBytes = sumGauge(SemanticConventions.JVM_MEMORY_USED, HEAP);
+        snapshot.jvmHeapMaxBytes = sumGauge(SemanticConventions.JVM_MEMORY_LIMIT, HEAP);
+        snapshot.jvmHeapCommittedBytes = sumGauge(SemanticConventions.JVM_MEMORY_COMMITTED, HEAP);
+        snapshot.jvmNonHeapUsedBytes = sumGauge(SemanticConventions.JVM_MEMORY_USED, NON_HEAP);
+        snapshot.jvmNonHeapCommittedBytes = sumGauge(SemanticConventions.JVM_MEMORY_COMMITTED, NON_HEAP);
 
-        registry.find("jvm.memory.used").tag("area", "heap").gauges().forEach(g -> {
-            String id = g.getId().getTag("id");
-            if (id != null) s.jvmHeapPoolUsed.put(id, (long) g.value());
+        registry.find(SemanticConventions.JVM_MEMORY_USED).tags(HEAP).gauges().forEach(gauge -> {
+            String pool = gauge.getId().getTag(MEMORY_POOL);
+            if (pool != null) snapshot.jvmHeapPoolUsed.put(pool, (long) gauge.value());
         });
 
-        registry.find("jvm.buffer.count").gauges().forEach(g -> {
-            String id = g.getId().getTag("id");
-            if (id != null) s.jvmBufferCount.put(id, (long) g.value());
+        registry.find(SpringObservationNames.JVM_BUFFER_COUNT).gauges().forEach(gauge -> {
+            String id = gauge.getId().getTag("id");
+            if (id != null) snapshot.jvmBufferCount.put(id, (long) gauge.value());
         });
-        registry.find("jvm.buffer.memory.used").gauges().forEach(g -> {
-            String id = g.getId().getTag("id");
-            if (id != null) s.jvmBufferUsedBytes.put(id, (long) g.value());
-        });
-
-        s.jvmThreadsLive = (long) firstGauge("jvm.threads.live");
-        s.jvmThreadsDaemon = (long) firstGauge("jvm.threads.daemon");
-        s.jvmThreadsPeak = (long) firstGauge("jvm.threads.peak");
-        s.jvmThreadsStarted = (long) firstFunctionCounterValue("jvm.threads.started");
-        registry.find("jvm.threads.states").gauges().forEach(g -> {
-            String state = g.getId().getTag("state");
-            if (state != null) s.jvmThreadsByState.put(state, (long) g.value());
+        registry.find(SpringObservationNames.JVM_BUFFER_MEMORY_USED).gauges().forEach(gauge -> {
+            String id = gauge.getId().getTag("id");
+            if (id != null) snapshot.jvmBufferUsedBytes.put(id, (long) gauge.value());
         });
 
-        registry.find("jvm.gc.pause").timers().forEach(t -> {
-            String name = t.getId().getTag("gc");
-            String action = t.getId().getTag("action");
+        snapshot.jvmThreadsLive = (long) sumGauge(SemanticConventions.JVM_THREAD_COUNT, Tags.empty());
+        snapshot.jvmThreadsDaemon = (long) firstGauge(SpringObservationNames.JVM_THREADS_DAEMON);
+        snapshot.jvmThreadsPeak = (long) firstGauge(SpringObservationNames.JVM_THREADS_PEAK);
+        snapshot.jvmThreadsStarted = (long) firstFunctionCounterValue(SpringObservationNames.JVM_THREADS_STARTED);
+        registry.find(SemanticConventions.JVM_THREAD_COUNT).gauges().forEach(gauge -> {
+            String state = gauge.getId().getTag(SemanticConventions.JVM_THREAD_STATE);
+            if (state != null) snapshot.jvmThreadsByState.merge(state, (long) gauge.value(), Long::sum);
+        });
+
+        registry.find(SemanticConventions.JVM_GC_DURATION).timers().forEach(timer -> {
+            String name = timer.getId().getTag(SemanticConventions.JVM_GC_NAME);
+            String action = timer.getId().getTag(SemanticConventions.JVM_GC_ACTION);
             String key = (name == null ? "gc" : name) + " / " + (action == null ? "?" : action);
-            s.gcPauseSecondsSum.put(key, t.totalTime(TimeUnit.SECONDS));
-            s.gcPauseCount.put(key, (long) t.count());
-            s.gcPauseMaxMs.put(key, t.max(TimeUnit.MILLISECONDS));
+            snapshot.gcPauseSecondsSum.put(key, timer.totalTime(TimeUnit.SECONDS));
+            snapshot.gcPauseCount.put(key, (long) timer.count());
+            snapshot.gcPauseMaxMs.put(key, timer.max(TimeUnit.MILLISECONDS));
         });
-        s.gcLiveDataBytes = (long) firstGauge("jvm.gc.live.data.size");
-        s.gcMaxDataBytes = (long) firstGauge("jvm.gc.max.data.size");
-        s.gcMemoryAllocatedBytes = (long) firstFunctionCounterValue("jvm.gc.memory.allocated");
-        s.gcMemoryPromotedBytes = (long) firstFunctionCounterValue("jvm.gc.memory.promoted");
-        s.gcOverheadFraction = firstGauge("jvm.gc.overhead");
+        snapshot.gcLiveDataBytes = (long) firstGauge(SpringObservationNames.JVM_GC_LIVE_DATA_SIZE);
+        snapshot.gcMaxDataBytes = (long) firstGauge(SpringObservationNames.JVM_GC_MAX_DATA_SIZE);
+        snapshot.gcMemoryAllocatedBytes = (long)
+                firstFunctionCounterValue(SpringObservationNames.JVM_GC_MEMORY_ALLOCATED);
+        snapshot.gcMemoryPromotedBytes = (long)
+                firstFunctionCounterValue(SpringObservationNames.JVM_GC_MEMORY_PROMOTED);
+        snapshot.gcOverheadFraction = firstGauge(SpringObservationNames.JVM_GC_OVERHEAD);
 
-        s.jvmClassesLoaded = (long) firstGauge("jvm.classes.loaded");
-        s.jvmClassesUnloaded = (long) firstFunctionCounterValue("jvm.classes.unloaded");
+        snapshot.jvmClassesLoaded = (long) firstGauge(SemanticConventions.JVM_CLASS_COUNT);
+        snapshot.jvmClassesUnloaded = (long) firstFunctionCounterValue(SpringObservationNames.JVM_CLASS_UNLOADED);
 
-        s.processCpuUsage = firstGauge("process.cpu.usage");
-        s.systemCpuUsage = firstGauge("system.cpu.usage");
-        s.systemCpuCount = (long) firstGauge("system.cpu.count");
-        s.systemLoadAverage1m = firstGauge("system.load.average.1m");
-        s.processUptimeSeconds = firstGauge("process.uptime");
-        s.processStartTimeSeconds = firstGauge("process.start.time");
-        s.applicationReadySeconds = firstGauge("application.ready.time");
-        s.applicationStartedSeconds = firstGauge("application.started.time");
-        s.processFilesOpen = (long) firstGauge("process.files.open");
-        s.processFilesMax = (long) firstGauge("process.files.max");
+        snapshot.processCpuUsage = firstGauge(SemanticConventions.JVM_CPU_RECENT_UTILIZATION);
+        snapshot.systemCpuUsage = firstGauge(SemanticConventions.JVM_SYSTEM_CPU_UTILIZATION);
+        snapshot.systemCpuCount = (long) firstGauge(SpringObservationNames.JVM_CPU_COUNT);
+        snapshot.systemLoadAverage1m = firstGauge(SemanticConventions.JVM_SYSTEM_CPU_LOAD_1M);
+        snapshot.processUptimeSeconds = firstGauge(SpringObservationNames.PROCESS_UPTIME);
+        snapshot.processStartTimeSeconds = firstGauge(SpringObservationNames.PROCESS_START_TIME);
+        snapshot.applicationReadySeconds = firstGauge(SpringObservationNames.APPLICATION_READY_TIME);
+        snapshot.applicationStartedSeconds = firstGauge(SpringObservationNames.APPLICATION_STARTED_TIME);
+        snapshot.processFilesOpen = (long) firstGauge(SpringObservationNames.PROCESS_FILES_OPEN);
+        snapshot.processFilesMax = (long) firstGauge(SpringObservationNames.PROCESS_FILES_MAX);
 
-        s.diskFreeBytes = (long) firstGauge("disk.free");
-        s.diskTotalBytes = (long) firstGauge("disk.total");
+        snapshot.diskFreeBytes = (long) firstGauge(SemanticConventions.SYSTEM_FILESYSTEM_USAGE);
+        snapshot.diskTotalBytes = (long) firstGauge(SemanticConventions.SYSTEM_FILESYSTEM_LIMIT);
 
         if (ManagementFactory.getOperatingSystemMXBean() instanceof OperatingSystemMXBean os) {
-            s.systemPhysicalMemoryTotalBytes = os.getTotalMemorySize();
-            s.systemPhysicalMemoryFreeBytes = os.getFreeMemorySize();
+            snapshot.systemPhysicalMemoryTotalBytes = os.getTotalMemorySize();
+            snapshot.systemPhysicalMemoryFreeBytes = os.getFreeMemorySize();
         }
 
-        registry.find("http.server.requests").timers().forEach(t -> {
-            String status = t.getId().getTag("status");
-            String outcome = t.getId().getTag("outcome");
+        registry.find(SemanticConventions.HTTP_SERVER_REQUEST_DURATION).timers().forEach(timer -> {
+            String status = timer.getId().getTag(SemanticConventions.HTTP_RESPONSE_STATUS_CODE);
             if (status != null) {
-                String key = status + " (" + (outcome == null ? "?" : outcome) + ")";
-                s.httpRequestsByStatus.merge(key, (long) t.count(), Long::sum);
+                String key = status + " (" + statusClass(status) + ")";
+                snapshot.httpRequestsByStatus.merge(key, (long) timer.count(), Long::sum);
             }
-            s.httpRequestsTotal += t.count();
-            s.httpRequestsTotalTimeSeconds += t.totalTime(TimeUnit.SECONDS);
+            snapshot.httpRequestsTotal += timer.count();
+            snapshot.httpRequestsTotalTimeSeconds += timer.totalTime(TimeUnit.SECONDS);
         });
 
-        s.tomcatSessionsActive = (long) firstGauge("tomcat.sessions.active.current");
-        s.tomcatSessionsActiveMax = (long) firstGauge("tomcat.sessions.active.max");
-        s.tomcatSessionsCreated = (long) firstFunctionCounterValue("tomcat.sessions.created");
-        s.tomcatSessionsExpired = (long) firstFunctionCounterValue("tomcat.sessions.expired");
-        s.tomcatSessionsRejected = (long) firstFunctionCounterValue("tomcat.sessions.rejected");
+        snapshot.tomcatSessionsActive = (long) firstGauge(SpringObservationNames.TOMCAT_SESSIONS_ACTIVE_CURRENT);
+        snapshot.tomcatSessionsActiveMax = (long) firstGauge(SpringObservationNames.TOMCAT_SESSIONS_ACTIVE_MAX);
+        snapshot.tomcatSessionsCreated = (long)
+                firstFunctionCounterValue(SpringObservationNames.TOMCAT_SESSIONS_CREATED);
+        snapshot.tomcatSessionsExpired = (long)
+                firstFunctionCounterValue(SpringObservationNames.TOMCAT_SESSIONS_EXPIRED);
+        snapshot.tomcatSessionsRejected = (long)
+                firstFunctionCounterValue(SpringObservationNames.TOMCAT_SESSIONS_REJECTED);
 
-        for (Meter meter : registry.find("logback.events").meters()) {
+        for (Meter meter : registry.find(SpringObservationNames.LOGBACK_EVENTS).meters()) {
             String level = meter.getId().getTag("level");
             if (level == null) continue;
             double count = meter instanceof Counter counter ? counter.count()
                     : meter instanceof FunctionCounter functionCounter ? functionCounter.count() : 0;
-            if (count > 0) s.logbackEventsByLevel.merge(level, (long) count, Long::sum);
+            if (count > 0) snapshot.logbackEventsByLevel.merge(level, (long) count, Long::sum);
         }
 
-        s.activeChatClient = (long) sumGauge("spring.ai.chat.client.active", Tags.empty());
-        s.activeChatModel = (long) sumGauge("gen_ai.client.operation.active", Tags.empty());
-        s.activeAdvisor = (long) sumGauge("spring.ai.advisor.active", Tags.empty());
-        s.activeVector = (long) sumGauge("db.vector.client.operation.active", Tags.empty());
-        s.activeChatClientStream = (long) sumGauge("spring.ai.chat.client.active",
-                Tags.of("spring.ai.chat.client.stream", "true"));
+        snapshot.activeChatClient = this.inFlight.running(SpringObservationNames.CHAT_CLIENT);
+        snapshot.activeChatModel = this.inFlight.running(SpringObservationNames.MODEL_OPERATION);
+        snapshot.activeAdvisor = this.inFlight.running(SpringObservationNames.ADVISOR);
+        snapshot.activeVector = this.inFlight.running(SpringObservationNames.VECTOR_STORE_OPERATION);
+        snapshot.activeChatClientStream = this.inFlight.streamingChatClients();
 
-        Gauge info = registry.find("jvm.info").gauge();
+        Gauge info = registry.find(SpringObservationNames.JVM_INFO).gauge();
         if (info != null) {
             for (Tag tag : info.getId().getTags()) {
-                s.jvmInfo.put(tag.getKey(), tag.getValue());
+                snapshot.jvmInfo.put(tag.getKey(), tag.getValue());
             }
         }
 
-        s.jvmCompilationTimeMs = firstFunctionCounterValue("jvm.compilation.time");
+        snapshot.jvmCompilationTimeMs = firstFunctionCounterValue(SpringObservationNames.JVM_COMPILATION_TIME);
 
-        registry.find("jvm.memory.usage.after.gc").gauges().forEach(g -> {
-            String id = g.getId().getTag("id");
-            if (id != null) s.jvmMemoryUsageAfterGc.put(id, g.value());
+        Map<String, Double> heapPoolLimit = new HashMap<>();
+        registry.find(SemanticConventions.JVM_MEMORY_LIMIT).tags(HEAP).gauges().forEach(gauge -> {
+            String pool = gauge.getId().getTag(MEMORY_POOL);
+            if (pool != null && gauge.value() > 0) heapPoolLimit.put(pool, gauge.value());
+        });
+        registry.find(SemanticConventions.JVM_MEMORY_USED_AFTER_LAST_GC).tags(HEAP).gauges().forEach(gauge -> {
+            String pool = gauge.getId().getTag(MEMORY_POOL);
+            Double limit = pool == null ? null : heapPoolLimit.get(pool);
+            if (limit != null) snapshot.jvmMemoryUsageAfterGc.put(pool, gauge.value() / limit);
         });
 
-        registry.find("jvm.gc.concurrent.phase.time").timers().forEach(t -> {
-            String key = (t.getId().getTag("gc") == null ? "gc" : t.getId().getTag("gc")) + " / "
-                    + (t.getId().getTag("action") == null ? "?" : t.getId().getTag("action"));
-            s.gcConcurrentPhaseSecondsSum.put(key, t.totalTime(TimeUnit.SECONDS));
+        registry.find(SpringObservationNames.JVM_GC_CONCURRENT_PHASE_TIME).timers().forEach(timer -> {
+            String key = (timer.getId().getTag("gc") == null ? "gc" : timer.getId().getTag("gc")) + " / "
+                    + (timer.getId().getTag("action") == null ? "?" : timer.getId().getTag("action"));
+            snapshot.gcConcurrentPhaseSecondsSum.put(key, timer.totalTime(TimeUnit.SECONDS));
         });
 
-        registry.find("jvm.buffer.total.capacity").gauges().forEach(g -> {
-            String id = g.getId().getTag("id");
-            if (id != null) s.jvmBufferTotalCapacity.put(id, (long) g.value());
+        registry.find(SpringObservationNames.JVM_BUFFER_TOTAL_CAPACITY).gauges().forEach(gauge -> {
+            String id = gauge.getId().getTag("id");
+            if (id != null) snapshot.jvmBufferTotalCapacity.put(id, (long) gauge.value());
         });
 
-        s.httpServerActive = (long) sumLongTaskTimerActive("http.server.requests.active");
-        s.httpClientActive = (long) sumLongTaskTimerActive("http.client.requests.active");
+        snapshot.httpServerActive = (long) sumLongTaskTimerActive(
+                SemanticConventions.HTTP_SERVER_REQUEST_DURATION + ".active", Tags.empty());
+        snapshot.httpClientActive = (long) sumLongTaskTimerActive(
+                SemanticConventions.HTTP_CLIENT_REQUEST_DURATION + ".active", Tags.empty());
 
-        registry.find("http.client.requests").timers().forEach(t -> {
-            String host = t.getId().getTag("client.name");
-            if (host == null) host = t.getId().getTag("uri");
+        registry.find(SemanticConventions.HTTP_CLIENT_REQUEST_DURATION).timers().forEach(timer -> {
+            String host = timer.getId().getTag(SemanticConventions.SERVER_ADDRESS);
             if (host == null) host = "(unknown)";
-            HostStats hs = s.httpClientByHost.computeIfAbsent(host, k -> new HostStats());
-            hs.count += t.count();
-            hs.totalTimeSeconds += t.totalTime(TimeUnit.SECONDS);
-            double maxMs = t.max(TimeUnit.MILLISECONDS);
-            if (maxMs > hs.maxMs) hs.maxMs = maxMs;
+            HostStats hostStats = snapshot.httpClientByHost.computeIfAbsent(host, missing -> new HostStats());
+            hostStats.count += timer.count();
+            hostStats.totalTimeSeconds += timer.totalTime(TimeUnit.SECONDS);
+            double maxMs = timer.max(TimeUnit.MILLISECONDS);
+            if (maxMs > hostStats.maxMs) hostStats.maxMs = maxMs;
         });
 
-        s.tomcatSessionsAliveMax = (long) firstGauge("tomcat.sessions.alive.max");
+        snapshot.tomcatSessionsAliveMax = (long) firstGauge(SpringObservationNames.TOMCAT_SESSIONS_ALIVE_MAX);
 
-        s.processCpuTimeNs = (long) firstFunctionCounterValue("process.cpu.time");
+        snapshot.processCpuTimeNs = cpuTimeNanos();
 
-        captureTimerSummary(registry, "gen_ai.client.operation.time_to_first_chunk", s.genAiTtft);
-        captureTimerSummary(registry, "gen_ai.client.operation.time_per_output_chunk",
-                s.genAiPerChunk);
-        captureTimerSummary(registry, "gen_ai.embedding.client.operation",
-                s.genAiEmbeddingDuration);
-        captureTimerSummary(registry, "gen_ai.image.client.operation",
-                s.genAiImageDuration);
+        captureTimerSummary(registry, SemanticConventions.GEN_AI_TIME_TO_FIRST_CHUNK, snapshot.genAiTtft);
+        captureTimerSummary(registry, SemanticConventions.GEN_AI_TIME_PER_OUTPUT_CHUNK, snapshot.genAiPerChunk);
+        captureTimerSummary(registry, SemanticConventions.GEN_AI_EMBEDDINGS_DURATION,
+                snapshot.genAiEmbeddingDuration);
+        captureTimerSummary(registry, SemanticConventions.GEN_AI_OPERATION_DURATION, snapshot.genAiImageDuration);
 
-        registry.find(SandboxGuardMetrics.COUNTER_NAME).counters().forEach(c -> {
-            String category = c.getId().getTag("category");
-            String reason = c.getId().getTag("reason");
+        registry.find(PlaygroundConventions.SANDBOX_BLOCKED).counters().forEach(counter -> {
+            String category = counter.getId().getTag(PlaygroundConventions.SANDBOX_CATEGORY);
+            String reason = counter.getId().getTag(PlaygroundConventions.SANDBOX_REASON);
             if (category == null || reason == null) return;
             String key = category + " / " + reason;
-            s.sandboxGuardBlocked.merge(key, (long) c.count(), Long::sum);
-            s.sandboxGuardBlockedByCategory.merge(category, (long) c.count(), Long::sum);
+            snapshot.sandboxGuardBlocked.merge(key, (long) counter.count(), Long::sum);
+            snapshot.sandboxGuardBlockedByCategory.merge(category, (long) counter.count(), Long::sum);
         });
 
-        registry.find("mcp.server.lifecycle").counters().forEach(c -> {
-            String outcome = c.getId().getTag("outcome");
-            String server = c.getId().getTag("server");
-            String transport = c.getId().getTag("transport");
+        registry.find(PlaygroundConventions.MCP_CONNECTION).counters().forEach(counter -> {
+            String outcome = counter.getId().getTag(PlaygroundConventions.MCP_CONNECTION_OUTCOME);
+            String server = counter.getId().getTag(PlaygroundConventions.MCP_SERVER);
+            String transport = counter.getId().getTag(SemanticConventions.NETWORK_TRANSPORT);
             if (outcome == null) return;
-            s.mcpLifecycleByOutcome.merge(outcome, (long) c.count(), Long::sum);
+            snapshot.mcpLifecycleByOutcome.merge(outcome, (long) counter.count(), Long::sum);
             if (server != null) {
                 String key = (transport == null ? "?" : transport) + ":" + server + " / " + outcome;
-                s.mcpLifecycleByServer.merge(key, (long) c.count(), Long::sum);
+                snapshot.mcpLifecycleByServer.merge(key, (long) counter.count(), Long::sum);
             }
         });
 
-        registry.find("mcp.primitive").timers().forEach(t -> {
-            String kind = t.getId().getTag("kind");
-            String outcome = t.getId().getTag("outcome");
-            String server = t.getId().getTag("server");
-            if (kind == null) return;
+        registry.find(SemanticConventions.MCP_CLIENT_OPERATION_DURATION).timers().forEach(timer -> {
+            String kind = timer.getId().getTag(SemanticConventions.MCP_METHOD_NAME);
+            String outcome = outcomeOf(timer.getId().getTag(SemanticConventions.ERROR_TYPE));
+            String server = timer.getId().getTag(PlaygroundConventions.MCP_SERVER);
+            if (kind == null || isChatToolCall(timer.getId(), kind)) return;
             if (this.selfLoopbackServerName != null && this.selfLoopbackServerName.equalsIgnoreCase(server)) return;
-            long count = (long) t.count();
-            double totalMs = t.totalTime(TimeUnit.MILLISECONDS);
-            double maxMs = t.max(TimeUnit.MILLISECONDS);
-            s.mcpPrimitiveCountByKind.merge(kind, count, Long::sum);
-            TimerSummary kindSummary = s.mcpPrimitiveTimerByKind.computeIfAbsent(kind, k -> new TimerSummary());
+            long count = (long) timer.count();
+            double totalMs = timer.totalTime(TimeUnit.MILLISECONDS);
+            double maxMs = timer.max(TimeUnit.MILLISECONDS);
+            snapshot.mcpPrimitiveCountByKind.merge(kind, count, Long::sum);
+            TimerSummary kindSummary =
+                    snapshot.mcpPrimitiveTimerByKind.computeIfAbsent(kind, missing -> new TimerSummary());
             kindSummary.count += count;
             kindSummary.totalMs += totalMs;
             if (maxMs > kindSummary.maxMs) kindSummary.maxMs = maxMs;
             kindSummary.meanMs = kindSummary.count == 0 ? 0 : kindSummary.totalMs / kindSummary.count;
             if (outcome != null) {
-                s.mcpPrimitiveOutcomeCounts.merge(outcome, count, Long::sum);
+                snapshot.mcpPrimitiveOutcomeCounts.merge(outcome, count, Long::sum);
             }
             if (server != null) {
-                s.mcpPrimitiveCountByServer.merge(server, count, Long::sum);
+                snapshot.mcpPrimitiveCountByServer.merge(server, count, Long::sum);
             }
         });
 
-        registry.find("mcp.server.handler").counters().forEach(c -> {
-            String kind = c.getId().getTag("kind");
-            String outcome = c.getId().getTag("outcome");
-            if (kind == null || outcome == null) return;
-            s.mcpServerHandlerCounts.merge(kind + " / " + outcome, (long) c.count(), Long::sum);
+        registry.find(SemanticConventions.MCP_SERVER_OPERATION_DURATION).timers().forEach(timer -> {
+            String kind = timer.getId().getTag(SemanticConventions.MCP_METHOD_NAME);
+            if (kind == null || SemanticConventions.METHOD_TOOLS_CALL.equals(kind)) return;
+            String outcome = outcomeOf(timer.getId().getTag(SemanticConventions.ERROR_TYPE));
+            snapshot.mcpServerHandlerCounts.merge(kind + " / " + outcome, timer.count(), Long::sum);
         });
 
-        registry.find("mcp.oauth.authorized").counters().forEach(c ->
-                s.mcpOAuthAuthorizedTotal += (long) c.count());
+        registry.find(PlaygroundConventions.MCP_OAUTH_AUTHORIZATION).counters().forEach(counter ->
+                snapshot.mcpOAuthAuthorizedTotal += (long) counter.count());
 
-        registry.find(McpRiskSignalLogger.COUNTER).counters().forEach(c -> {
-            String type = c.getId().getTag("type");
+        registry.find(PlaygroundConventions.RISK_SIGNAL).counters().forEach(counter -> {
+            String type = counter.getId().getTag(PlaygroundConventions.RISK_SIGNAL_TYPE);
             if (type == null) return;
-            s.mcpRiskSignalByType.merge(type, (long) c.count(), Long::sum);
+            snapshot.mcpRiskSignalByType.merge(type, (long) counter.count(), Long::sum);
         });
 
-        registry.find("mcp.hitl.decision").counters().forEach(c -> {
-            String outcome = c.getId().getTag("outcome");
+        registry.find(PlaygroundConventions.HITL_DECISION).counters().forEach(counter -> {
+            String outcome = counter.getId().getTag(PlaygroundConventions.HITL_OUTCOME);
             if (outcome == null) return;
-            s.mcpHitlByOutcome.merge(outcome, (long) c.count(), Long::sum);
-            String side = c.getId().getTag("side");
+            snapshot.mcpHitlByOutcome.merge(outcome, (long) counter.count(), Long::sum);
+            String side = counter.getId().getTag(PlaygroundConventions.HITL_SIDE);
             if (side != null) {
-                s.mcpHitlBySideOutcome.merge(side + " / " + outcome, (long) c.count(), Long::sum);
+                snapshot.mcpHitlBySideOutcome.merge(side + " / " + outcome, (long) counter.count(), Long::sum);
             }
         });
 
-        registry.find(McpToolObservationFilter.TOOL_RISK_COUNTER).counters().forEach(c -> {
-            String level = c.getId().getTag("level");
-            if (level == null) return;
-            s.mcpToolRiskByLevel.merge(level, (long) c.count(), Long::sum);
+        registry.find(SemanticConventions.GEN_AI_EXECUTE_TOOL_DURATION).timers().forEach(timer -> {
+            String level = timer.getId().getTag(PlaygroundConventions.TOOL_RISK_LEVEL);
+            String hitlOutcome = timer.getId().getTag(PlaygroundConventions.HITL_OUTCOME);
+            if (level == null || level.isEmpty() || (hitlOutcome != null && !hitlOutcome.isEmpty())) return;
+            snapshot.mcpToolRiskByLevel.merge(level, timer.count(), Long::sum);
         });
 
-        return s;
+        return snapshot;
     }
 
-    private double sumLongTaskTimerActive(String name) {
+    private double sumLongTaskTimerActive(String name, Tags tags) {
         double sum = 0;
-        for (LongTaskTimer t : registry.find(name).longTaskTimers()) {
-            sum += t.activeTasks();
+        for (LongTaskTimer timer : registry.find(name).tags(tags).longTaskTimers()) {
+            sum += timer.activeTasks();
         }
         return sum;
     }
 
     private double firstFunctionCounterValue(String name) {
-        for (Meter m : registry.find(name).meters()) {
-            if (m instanceof FunctionCounter fc) {
-                return fc.count();
+        for (Meter meter : registry.find(name).meters()) {
+            if (meter instanceof FunctionCounter functionCounter) {
+                return functionCounter.count();
             }
-            if (m instanceof Gauge g) {
-                return g.value();
+            if (meter instanceof Gauge gauge) {
+                return gauge.value();
             }
         }
         return 0;
     }
 
     private void captureTimerSummary(MeterRegistry registry, String name, TimerSummary out) {
-        Timer t = registry.find(name).timer();
-        if (t == null) return;
-        out.count = t.count();
-        out.totalMs = t.totalTime(TimeUnit.MILLISECONDS);
-        out.maxMs = t.max(TimeUnit.MILLISECONDS);
-        out.meanMs = t.count() == 0 ? 0 : out.totalMs / t.count();
+        for (Timer timer : registry.find(name).timers()) {
+            out.count += timer.count();
+            out.totalMs += timer.totalTime(TimeUnit.MILLISECONDS);
+            out.maxMs = Math.max(out.maxMs, timer.max(TimeUnit.MILLISECONDS));
+        }
+        out.meanMs = out.count == 0 ? 0 : out.totalMs / out.count;
+    }
+
+    private long cpuTimeNanos() {
+        for (Meter meter : registry.find(SpringObservationNames.JVM_CPU_TIME).meters()) {
+            if (meter instanceof FunctionCounter functionCounter) {
+                String unit = meter.getId().getBaseUnit();
+                boolean nanos = "ns".equals(unit) || "nanoseconds".equals(unit);
+                return (long) (nanos ? functionCounter.count() : functionCounter.count() * 1e9);
+            }
+        }
+        return 0;
+    }
+
+    private static boolean isChatToolCall(Meter.Id id, String kind) {
+        return SemanticConventions.METHOD_TOOLS_CALL.equals(kind) && SemanticConventions.OPERATION_EXECUTE_TOOL
+                .equals(id.getTag(SemanticConventions.GEN_AI_OPERATION_NAME));
+    }
+
+    private static String outcomeOf(String errorType) {
+        return errorType == null || errorType.isEmpty() ? "success" : "error";
+    }
+
+    private static String statusClass(String status) {
+        return switch (status.isEmpty() ? '?' : status.charAt(0)) {
+            case '1' -> "INFORMATIONAL";
+            case '2' -> "SUCCESS";
+            case '3' -> "REDIRECTION";
+            case '4' -> "CLIENT_ERROR";
+            case '5' -> "SERVER_ERROR";
+            default -> "UNKNOWN";
+        };
     }
 
     private double firstGauge(String name) {
         Search search = registry.find(name);
-        Gauge g = search.gauge();
-        return g == null ? 0 : g.value();
+        Gauge gauge = search.gauge();
+        return gauge == null ? 0 : gauge.value();
     }
 
     private double sumGauge(String name, Tags tags) {
         double sum = 0;
-        for (Gauge g : registry.find(name).tags(tags).gauges()) {
-            sum += g.value();
+        for (Gauge gauge : registry.find(name).tags(tags).gauges()) {
+            sum += gauge.value();
         }
         return sum;
     }

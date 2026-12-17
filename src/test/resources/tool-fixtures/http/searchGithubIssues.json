@@ -1,0 +1,70 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/search/issues\\?q=repo%3Aspring-projects%2Fspring-ai%20memory%20is%3Aissue&per_page=5&page=1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "total_count": 214,
+        "incomplete_results": false,
+        "items": [
+          {
+            "url": "https://api.github.com/repos/spring-projects/spring-ai/issues/3412",
+            "repository_url": "https://api.github.com/repos/spring-projects/spring-ai",
+            "html_url": "https://github.com/spring-projects/spring-ai/issues/3412",
+            "number": 3412,
+            "title": "MessageWindowChatMemory drops the system message when the window is full",
+            "user": {
+              "login": "octo-dev",
+              "id": 583231,
+              "type": "User"
+            },
+            "labels": [
+              {
+                "id": 1,
+                "name": "bug",
+                "color": "d73a4a"
+              },
+              {
+                "id": 2,
+                "name": "chat memory",
+                "color": "c5def5"
+              }
+            ],
+            "state": "open",
+            "comments": 4,
+            "created_at": "2026-09-02T11:20:31Z",
+            "updated_at": "2026-10-30T08:14:02Z",
+            "closed_at": null,
+            "score": 1.0
+          },
+          {
+            "url": "https://api.github.com/repos/spring-projects/spring-ai/issues/2987",
+            "repository_url": "https://api.github.com/repos/spring-projects/spring-ai",
+            "html_url": "https://github.com/spring-projects/spring-ai/issues/2987",
+            "number": 2987,
+            "title": "Add a JDBC chat memory repository for Oracle",
+            "user": {
+              "login": "jdbc-fan",
+              "id": 1200231,
+              "type": "User"
+            },
+            "labels": [
+              {
+                "id": 3,
+                "name": "enhancement",
+                "color": "a2eeef"
+              }
+            ],
+            "state": "closed",
+            "comments": 7,
+            "created_at": "2026-05-14T09:00:12Z",
+            "updated_at": "2026-07-01T16:45:55Z",
+            "closed_at": "2026-07-01T16:45:55Z",
+            "score": 1.0
+          }
+        ]
+      }
+    }
+  ]
+}

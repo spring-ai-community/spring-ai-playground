@@ -25,7 +25,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.radiobutton.RadioGroupVariant;
 import com.vaadin.flow.component.textfield.PasswordField;
-import com.vaadin.flow.server.VaadinRequest;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessMode;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessResult;
@@ -33,8 +33,7 @@ import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.Ac
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.Source;
 import org.springaicommunity.playground.webui.VaadinUtils;
 
-import java.net.InetAddress;
-import java.net.UnknownHostException;
+import java.util.function.Consumer;
 
 import static org.springaicommunity.playground.webui.VaadinUtils.styledIcon;
 
@@ -46,13 +45,19 @@ public class McpServerAccessPanel {
 
     private RadioButtonGroup<AccessMode> modeGroup;
     private PasswordField tokenField;
+    private Consumer<String> changeListener = change -> { };
 
     public McpServerAccessPanel(McpServerAuthTokenService authTokenService) {
         this.authTokenService = authTokenService;
     }
 
+    public McpServerAccessPanel onChanged(Consumer<String> listener) {
+        this.changeListener = listener;
+        return this;
+    }
+
     public Component build() {
-        boolean localBrowser = isLocalBrowser();
+        boolean localBrowser = VaadinUtils.isDirectLocalBrowser();
         boolean editable = this.authTokenService.editable() && localBrowser;
 
         this.modeGroup = new RadioButtonGroup<>("Authentication");
@@ -93,8 +98,7 @@ public class McpServerAccessPanel {
         String notice = notice(localBrowser);
         if (notice != null) {
             Span noticeSpan = new Span(notice);
-            noticeSpan.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)");
+            noticeSpan.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
             root.add(noticeSpan);
         }
         refreshTokenHelper();
@@ -112,15 +116,21 @@ public class McpServerAccessPanel {
         }
         AccessResult result;
         try {
-            result = this.authTokenService.apply(new AccessSettings(selectedMode, enteredToken), isLocalBrowser());
+            result = this.authTokenService.apply(new AccessSettings(selectedMode, enteredToken),
+                    VaadinUtils.isDirectLocalBrowser());
         } catch (IllegalStateException e) {
             VaadinUtils.showErrorNotification(e.getMessage());
             return false;
         }
         switch (result.change()) {
-            case TOKEN_REQUIRED ->
+            case TOKEN_REQUIRED -> {
                 VaadinUtils.showInfoNotification("Built-in MCP server now requires the bearer token on /mcp.");
-            case OPENED -> VaadinUtils.showInfoNotification("Built-in MCP server is open: no token required on /mcp.");
+                this.changeListener.accept("Built-in MCP server now requires a bearer token on /mcp.");
+            }
+            case OPENED -> {
+                VaadinUtils.showInfoNotification("Built-in MCP server is open: no token required on /mcp.");
+                this.changeListener.accept("Built-in MCP server opened: no token required on /mcp.");
+            }
             case UNCHANGED -> { }
         }
         return true;
@@ -153,15 +163,5 @@ public class McpServerAccessPanel {
 
     private static String modeLabel(AccessMode accessMode) {
         return accessMode == AccessMode.NONE ? "None - open to anyone who can reach the port" : "Bearer token";
-    }
-
-    private static boolean isLocalBrowser() {
-        VaadinRequest currentRequest = VaadinRequest.getCurrent();
-        if (currentRequest == null || currentRequest.getRemoteAddr() == null) return true;
-        try {
-            return InetAddress.getByName(currentRequest.getRemoteAddr()).isLoopbackAddress();
-        } catch (UnknownHostException e) {
-            return false;
-        }
     }
 }

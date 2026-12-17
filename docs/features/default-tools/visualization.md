@@ -1,30 +1,36 @@
-videos: ep2
-title: Visualization & cards
-description: Default Tools - Visualization reference. 18 free L0 tools that return a saip-action block the chat renders as a rich interactive card - charts, maps, diagrams, tables, diffs, and more.
+videos: ep1 ep2
+title: Visualization & Cards
+description: Default Tools - Visualization & Cards reference. 22 free L0 tools that return a saip-action block the chat renders as an interactive card - charts, maps, diagrams, tables, diffs, images, QR codes, and Send email and Add to calendar buttons.
 
-# Default Tools - Visualization & cards
+# Default Tools - Visualization & Cards
 
-The eighteen tools on this page are **productivity / visualization** tools that turn data into a **rich interactive card** in the chat instead of plain text. Each one returns a fenced ` ```saip-action ` block; the chat front end detects it and renders a real chart, map, diagram, table, diff, or stat row inline in the assistant's message.
+The 22 tools on this page turn data into an **interactive card** in the chat instead of plain text: charts, maps, tables, diagrams, images and QR codes, plus **Send email** and **Add to calendar** buttons. Each one returns a fenced ` ```saip-action ` block (` ```saip-action-return-direct ` for the email and calendar buttons); the chat detects it and renders the card inline in the assistant's message. In Tool Studio they carry the `VISUALIZATION` category, except `sendEmail` and `addToCalendar`, which carry `PRODUCTIVITY`.
 
-They are all **free** and run at the sandbox **L0** baseline (Safest) - pure compute, no network and no filesystem widening. The model only produces a description of *what to draw*; the rendering happens client-side. They ship in the **everything** preset.
+Outside the chat (an external MCP client, the MCP Inspector) the same tools return the block as text, so a client that does not render cards still gets the data.
 
-Chart and map cards (the ECharts- and Leaflet-backed ones) carry **PNG export** and **Copy** buttons so a rendered card can be saved as an image or copied straight into another document or message.
+## Risk and approval { #risk-and-approval }
+
+All 22 rank **L0**, the sandbox baseline. The model only describes *what to draw*; rendering happens in the browser. The email and calendar tools send nothing on their own: `sendEmail` opens your own mail client with a drafted message and `addToCalendar` offers Google, Outlook, Yahoo or an `.ics` file, and in both cases you are the one who sends or saves.
+
+Image cards accept image URLs and `data:` URLs up to 2 MB. SVG content is checked for scripts and event handlers on the server and again in the browser, and every image is shown through `<img>` only.
 
 !!! tip "How the model uses these"
-    The model calls one of these tools with already-gathered data - e.g. it fetches crypto candles with a Korea/global tool, then calls `renderCandlestick` to draw them. The pattern is **gather with a data tool → render it with a visualization tool**. After calling, the model tells you the card is shown below; it must not paste a code block itself - the card appears automatically.
+    The pattern is **gather with a data tool → render with a card tool**: the model fetches crypto candles with [`getUpbitCandles`](korea.md#getUpbitCandles), then calls `renderCandlestick` to draw them. The card appears automatically; the model should say it is shown below rather than paste a code block. When a tool such as `generateQrCode` has already shown an image card, the model is told the image is on screen, so it does not try to show it again.
 
 ![A row of rendered visualization cards in chat - stat tiles, a bar chart, and a data table](../../assets/images/chat/visualization-gallery.png){ width="680" }
 
+Chart cards and every map except `showLocation` carry **PNG** (download the card as an image) and **Copy** (copy the image to the clipboard) buttons. The `showLocation` card embeds a Google Map and has neither.
+
 ## Charts { #charts }
 
-ECharts-backed cards. All eight render from JSON data you provide and expose **PNG** + **Copy** export buttons.
+ECharts-backed cards rendered from the JSON data the model passes.
 
 <div class="tcg-grid" markdown>
 
 <div class="tcg-card tcg-card--clickable" id="renderChart" data-tool-id="renderChart" data-tool-title="renderChart" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderChart</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-chart-bar:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a chart directly in the chat from data you provide: bar, line, area, pie, radar, scatter, or gauge. Use this to visualize numbers you have gathered.
 </div>
@@ -61,7 +67,7 @@ Renders a chart directly in the chat from data you provide: bar, line, area, pie
 <div class="tcg-card tcg-card--clickable" id="renderCandlestick" data-tool-id="renderCandlestick" data-tool-title="renderCandlestick" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderCandlestick</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-finance:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders an OHLC candlestick chart in the chat from open/high/low/close data, optionally overlaying trading volume. Pairs with crypto or stock candle tools.
 </div>
@@ -94,7 +100,7 @@ Renders an OHLC candlestick chart in the chat. `data` is a JSON array of `{t (la
 <div class="tcg-card tcg-card--clickable" id="renderHeatmap" data-tool-id="renderHeatmap" data-tool-title="renderHeatmap" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderHeatmap</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-grid:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a 2D heatmap in the chat from x/y category labels and `[xIndex, yIndex, value]` triples. Good for activity-by-day-and-hour, correlation, or any matrix of numbers.
 </div>
@@ -128,7 +134,7 @@ Renders a 2D heatmap in the chat. `xLabels` and `yLabels` are JSON arrays of cat
 <div class="tcg-card tcg-card--clickable" id="renderSankey" data-tool-id="renderSankey" data-tool-title="renderSankey" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderSankey</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-transit-connection-variant:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a Sankey flow diagram in the chat from a list of nodes and weighted `{source, target, value}` links between them.
 </div>
@@ -161,7 +167,7 @@ Renders a Sankey flow diagram in the chat. `nodes` is a JSON array of node names
 <div class="tcg-card tcg-card--clickable" id="renderFunnel" data-tool-id="renderFunnel" data-tool-title="renderFunnel" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderFunnel</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-filter:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a funnel chart for staged, descending values in the chat from a list of `{name, value}` stages, usually ordered largest to smallest.
 </div>
@@ -193,7 +199,7 @@ Renders a funnel chart for staged, descending values in the chat. `data` is a JS
 <div class="tcg-card tcg-card--clickable" id="renderTreemap" data-tool-id="renderTreemap" data-tool-title="renderTreemap" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderTreemap</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-view-grid:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a treemap of hierarchical part-of-whole data in the chat from `{name, value, children?}` nodes; nested children are allowed for hierarchy.
 </div>
@@ -225,7 +231,7 @@ Renders a treemap of hierarchical part-of-whole data in the chat. `data` is a JS
 <div class="tcg-card tcg-card--clickable" id="renderGraph" data-tool-id="renderGraph" data-tool-title="renderGraph" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderGraph</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-graph-outline:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a force-directed relationship graph in the chat from nodes and links. Good for dependencies, knowledge maps, or social graphs.
 </div>
@@ -259,7 +265,7 @@ Renders a network/relationship graph using a force-directed layout. `nodes` is a
 <div class="tcg-card tcg-card--clickable" id="renderWindRose" data-tool-id="renderWindRose" data-tool-title="renderWindRose" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderWindRose</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-compass-rose:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a rose (polar bar) chart in the chat, showing magnitude by category around a circle. Good for wind direction, time-of-day distributions, or ranked category comparisons.
 </div>
@@ -272,7 +278,7 @@ Renders a rose (polar bar) chart in the chat, showing magnitude by category arou
 
 **More detail**
 
-Renders a rose (polar bar) chart, plotting magnitude by category around a circle. `directions` is a JSON array of the labels arranged around the circle - compass points (N, NE, E, ...), hours, months, or any plain category names. `series` is EITHER a JSON array of numbers (single series) OR a JSON array of `{name, data}` objects (stacked bands). A single series is drawn nightingale style: each slice gets its own palette color, and slices are sorted ascending by value so they grow around the circle. When every label carries an order of its own - compass points, anything containing a digit, month or weekday names - the order you passed is kept instead. `sort` overrides that choice (`asc`, `desc`, or `none`). Several `{name, data}` series stack into bands, one color per band, with a legend. Good for wind direction, time-of-day distributions, or ranked category comparisons. The card has PNG + Copy export buttons.
+Renders a rose (polar bar) chart, plotting magnitude by category around a circle. `directions` is a JSON array of the labels arranged around the circle - compass points (N, NE, E, ...), hours, months, or any plain category names. `series` is EITHER a JSON array of numbers (single series) OR a JSON array of `{name, data}` objects (stacked bands). A single series is drawn Nightingale-style: each slice gets its own palette color, and slices are sorted ascending by value so they grow around the circle. When every label carries an order of its own - compass points, anything containing a digit, month or weekday names - the order you passed is kept instead. `sort` overrides that choice (`asc`, `desc`, or `none`). Several `{name, data}` series stack into bands, one color per band, with a legend. Good for wind direction, time-of-day distributions, or ranked category comparisons. The card has PNG + Copy export buttons.
 
 **Parameters**
 
@@ -295,16 +301,64 @@ Renders a rose (polar bar) chart, plotting magnitude by category around a circle
 
 ## Maps { #maps }
 
-Leaflet- and ECharts-backed map cards. Display-only, no account or key; the marker and density maps carry a light/dark basemap toggle, and all three expose PNG + Copy export buttons.
+Google Maps-, Leaflet- and ECharts-backed maps. Display only, no account or key; the marker and density maps carry a light/dark basemap toggle.
 
 <div class="tcg-grid" markdown>
+
+<div class="tcg-card tcg-card--clickable" id="showLocation" data-tool-id="showLocation" data-tool-title="showLocation" markdown>
+<div class="tcg-name"><span class="tcg-name__text">showLocation</span> <span class="cost">🆓</span></div>
+<div class="tcg-art" markdown>:material-map-marker:</div>
+<div class="tcg-type">visualization · util <span class="risk risk-l0">L0</span></div>
+<div class="tcg-body" markdown>
+Renders an interactive Google Map of a place directly in the chat - no API key needed.
+</div>
+<div class="tcg-stats" markdown>
+<div class="tcg-stats__line" markdown>**Params** &nbsp; `query` · `label`</div>
+<div class="tcg-stats__line" markdown>**Env** &nbsp; &nbsp; &nbsp; -</div>
+</div>
+<div class="tcg-cta">Click for full reference · params · sandbox · JS source</div>
+<div class="tcg-detail-template" hidden markdown>
+
+**More detail**
+
+Calling this tool returns a fenced `saip-action` block (`type: map`) that the chat renders as a **Location** card with a keyless embedded Google Map centered on the place, plus an **Open in Google Maps** link. It is display-only - the map loads client-side from the `query` (a place name, address, or `lat,lng`); no account or key is needed, and the playground server makes no request. Useful right after a geocoding or weather tool so the user can see where the result is.
+
+**Parameters**
+
+| Param | Type | Req | Description |
+|---|---|---|---|
+| `query` | `STRING` | ✓ | Place name, address, or 'lat,lng' to show on the map. |
+| `label` | `STRING` |  | Optional short caption shown above the map. |
+
+**Sandbox** - Runs at the sandbox **L0** baseline (Safest) - pure compute: no network, no filesystem.
+
+<details class="tcg-sysprompt" markdown>
+<summary>JS source</summary>
+
+````javascript
+if (query == null || String(query).trim() === '')
+  throw new Error('query required');
+const action = { type: 'map', query: String(query).trim() };
+const lbl = label == null ? '' : String(label).trim();
+if (lbl !== '') action.label = lbl;
+return (
+  'Location shown on the map below.\n\n```saip-action\n' +
+  JSON.stringify(action) +
+  '\n```'
+);
+````
+
+</details>
+
+</div>
+</div>
 
 <div class="tcg-card tcg-card--clickable" id="plotPointsOnMap" data-tool-id="plotPointsOnMap" data-tool-title="plotPointsOnMap" markdown>
 <div class="tcg-name"><span class="tcg-name__text">plotPointsOnMap</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-map-marker-multiple:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
-Renders an interactive world map with MULTIPLE markers directly in the chat. Use this to plot several geographic points at once (e.g. earthquakes, cities, store locations).
+Renders an interactive world map with MULTIPLE markers directly in the chat. Use this to plot several geographic points at once (e.g. earthquakes, cities, store locations). An optional numeric weight sizes and colors each marker.
 </div>
 <div class="tcg-stats" markdown>
 <div class="tcg-stats__line" markdown>**Params** &nbsp; `points` · `title` · `style`</div>
@@ -315,7 +369,7 @@ Renders an interactive world map with MULTIPLE markers directly in the chat. Use
 
 **More detail**
 
-Renders an interactive world map with MULTIPLE markers directly in the chat. Pass `points` as a JSON array; each item needs numeric `lat` and `lng`, plus an optional `label` and an optional numeric `weight` (or `mag`) that sizes and colors the marker. Display-only, no account or key. Optional `style` picks the basemap (light or dark); the default is light and the user can also toggle it on the map. For a single place, use `showLocation` from [Examples](examples.md) instead.
+Renders an interactive world map with MULTIPLE markers directly in the chat. Pass `points` as a JSON array; each item needs numeric `lat` and `lng`, plus an optional `label` and an optional numeric `weight` (or `mag`) that sizes and colors the marker. Display-only, no account or key. Optional `style` picks the basemap (light or dark); the default is light and the user can also toggle it on the map. For a single place, use [`showLocation`](#showLocation) instead.
 
 **Parameters**
 
@@ -335,7 +389,7 @@ Renders an interactive world map with MULTIPLE markers directly in the chat. Pas
 <div class="tcg-card tcg-card--clickable" id="renderChoropleth" data-tool-id="renderChoropleth" data-tool-title="renderChoropleth" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderChoropleth</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-map-legend:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a region-shaded choropleth map from a GeoJSON you supply and per-region values. Good for any statistic broken out by region.
 </div>
@@ -369,7 +423,7 @@ Renders a choropleth (region-shaded) map from a caller-supplied GeoJSON. `geoJso
 <div class="tcg-card tcg-card--clickable" id="renderGeoHeat" data-tool-id="renderGeoHeat" data-tool-title="renderGeoHeat" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderGeoHeat</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-heat-wave:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a geographic density heatmap over a real basemap (Light/Dark toggle). Good for incident density, sightings, or any lat/lng hotspot map.
 </div>
@@ -402,16 +456,16 @@ Renders a geographic density heatmap over a real basemap, where denser or higher
 
 </div>
 
-## Documents & data { #documents-data }
+## Tables, numbers and diffs { #documents-data }
 
-Text- and table-oriented cards: tables, KPI tiles, comparisons, timelines, and side-by-side diffs.
+Tables, KPI tiles, side-by-side comparisons, timelines and diffs.
 
 <div class="tcg-grid" markdown>
 
 <div class="tcg-card tcg-card--clickable" id="renderTable" data-tool-id="renderTable" data-tool-title="renderTable" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderTable</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-table:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a sortable, searchable data table in the chat. Good for any list of records (prices, issues, search results).
 </div>
@@ -446,7 +500,7 @@ Renders a sortable, searchable data table in the chat. Pass `columns` as a JSON 
 <div class="tcg-card tcg-card--clickable" id="renderStatCards" data-tool-id="renderStatCards" data-tool-title="renderStatCards" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderStatCards</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-card-text:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a row of KPI / metric tiles in the chat. Use for headline numbers like prices, counts, or weather readings.
 </div>
@@ -478,7 +532,7 @@ Renders a row of KPI / metric tiles in the chat. Pass `cards` as a JSON array of
 <div class="tcg-card tcg-card--clickable" id="renderComparison" data-tool-id="renderComparison" data-tool-title="renderComparison" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderComparison</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-compare:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a side-by-side comparison table for two or more entities, optionally highlighting the winning value per row.
 </div>
@@ -511,7 +565,7 @@ Renders a side-by-side comparison table for two or more entities. `entities` is 
 <div class="tcg-card tcg-card--clickable" id="renderTimeline" data-tool-id="renderTimeline" data-tool-title="renderTimeline" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderTimeline</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-timeline:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a vertical event timeline in the chat. Use for histories, schedules, or sequences of dated events.
 </div>
@@ -543,7 +597,7 @@ Renders a vertical event timeline in the chat. `events` is a JSON array of `{dat
 <div class="tcg-card tcg-card--clickable" id="renderDiff" data-tool-id="renderDiff" data-tool-title="renderDiff" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderDiff</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-file-compare:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Compares two texts (or two files you have read) line by line and shows a side-by-side diff card: lines only on the left are red, lines only on the right are green.
 </div>
@@ -577,16 +631,16 @@ Compares two texts (or two files you have read) line by line and shows a side-by
 
 </div>
 
-## Media & diagrams { #media-diagrams }
+## Diagrams, images and QR codes { #media-diagrams }
 
-Mermaid diagrams and embedded images.
+Mermaid diagrams, images by URL or data URL, and QR codes generated locally.
 
 <div class="tcg-grid" markdown>
 
 <div class="tcg-card tcg-card--clickable" id="renderDiagram" data-tool-id="renderDiagram" data-tool-title="renderDiagram" markdown>
 <div class="tcg-name"><span class="tcg-name__text">renderDiagram</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-sitemap:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Renders a Mermaid diagram directly in the chat (flowchart, sequence, gantt, mindmap, pie, ER, state, timeline, and more).
 </div>
@@ -618,7 +672,7 @@ Renders a Mermaid diagram directly in the chat (flowchart, sequence, gantt, mind
 <div class="tcg-card tcg-card--clickable" id="showImage" data-tool-id="showImage" data-tool-title="showImage" markdown>
 <div class="tcg-name"><span class="tcg-name__text">showImage</span> <span class="cost">🆓</span></div>
 <div class="tcg-art" markdown>:material-image:</div>
-<div class="tcg-type">productivity · visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
 <div class="tcg-body" markdown>
 Displays an image from a public URL directly in the chat (a photo, a chart image, a diagram, or a QR code you have a link to).
 </div>
@@ -648,10 +702,180 @@ Displays an image from a public URL directly in the chat (a photo, a chart image
 </div>
 </div>
 
+<div class="tcg-card tcg-card--clickable" id="generateQrCode" data-tool-id="generateQrCode" data-tool-title="generateQrCode" markdown>
+<div class="tcg-name"><span class="tcg-name__text">generateQrCode</span> <span class="cost">🆓</span></div>
+<div class="tcg-art" markdown>:material-qrcode:</div>
+<div class="tcg-type">visualization <span class="risk risk-l0">L0</span></div>
+<div class="tcg-body" markdown>
+Encodes text or a URL as a QR code and shows it in the chat as an image card (SVG). Pure computation, no network.
+</div>
+<div class="tcg-stats" markdown>
+<div class="tcg-stats__line" markdown>**Params** &nbsp; `text` · `errorCorrection` · `size` · `caption`</div>
+<div class="tcg-stats__line" markdown>**Env** &nbsp; &nbsp; &nbsp; -</div>
+</div>
+<div class="tcg-cta">Click for full reference · params · card behavior</div>
+<div class="tcg-detail-template" hidden markdown>
+
+**More detail**
+
+Encodes text or a URL as a QR code and shows it in the chat as an image card (SVG). Pure computation, no network. Uses byte mode with UTF-8, versions 1-20 (up to 858 bytes at error correction L, 382 at H), the smallest version that fits, and the mask with the lowest penalty score. Returns: the text 'QR code (version, error correction, mask, modules, bytes) shown below.' followed by a saip-action image card { type: 'image', url: 'data:image/svg+xml;base64,...', caption, alt }.
+
+**Parameters**
+
+| Param | Type | Req | Description |
+|---|---|---|---|
+| `text` | `STRING` | ✓ | Text or URL to encode (UTF-8, up to 858 bytes depending on errorCorrection). |
+| `errorCorrection` | `STRING` |  | Error correction level: L (7%), M (15%, default), Q (25%) or H (30%). |
+| `size` | `INTEGER` |  | Image width and height in pixels, 64-1024 (default 256). |
+| `caption` | `STRING` |  | Optional caption shown as the card title (default 'QR code'). |
+
+**Sandbox** - Runs at the sandbox **L0** baseline (Safest) - pure compute: no network, no filesystem. The QR matrix and SVG are computed in the tool's JS; the chat only displays the returned image card.
+
+</div>
 </div>
 
-## How the card renders
+</div>
 
-Each tool returns a fenced ` ```saip-action ` block describing the card. The chat front end parses it and mounts the matching renderer - ECharts for the chart family and the choropleth map, Leaflet for the marker and density maps, Mermaid for diagrams, and lightweight DOM for tables, stat cards, comparisons, timelines, and diffs. Because the rendering is client-side and the tools declare no network or filesystem capability, every card runs at the sandbox **L0** baseline.
+## Email and calendar buttons { #email-and-calendar }
 
-The chart and map cards expose **PNG** (download the rendered card as an image) and **Copy** (copy the image to the clipboard) buttons, so a generated visual can be dropped straight into another document, slide, or message - including an email drafted with `sendEmail` from [Examples](examples.md).
+The model drafts, you decide. Neither tool sends anything by itself.
+
+<div class="tcg-grid" markdown>
+
+<div class="tcg-card tcg-card--clickable" id="sendEmail" data-tool-id="sendEmail" data-tool-title="sendEmail" markdown>
+<div class="tcg-name"><span class="tcg-name__text">sendEmail</span> <span class="cost">🆓</span></div>
+<div class="tcg-art" markdown>:material-email-outline:</div>
+<div class="tcg-type">productivity · util <span class="risk risk-l0">L0</span></div>
+<div class="tcg-body" markdown>
+Drafts an email and renders a **Send email** action card in chat - the user clicks to send it from their own mail app (review-then-send).
+</div>
+<div class="tcg-stats" markdown>
+<div class="tcg-stats__line" markdown>**Params** &nbsp; `to` · `cc` · `subject` · `body`</div>
+<div class="tcg-stats__line" markdown>**Env** &nbsp; &nbsp; &nbsp; -</div>
+</div>
+<div class="tcg-cta">Click for full reference · params · sandbox · JS source</div>
+<div class="tcg-detail-template" hidden markdown>
+
+**More detail**
+
+Calling this tool does **not** send anything. It returns a fenced `saip-action-return-direct` block (`type: email`) that the chat renders as an **Email draft** card with a **📧 Send email** button; the button opens a prefilled `mailto:` link in the user's own mail app. This is **review-then-send** - the model only drafts, and the user reviews the fields and sends. The model must never claim the email was sent, and the From address is the user's own default mail account.
+
+**Parameters**
+
+| Param | Type | Req | Description |
+|---|---|---|---|
+| `to` | `STRING` |  | Recipient email address(es), comma-separated. Optional. |
+| `cc` | `STRING` |  | Cc email address(es), comma-separated. Optional. |
+| `subject` | `STRING` | ✓ | Email subject line. |
+| `body` | `STRING` | ✓ | Email body text. Plain text; line breaks are kept. |
+
+**Sandbox** - Runs at the sandbox **L0** baseline (Safest) - pure compute: no network, no filesystem.
+
+<details class="tcg-sysprompt" markdown>
+<summary>JS source</summary>
+
+````javascript
+if (subject == null || String(subject).trim() === '')
+  throw new Error('subject required');
+if (body == null || String(body).trim() === '')
+  throw new Error('body required');
+const action = { type: 'email', subject: String(subject), body: String(body) };
+const toValue = to == null ? '' : String(to).trim();
+const ccValue = cc == null ? '' : String(cc).trim();
+if (toValue !== '') action.to = toValue;
+if (ccValue !== '') action.cc = ccValue;
+return (
+  'Email ready below - review it and click the Send email button to send it from your own mail app.\n\n```saip-action-return-direct\n' +
+  JSON.stringify(action) +
+  '\n```'
+);
+````
+
+</details>
+
+</div>
+</div>
+
+<div class="tcg-card tcg-card--clickable" id="addToCalendar" data-tool-id="addToCalendar" data-tool-title="addToCalendar" markdown>
+<div class="tcg-name"><span class="tcg-name__text">addToCalendar</span> <span class="cost">🆓</span></div>
+<div class="tcg-art" markdown>:material-calendar-plus:</div>
+<div class="tcg-type">productivity · util <span class="risk risk-l0">L0</span></div>
+<div class="tcg-body" markdown>
+Builds a calendar event and renders an **Add to calendar** action card in chat - a dropdown to add the event to Google Calendar, Outlook, or Yahoo Calendar, or to get a standard `.ics` file (the `.ics` opens directly in your calendar app on the desktop, or downloads in a browser).
+</div>
+<div class="tcg-stats" markdown>
+<div class="tcg-stats__line" markdown>**Params** &nbsp; `title` · `start` · `end` · `location` · `description`</div>
+<div class="tcg-stats__line" markdown>**Env** &nbsp; &nbsp; &nbsp; -</div>
+</div>
+<div class="tcg-cta">Click for full reference · params · sandbox · JS source</div>
+<div class="tcg-detail-template" hidden markdown>
+
+**More detail**
+
+Calling this tool does **not** add anything to a calendar. It returns a fenced `saip-action-return-direct` block (`type: calendar`) that the chat renders as a **Calendar event** card with an **📅 Add to calendar** dropdown offering Google Calendar, Outlook, Yahoo Calendar, and an `.ics` option; in the desktop app the `.ics` opens directly in your calendar app, and in a browser it downloads as a standard `.ics` file that you import. The model must convert rough date/time input into ISO-8601 and ensure `end` is after `start`.
+
+**Parameters**
+
+| Param | Type | Req | Description |
+|---|---|---|---|
+| `title` | `STRING` | ✓ | Event title. |
+| `start` | `STRING` | ✓ | Start time as ISO-8601 (convert rough input first, e.g. 2026-01-15T10:00:00+09:00). |
+| `end` | `STRING` | ✓ | End time as ISO-8601, after start. |
+| `location` | `STRING` |  | Optional location text. |
+| `description` | `STRING` |  | Optional event description. |
+
+**Sandbox** - Runs at the sandbox **L0** baseline (Safest) - pure compute: no network, no filesystem.
+
+<details class="tcg-sysprompt" markdown>
+<summary>JS source</summary>
+
+````javascript
+if (title == null || String(title).trim() === '')
+  throw new Error('title required');
+if (start == null || String(start).trim() === '')
+  throw new Error('start required');
+if (end == null || String(end).trim() === '') throw new Error('end required');
+const s = new Date(String(start));
+const e = new Date(String(end));
+if (isNaN(s.getTime())) throw new Error('invalid start: ' + start);
+if (isNaN(e.getTime())) throw new Error('invalid end: ' + end);
+if (e <= s) throw new Error('end must be after start');
+const action = {
+  type: 'calendar',
+  title: String(title),
+  start: s.toISOString(),
+  end: e.toISOString(),
+};
+const loc = location == null ? '' : String(location).trim();
+const desc = description == null ? '' : String(description).trim();
+if (loc !== '') action.location = loc;
+if (desc !== '') action.description = desc;
+return (
+  'Event ready below - review it and click the Add to calendar button to add it to your own calendar.\n\n```saip-action-return-direct\n' +
+  JSON.stringify(action) +
+  '\n```'
+);
+````
+
+</details>
+
+</div>
+</div>
+
+</div>
+
+## How the card renders { #how-the-card-renders }
+
+The chat parses each ` ```saip-action ` block and mounts the matching renderer: ECharts for the chart family and the choropleth map, Leaflet for the marker and density maps, an embedded Google Map for `showLocation`, Mermaid for diagrams, and lightweight DOM for tables, stat cards, comparisons, timelines, diffs, images and buttons. Cards are saved with the conversation, so they come back when you reopen it.
+
+## Composition patterns { #composition-patterns }
+
+- **Earthquakes on a map** - `getRecentEarthquakes` from [Web & Research](web-research.md#getRecentEarthquakes) → `plotPointsOnMap(points)` and `renderChart` for magnitudes over time.
+- **Photos on a map** - `getImageMetadata` from [Files & Documents](files.md#getImageMetadata) for each photo's GPS position → `plotPointsOnMap`.
+- **Weather to an email** - `getWeather(location)` → `showLocation(query)` → `sendEmail(to, subject, body)` drafts the summary for you to send.
+- **Plan to calendar** - `findMeetingTime` from [Data, Math & Time](data-math-time.md#findMeetingTime) → `addToCalendar(title, start, end)`.
+- **Before and after** - `diffFiles` or `diffText` for the change → `renderDiff` to show it side by side.
+
+## Keys & secrets
+
+**None.** Maps use public tile servers that need no account.

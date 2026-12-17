@@ -18,12 +18,14 @@ package org.springaicommunity.playground.service.agent;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.agent.AgentTurn.RoundVerdict;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 final class LoopGuardInterceptor implements AgentRoundInterceptor {
 
@@ -50,7 +52,12 @@ final class LoopGuardInterceptor implements AgentRoundInterceptor {
         }
         Map<String, Interception> claims = new LinkedHashMap<>();
         for (ToolCall call : calls) {
-            if (turn.isDeclined(call.name())) {
+            Optional<String> skipped = turn.skippedNote(call.name());
+            if (skipped.isPresent()) {
+                logger.info("agent.loop.skipped-repeat tool={}", call.name());
+                countLoop("skipped-repeat");
+                claims.put(call.id(), Interception.of(AgentTurnMessages.skipped(call.name(), skipped.get())));
+            } else if (turn.isDeclined(call.name())) {
                 logger.info("agent.loop.declined-repeat tool={}", call.name());
                 countLoop("declined-repeat");
                 claims.put(call.id(), Interception.of(AgentTurnMessages.declined(call.name())));
@@ -81,6 +88,7 @@ final class LoopGuardInterceptor implements AgentRoundInterceptor {
     }
 
     private void countLoop(String outcome) {
-        this.meterRegistry.counter("chat.tool.loop", "outcome", outcome).increment();
+        this.meterRegistry.counter(PlaygroundConventions.AGENT_TOOL_LOOP,
+                PlaygroundConventions.AGENT_TOOL_LOOP_OUTCOME, outcome).increment();
     }
 }

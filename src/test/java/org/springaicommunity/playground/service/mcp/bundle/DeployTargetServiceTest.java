@@ -18,6 +18,8 @@ package org.springaicommunity.playground.service.mcp.bundle;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.DeployTarget.Origin;
 import org.springaicommunity.playground.service.mcp.bundle.DockerCliService.ProcResult;
@@ -61,7 +63,7 @@ class DeployTargetServiceTest {
                 .bindOrCreate("spring.ai.playground", SpringAiPlaygroundOptions.class);
         MockEnvironment environment = new MockEnvironment();
         properties.forEach(environment::setProperty);
-        return new DeployTargetService(docker, options, this.home, environment);
+        return new DeployTargetService(docker, options, this.home, environment, event -> {});
     }
 
     private DeployTargetService service() {
@@ -186,9 +188,120 @@ class DeployTargetServiceTest {
     }
 
     @Test
+    void everyRunNamesTheDeploymentForTelemetryAndForwardsNoCollectorUnlessThisAppHasOne() {
+        DeployTargetService service = service(Map.of(SourceIdentity.ENVIRONMENT_PROPERTY, "lab"));
+
+        service.run(entry("hotspots"), DeployTarget.local(), Map.of());
+
+        assertThat(this.envs.getLast()).containsEntry(SourceIdentity.SHIPYARD_TARGET_ENV, "local")
+                .containsEntry(SourceIdentity.INSTANCE_ID_ENV, "hotspots@local")
+                .containsEntry(SourceIdentity.ENVIRONMENT_ENV, "lab")
+                .containsEntry(OtlpCollector.ENDPOINT_ENV, "")
+                .containsEntry(OtlpCollector.TRACES_ENDPOINT_ENV, "")
+                .containsEntry(OtlpCollector.METRICS_ENDPOINT_ENV, "")
+                .containsEntry(OtlpCollector.LOGS_ENDPOINT_ENV, "")
+                .containsEntry(OtlpCollector.HEADERS_ENV, "")
+                .containsEntry(OtlpCollector.PROTOCOL_ENV, "")
+                .containsEntry(OtlpCollector.TRACES_PROTOCOL_ENV, "")
+                .containsEntry(OtlpCollector.LOGS_PROTOCOL_ENV, "");
+        assertThat(service.shippedIdentity("hotspots", DeployTarget.local()).summary().kind()).isEqualTo("shipyard");
+    }
+
+    @Test
+    void aLoopbackCollectorOfThisAppIsRewrittenForALocalContainerAndWithheldFromARemoteOne() {
+        DeployTargetService service = service(Map.of(
+                OtlpCollector.TRACES_PROPERTY, "http://127.0.0.1:4318/v1/traces",
+                OtlpCollector.METRICS_PROPERTY, "http://127.0.0.1:4318/v1/metrics",
+                "management.otlp.metrics.export.enabled", "true",
+                OtlpCollector.LOGS_PROPERTY, "http://127.0.0.1:4318/v1/logs",
+                OtlpCollector.HEADERS_ENV, "Authorization=Basic abc",
+                DockerCliService.AUTH_TOKEN_ENV, "tok"));
+        DeployTarget buildBox = service.find("build-box").orElseThrow();
+
+        service.run(entry("hotspots"), DeployTarget.local(), Map.of());
+        Map<String, String> localEnv = this.envs.getLast();
+        service.run(entry("hotspots"), buildBox, Map.of());
+        Map<String, String> remoteEnv = this.envs.getLast();
+
+        assertThat(localEnv).containsEntry(OtlpCollector.TRACES_ENDPOINT_ENV,
+                        "http://host.docker.internal:4318/v1/traces")
+                .containsEntry(OtlpCollector.METRICS_ENDPOINT_ENV, "http://host.docker.internal:4318/v1/metrics")
+                .containsEntry(OtlpCollector.LOGS_ENDPOINT_ENV, "http://host.docker.internal:4318/v1/logs")
+                .containsEntry(OtlpCollector.HEADERS_ENV, "Authorization=Basic abc")
+                .containsEntry(OtlpCollector.ENDPOINT_ENV, "");
+        assertThat(remoteEnv).containsEntry(OtlpCollector.TRACES_ENDPOINT_ENV, "")
+                .containsEntry(OtlpCollector.METRICS_ENDPOINT_ENV, "")
+                .containsEntry(OtlpCollector.LOGS_ENDPOINT_ENV, "")
+                .containsEntry(OtlpCollector.HEADERS_ENV, "")
+                .containsEntry(SourceIdentity.SHIPYARD_TARGET_ENV, "build-box")
+                .containsEntry(SourceIdentity.INSTANCE_ID_ENV, "hotspots@build-box");
+        assertThat(service.collectorFor(buildBox).configured()).isFalse();
+    }
+
+    @Test
+    void theTransportOfEachForwardedSignalTravelsWithItsEndpoint() {
+        DeployTargetService service = service(Map.of(
+                OtlpCollector.TRACES_PROPERTY, "http://127.0.0.1:4317",
+                OtlpCollector.TRACES_TRANSPORT_PROPERTY, "grpc",
+                OtlpCollector.LOGS_PROPERTY, "http://127.0.0.1:4318/v1/logs",
+                OtlpCollector.LOGS_TRANSPORT_PROPERTY, "http",
+                DockerCliService.AUTH_TOKEN_ENV, "tok"));
+
+        service.run(entry("hotspots"), DeployTarget.local(), Map.of());
+        Map<String, String> localEnv = this.envs.getLast();
+        service.run(entry("hotspots"), service.find("build-box").orElseThrow(), Map.of());
+        Map<String, String> remoteEnv = this.envs.getLast();
+
+        assertThat(localEnv).containsEntry(OtlpCollector.TRACES_ENDPOINT_ENV, "http://host.docker.internal:4317")
+                .containsEntry(OtlpCollector.TRACES_PROTOCOL_ENV, OtlpCollector.GRPC_PROTOCOL)
+                .containsEntry(OtlpCollector.LOGS_PROTOCOL_ENV, OtlpCollector.HTTP_PROTOBUF_PROTOCOL)
+                .containsEntry(OtlpCollector.PROTOCOL_ENV, "");
+        assertThat(remoteEnv).containsEntry(OtlpCollector.TRACES_PROTOCOL_ENV, "")
+                .containsEntry(OtlpCollector.LOGS_PROTOCOL_ENV, "")
+                .containsEntry(OtlpCollector.PROTOCOL_ENV, "");
+    }
+
+    @Test
+    void aReachableCollectorIsForwardedToARemoteTargetUnchanged() {
+        DeployTargetService service = service(Map.of(OtlpCollector.TRACES_PROPERTY,
+                "http://otel.example.com:4318/v1/traces"));
+
+        assertThat(service.collectorFor(service.find("build-box").orElseThrow()).traces())
+                .isEqualTo("http://otel.example.com:4318/v1/traces");
+        assertThat(service.collectorFor(DeployTarget.local()).traces())
+                .isEqualTo("http://otel.example.com:4318/v1/traces");
+    }
+
+    @Test
+    void theMetricsEndpointIsForwardedOnlyWhileThisAppPushesMetrics() {
+        DeployTargetService service = service(Map.of(OtlpCollector.METRICS_PROPERTY,
+                "http://otel.example.com:4318/v1/metrics", "management.otlp.metrics.export.enabled", "false"));
+
+        assertThat(service.collector().configured()).isFalse();
+    }
+
+    @Test
     void aConfiguredTokenIsKnownAfterARestartWithoutAnyRunFromThisProcess() {
         DeployTargetService restarted = service(Map.of(DockerCliService.AUTH_TOKEN_ENV, "configured-token"));
         assertThat(restarted.authToken("hotspots")).contains("configured-token");
     }
 
+    @Test
+    void aStartedServerIsAnnouncedByNameAndARefusedRunAnnouncesNothing() {
+        List<Object> published = new ArrayList<>();
+        DeployTargetService service = new DeployTargetService(new DockerCliService(
+                (command, extraEnv, timeout) -> new ProcResult(0, command.contains("context") ? CONTEXTS : "", ""),
+                baseUrl -> true, "docker"), new Binder(new MapConfigurationPropertySource(Map.of()))
+                .bindOrCreate("spring.ai.playground", SpringAiPlaygroundOptions.class), this.home,
+                new MockEnvironment(), published::add);
+        DeployTarget buildBox = service.find("build-box").orElseThrow();
+
+        assertThatThrownBy(() -> service.run(entry("hotspots"), buildBox, Map.of()))
+                .hasMessageContaining("bearer token");
+        assertThat(published).isEmpty();
+
+        service.run(entry("hotspots"), DeployTarget.local(), Map.of());
+
+        assertThat(published).containsExactly(new ShipyardServerStarted("hotspots"));
+    }
 }

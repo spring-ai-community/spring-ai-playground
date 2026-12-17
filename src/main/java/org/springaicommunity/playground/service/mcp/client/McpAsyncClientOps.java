@@ -20,24 +20,37 @@ import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 import org.springframework.ai.mcp.AsyncMcpToolCallbackProvider;
+import org.springframework.ai.mcp.ToolContextToMcpMetaConverter;
 import org.springframework.ai.tool.ToolCallbackProvider;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 public class McpAsyncClientOps implements McpClientOps {
 
-    private final McpAsyncClient mcpAsyncClient;
+    private static final Duration GRACEFUL_CLOSE = Duration.ofSeconds(10);
 
-    public McpAsyncClientOps(McpAsyncClient mcpAsyncClient) {
+    private final McpAsyncClient mcpAsyncClient;
+    private final UnaryOperator<Map<String, Object>> requestMeta;
+
+    public McpAsyncClientOps(McpAsyncClient mcpAsyncClient, UnaryOperator<Map<String, Object>> requestMeta) {
         this.mcpAsyncClient = mcpAsyncClient;
+        this.requestMeta = requestMeta;
     }
 
     @Override
     public Object ping() {return mcpAsyncClient.ping();}
 
     @Override
-    public void close() {mcpAsyncClient.close();}
+    public void close() {
+        try {
+            mcpAsyncClient.closeGracefully().timeout(GRACEFUL_CLOSE).onErrorComplete().block();
+        } finally {
+            mcpAsyncClient.close();
+        }
+    }
 
     @Override
     public ServerCapabilities capabilities() {return mcpAsyncClient.getServerCapabilities();}
@@ -47,8 +60,8 @@ public class McpAsyncClientOps implements McpClientOps {
 
     @Override
     public CallToolResult callTool(String name, Map<String, Object> args, Map<String, Object> meta) {
-        return mcpAsyncClient.callTool(
-                McpSchema.CallToolRequest.builder().name(name).arguments(args).meta(meta).build()).block();
+        return mcpAsyncClient.callTool(McpSchema.CallToolRequest.builder().name(name).arguments(args)
+                .meta(this.requestMeta.apply(meta)).build()).block();
     }
 
     @Override
@@ -83,6 +96,9 @@ public class McpAsyncClientOps implements McpClientOps {
 
     @Override
     public ToolCallbackProvider toolCallbackProvider() {
-        return new AsyncMcpToolCallbackProvider(mcpAsyncClient);
+        return AsyncMcpToolCallbackProvider.builder().mcpClients(mcpAsyncClient)
+                .toolContextToMcpMetaConverter(toolContext -> this.requestMeta.apply(
+                        ToolContextToMcpMetaConverter.defaultConverter().convert(toolContext)))
+                .build();
     }
 }

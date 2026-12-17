@@ -25,11 +25,13 @@ import org.junit.jupiter.api.Test;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.springaicommunity.playground.SpringAiPlaygroundOptions.JsSandbox;
 import static org.springaicommunity.playground.SpringAiPlaygroundOptions.NetworkPolicy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -50,6 +52,16 @@ public class JsToolExecutorTest {
                 Set.of("java.lang.*", "java.math.*", "java.time.*", "java.util.*", "java.text.*", "java.net.*",
                         "java.io.*", "org.jsoup.*"),
                 Map.of()), Path.of(System.getProperty("java.io.tmpdir")));
+    }
+
+    @Test
+    void aWholeNumberStaysWholeAfterTheSameCodeRanWithDecimals() {
+        String code = "return {sum: (a + b) + 1000, each: [a, b / 4, 3e9 + a]};";
+
+        executor.execute(new JsExecutionParams(Map.of("a", 1.5d, "b", 2.5d), code));
+        JsExecutionResult result = executor.execute(new JsExecutionParams(Map.of("a", 1.0d, "b", 1.0d), code));
+
+        assertThat(result.result()).isEqualTo(Map.of("sum", 1002, "each", List.of(1, 0.25d, 3_000_000_001L)));
     }
 
     @Test
@@ -143,7 +155,7 @@ public class JsToolExecutorTest {
             );
 
             JsToolExecutor.JsExecutionParams execParams =
-                    new JsToolExecutor.JsExecutionParams(params, jsCode);
+                    new JsToolExecutor.JsExecutionParams(params, jsCode, List.of("apiKey"), Set.of("apiKey"));
 
             JsToolExecutor.JsExecutionResult result = executor.execute(execParams);
 
@@ -162,6 +174,39 @@ public class JsToolExecutorTest {
         } finally {
             System.clearProperty(PROP_NAME);
         }
+    }
+
+    @Test
+    void callArgumentShapedLikeAnEnvPlaceholderStaysLiteral() {
+        String propertyName = "R1_CALL_ARGUMENT_SECRET";
+        System.setProperty(propertyName, "call-argument-secret-13579");
+        try {
+            JsToolExecutor executor = new JsToolExecutor(5L, null, Path.of(System.getProperty("java.io.tmpdir")));
+            String placeholder = "${" + propertyName + "}";
+            Map<String, Object> params = Map.of("text", placeholder, "apiKey", placeholder);
+
+            JsExecutionResult result = executor.execute(new JsExecutionParams(params,
+                    "return { text, apiKeyLength: apiKey.length };", List.of("text", "apiKey"), Set.of("apiKey")));
+
+            assertThat(result.isOk()).as(result.error()).isTrue();
+            Map<?, ?> returned = (Map<?, ?>) result.result();
+            assertThat(returned.get("text")).isEqualTo(placeholder);
+            assertThat(((Number) returned.get("apiKeyLength")).intValue())
+                    .isEqualTo("call-argument-secret-13579".length());
+        } finally {
+            System.clearProperty(propertyName);
+        }
+    }
+
+    @Test
+    void anUnsetEnvPlaceholderInACallArgumentIsNotAnError() {
+        JsToolExecutor executor = new JsToolExecutor(5L, null, Path.of(System.getProperty("java.io.tmpdir")));
+
+        JsExecutionResult result = executor.execute(new JsExecutionParams(
+                Map.of("text", "${R1_NEVER_DEFINED_VARIABLE}"), "return text;"));
+
+        assertThat(result.isOk()).as(result.error()).isTrue();
+        assertThat(result.result()).isEqualTo("${R1_NEVER_DEFINED_VARIABLE}");
     }
 
     @Test
@@ -236,7 +281,8 @@ public class JsToolExecutorTest {
             String jsCode = "console.log('value is', apiKey); return 'ok';";
             Map<String, Object> params = Map.of("apiKey", "${" + PROP_NAME + "}");
 
-            JsExecutionResult result = executor.execute(new JsExecutionParams(params, jsCode));
+            JsExecutionResult result = executor.execute(
+                    new JsExecutionParams(params, jsCode, List.of("apiKey"), Set.of("apiKey")));
 
             assertTrue(result.isOk());
             String debug = result.debugInfo();
@@ -281,7 +327,8 @@ public class JsToolExecutorTest {
             String jsCode = "return apiKey;";
             Map<String, Object> params = Map.of("apiKey", "${" + PROP_NAME + "}");
 
-            JsExecutionResult result = executor.execute(new JsExecutionParams(params, jsCode));
+            JsExecutionResult result = executor.execute(
+                    new JsExecutionParams(params, jsCode, List.of("apiKey"), Set.of("apiKey")));
 
             assertTrue(result.isOk());
             assertNotNull(result.result());

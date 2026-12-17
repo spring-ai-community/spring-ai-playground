@@ -180,6 +180,7 @@ public final class ChatTurnRecorder {
         }
         if (content instanceof AgentLoopHarness.McpToolResult toolResult) {
             this.pendingActionBlocks.addAll(ChatActionBlocks.extract(toolResult.responseData()));
+            this.pendingActionBlocks.addAll(toolResult.actionCards());
         }
         if (completed) this.mcpEnd = timestamp;
     }

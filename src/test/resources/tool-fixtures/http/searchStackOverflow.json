@@ -1,0 +1,51 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.stackexchange\\.com/2\\.3/search/advanced\\?order=desc&sort=relevance&q=spring(\\+|%20)ai(\\+|%20)mcp&site=stackoverflow&pagesize=5&tagged=spring(%3B|;)java$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "items": [
+          {
+            "tags": [
+              "java",
+              "spring",
+              "spring-ai"
+            ],
+            "owner": {
+              "display_name": "dev_kim",
+              "user_id": 1234567
+            },
+            "is_answered": true,
+            "answer_count": 2,
+            "score": 5,
+            "creation_date": 1740000000,
+            "question_id": 79400001,
+            "link": "https://stackoverflow.com/questions/79400001/spring-ai-mcp-client-tool-callbacks",
+            "title": "Spring AI MCP client does not register tool callbacks"
+          },
+          {
+            "tags": [
+              "java",
+              "spring",
+              "model-context-protocol"
+            ],
+            "owner": {
+              "display_name": "alice"
+            },
+            "is_answered": false,
+            "answer_count": 0,
+            "score": 1,
+            "creation_date": 1745000000,
+            "question_id": 79500002,
+            "link": "https://stackoverflow.com/questions/79500002/streamable-http-mcp-server-spring",
+            "title": "Streamable HTTP MCP server with Spring Boot"
+          }
+        ],
+        "has_more": false,
+        "quota_max": 300,
+        "quota_remaining": 297
+      }
+    }
+  ]
+}

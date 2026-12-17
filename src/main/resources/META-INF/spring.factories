@@ -1,3 +1,6 @@
 org.springframework.boot.EnvironmentPostProcessor=\
 org.springaicommunity.playground.config.EnglishLocaleActivator,\
-org.springaicommunity.playground.config.AppleSiliconMlxActivator
+org.springaicommunity.playground.config.AppleSiliconMlxActivator,\
+org.springaicommunity.playground.observability.source.OtlpMetricsPushEnvironmentPostProcessor,\
+org.springaicommunity.playground.observability.source.SourceAttributesEnvironmentPostProcessor,\
+org.springaicommunity.playground.config.ShippedSessionCookieNamePostProcessor

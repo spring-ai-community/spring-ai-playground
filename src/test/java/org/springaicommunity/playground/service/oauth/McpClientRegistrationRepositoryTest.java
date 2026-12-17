@@ -23,9 +23,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class McpClientRegistrationRepositoryTest {
 
@@ -44,6 +46,74 @@ class McpClientRegistrationRepositoryTest {
         repo.unregister("mcp-streamable_http-notion");
         assertThat(repo.findByRegistrationId("mcp-streamable_http-notion")).isNull();
         assertThat(repo.size()).isZero();
+    }
+
+    @Test
+    void onDemandRegistrationResolvesOnceAndIsThenCached() {
+        McpClientRegistrationRepository repo = new McpClientRegistrationRepository();
+        AtomicInteger resolutions = new AtomicInteger();
+        repo.registerOnDemand("mcp-streamable_http-linear", () -> {
+            resolutions.incrementAndGet();
+            return sampleRegistration("mcp-streamable_http-linear");
+        });
+
+        assertThat(repo.contains("mcp-streamable_http-linear")).isTrue();
+        assertThat(repo.size()).isZero();
+        assertThat(resolutions).hasValue(0);
+
+        ClientRegistration first = repo.findByRegistrationId("mcp-streamable_http-linear");
+        ClientRegistration second = repo.findByRegistrationId("mcp-streamable_http-linear");
+
+        assertThat(second).isSameAs(first);
+        assertThat(resolutions).hasValue(1);
+        assertThat(repo.size()).isEqualTo(1);
+    }
+
+    @Test
+    void failedOnDemandRegistrationIsRetriedOnTheNextLookup() {
+        McpClientRegistrationRepository repo = new McpClientRegistrationRepository();
+        AtomicInteger attempts = new AtomicInteger();
+        repo.registerOnDemand("mcp-streamable_http-linear", () -> {
+            if (attempts.incrementAndGet() == 1) throw new McpOAuthRegistrationException("offline");
+            return sampleRegistration("mcp-streamable_http-linear");
+        });
+
+        assertThatThrownBy(() -> repo.findByRegistrationId("mcp-streamable_http-linear"))
+                .isInstanceOf(McpOAuthRegistrationException.class);
+        assertThat(repo.findByRegistrationId("mcp-streamable_http-linear")).isNotNull();
+        assertThat(attempts).hasValue(2);
+    }
+
+    @Test
+    void anOnDemandRegistrationReplacedWhileItResolvesIsNotOverwritten() {
+        McpClientRegistrationRepository repo = new McpClientRegistrationRepository();
+        ClientRegistration replaced = sampleRegistration("mcp-sse-a");
+        ClientRegistration replacement = sampleRegistration("mcp-sse-a");
+        repo.registerOnDemand("mcp-sse-a", () -> {
+            repo.registerOnDemand("mcp-sse-a", () -> replacement);
+            return replaced;
+        });
+
+        assertThat(repo.findByRegistrationId("mcp-sse-a")).isSameAs(replaced);
+        assertThat(repo.findByRegistrationId("mcp-sse-a")).isSameAs(replacement);
+        assertThat(repo.size()).isEqualTo(1);
+    }
+
+    @Test
+    void unregisterAndRegisterReplaceAnOnDemandRegistration() {
+        McpClientRegistrationRepository repo = new McpClientRegistrationRepository();
+        repo.registerOnDemand("mcp-sse-a", () -> {
+            throw new AssertionError("must not resolve");
+        });
+        repo.unregister("mcp-sse-a");
+        assertThat(repo.findByRegistrationId("mcp-sse-a")).isNull();
+
+        repo.registerOnDemand("mcp-sse-b", () -> {
+            throw new AssertionError("must not resolve");
+        });
+        ClientRegistration concrete = sampleRegistration("mcp-sse-b");
+        repo.register(concrete);
+        assertThat(repo.findByRegistrationId("mcp-sse-b")).isSameAs(concrete);
     }
 
     @Test

@@ -44,6 +44,12 @@ public final class AgentTurnMessages {
                 + "the user what is missing so they can retry in a new message.";
     }
 
+    public static String skipped(String toolName, String note) {
+        return "'" + toolName + "' was already asked in this request and not completed: " + note
+                + " It was NOT asked again. Do not call '" + toolName + "' again for this request; continue "
+                + "without it, or tell the user what is missing so they can retry in a new message.";
+    }
+
     public static String interactionBudget(String toolName) {
         return "Only one user interaction can run per step. The '" + toolName + "' request was skipped this "
                 + "step; call it again in your next step if it is still needed.";

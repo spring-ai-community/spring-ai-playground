@@ -8,7 +8,10 @@ description: Fourteen in-app dashboards surfacing what a Spring AI Playground ag
 
 The observability layer is the **visibility arm** of Spring AI Playground's safety model - the user-facing surface that answers *what the agent did, in what order, against which integration, at what cost*. Where the [sandbox](../../safety-architecture.md) prevents unsafe actions at the call boundary, this layer captures every action that did happen and presents it through **fourteen dashboards** in the desktop app.
 
-The pages under this section document the user surface. For the trace pipeline, storage tiers, configuration, and external export paths, see [AI Agent Observability Architecture](../../observability-architecture.md).
+The app can be watched in two ways, and the pages under this section cover both:
+
+- **In the app.** Fourteen dashboards read the process they run in, with no setup: [Overview](overview.md), [AI Usage](ai-usage/index.md), [AI Stack](ai-stack/index.md) and [Runtime](runtime/index.md) below. [AI Agent Observability Architecture](../../observability-architecture.md) describes the pipeline behind them.
+- **In an external tool.** The same signals go out over OTLP under the OpenTelemetry standard names, so the desktop app and every shipped server show up together in a tool of your choice, which keeps the history and raises the alerts. [External Export](external-export.md) sends them, [Grafana Reference](grafana-reference.md) stands up the Grafana setup that ships in the repository, and [Telemetry Conventions](telemetry-conventions.md) lists every name. [GenAI Monitoring Reference Architecture](../../genai-monitoring-architecture.md) explains the design.
 
 The **Home** screen carries a compact **System & Observability** panel - built-in MCP server status and bind posture, an **Environment** pill ahead of the provider status that counts unset tool keys and expands into a per-variable breakdown, tool and MCP readiness chips, last-30-minute call / token / latency KPIs, and the tool-call risk distribution - with a link that opens all fourteen dashboards. It reads the same collector as the dashboards, so the numbers always agree.
 
@@ -60,17 +63,17 @@ The Overview tab is the landing surface - every group has its own dedicated tabs
 
 ## Global settings
 
-Every dashboard shares one `ObservabilityGlobalSettings` singleton - so picking *Last 1H* on the Tokens & Cost tab and clicking over to AI Models shows the same hour, and changing the refresh interval applies everywhere at once. Three surfaces touch this state:
+The dashboards in a browser tab share one `ObservabilityGlobalSettings` object - so picking *Last 1H* on the Tokens & Cost tab and clicking over to AI Models shows the same hour, and changing the refresh interval applies everywhere at once. Three surfaces touch this state:
 
-- **Header time-window picker** - top-right of every dashboard, six chips: `Last 5m · 10m · 20m · 30m · 1h · 3h` (default **30m**). Clicking a chip switches the sliding window and re-ticks the charts.
-- **Header refresh chip** - beside the time-window picker. Quick-pick `Off · 1s · 2s · 5s · 10s · 30s · 60s` (default **5s**). When **Off**, charts only update on manual refresh.
+- **Header time-window button** - top-right of every dashboard. It shows the current window (default `Last 30m`) and opens the settings drawer, where you pick one of six presets: `5m · 10m · 20m · 30m · 1h · 3h`.
+- **Header refresh buttons** - beside the time-window button: **Refresh now**, and the current interval (default **5s**), which also opens the drawer. When the interval is **Off**, charts only update on manual refresh.
 - **Cog drawer (Observability settings)** - opened by the gear icon. Three sections:
 
 | Section | What it does |
 |---|---|
-| **Refresh interval** | Wider preset chips (`3s · 5s · 10s · 30s`) plus a numeric `Custom` field. Identical state to the header chip; opening either edits the same value. |
-| **Time range** | Toggle between **Sliding window** (the same 6 presets as the header) and **Fixed range** (`From` + `To` `DateTimePicker`s). Fixed range caps at 180 minutes; values outside that window are clipped server-side. When a fixed range is active, the header chips become read-only and auto-refresh pauses (the data window is static). |
-| **Per-tab settings** | Optional - the current dashboard injects its own panel here. Example: Logs adds a "Reset to live tail" button. |
+| **Refresh interval** | Preset chips (`3s · 5s · 10s · 30s`) plus a numeric `Custom (s)` field, where `0` turns auto-refresh off. |
+| **Time range** | Toggle between **Sliding (moving with now)**, with six presets, and **Fixed (absolute snapshot)**, with `From` and `To` pickers. A fixed range is capped at 180 minutes; a longer one is cut at the `From` end. While a fixed range is active, auto-refresh pauses. Only **Logs** filters by the exact `From` and `To`; the other windowed dashboards show the preset window closest in length, ending now. |
+| **Per-tab settings** | Optional - the current dashboard injects its own panel here. Every dashboard has **Restore hidden widgets** here. |
 
 An **Apply** button at the bottom commits staged changes; closing the drawer without Apply discards them.
 
@@ -78,10 +81,10 @@ Code:
 
 - `ObservabilityGlobalSettings` - `src/main/java/.../webui/observability/components/ObservabilityGlobalSettings.java` (window enum + refresh choices + listener fan-out)
 - `ObservabilitySettingsPanel` - `.../webui/observability/components/ObservabilitySettingsPanel.java` (the drawer body)
-- `TimeWindowPicker` / `RefreshIntervalPicker` - header chips
+- `TimeWindowPicker` / `RefreshIntervalPicker` - header buttons
 - `ObservabilityView.installSettingsDrawer(...)` - drawer mount
 
-**Host** and **Web Application** ignore the time window: Host shows always-live metrics with rolling history retained by the dedicated `SystemMetricsRingBuffer`, and Web Application reads `MeterRegistry` gauges live and counters lifetime. Both still honor the refresh interval.
+Some dashboards ignore the time window but still honor the refresh interval. **Web Application** reads `MeterRegistry` gauges live and counters lifetime, **MCP Inspector** and **Safety** count since the app started, and **Traces** lists the whole ring buffer. On **Host**, only the "over time" charts follow the window (from the dedicated `SystemMetricsRingBuffer`); everything else is live.
 
 ## What feeds each dashboard
 
@@ -139,7 +142,7 @@ The seven streams are independent and the dashboards mix them differently:
 - **`MeterRegistry` + system metrics** - JVM heap, GC, threads, CPU, HTTP, Tomcat sessions, logback level counts are always live (no user action needed) and feed **Host** and **Web Application**.
 - **Ollama HTTP API** - when Ollama is the active chat provider, the **Ollama** dashboard polls the local server's `/api/ps` and `/api/tags` directly (running models, VRAM, installed inventory) - independent of traces and `MeterRegistry`.
 - **Application log stream** - anything any code logs is tailed live and feeds **Logs**.
-- **Risk counters, risk-event buffer and management audit log** - `saip.risk.signal`, `saip.tool.risk`, `mcp.hitl.decision` and `sandbox.guard.blocked` counters, the recent risk events, and the in-memory trail of `saip_*` management tool calls feed **Safety**.
+- **Risk counters, risk-event buffer and management audit log** - `saip.risk.signal`, `saip.hitl.decision` and `saip.tool_studio.sandbox.blocked` counters, the `saip.tool.risk.level` of each tool call, the recent risk events, and the trail of `saip_*` management tool calls and a person's MCP changes (kept in `audit/` across restarts) feed **Safety**.
 
 So clicking through MCP Inspector primitives, running a Tool Studio test, or uploading a document in Vector Database all generate data on their own dashboards even without sending a single chat message. Conversely, only the chat surface generates the conversation-level aggregates on Agentic Chat.
 
@@ -171,11 +174,21 @@ So clicking through MCP Inspector primitives, running a Tool Studio test, or upl
 
     Host · Ollama · Web Application · Logs · Traces - is the JVM process itself healthy, Ollama's runtime status, and the raw trace stream behind every aggregate.
 
+-   :material-monitor-dashboard:{ .lg .middle } **[GenAI Monitoring](external-export.md)**
+
+    ---
+
+    External Export · Grafana Reference · Telemetry Conventions - the same signals in an external tool under the OpenTelemetry standard names, for the whole fleet, with the Grafana setup in the repository as the reference.
+
 </div>
 
 ## Cross-references
 
 - [AI Agent Observability Architecture](../../observability-architecture.md) - pipeline, storage tiers, configuration, external export
+- [GenAI Monitoring Reference Architecture](../../genai-monitoring-architecture.md) - how to monitor a GenAI application with OpenTelemetry, with this app and Grafana as the working example
+- [External Export](external-export.md) - OTLP export per source, to any OpenTelemetry backend
+- [Grafana Reference](grafana-reference.md) - the reference stack, the eighteen dashboards and starting points for alerts
+- [Telemetry Conventions](telemetry-conventions.md) - every exported metric name and attribute, standard and app-specific
 - [AI Agent Tool Safety Architecture](../../safety-architecture.md) - the sandbox the observability layer makes auditable
 - [Agentic Chat (feature)](../agentic-chat/index.md) - the feature that produces the traces these dashboards consume
 - [Tool Studio (feature)](../tool-studio/index.md) - where in-process tools (visible in the Tool Studio dashboard) are authored

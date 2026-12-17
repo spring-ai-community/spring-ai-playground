@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -60,6 +61,19 @@ class McpClientPropertiesServiceEnvTest {
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> svc.buildClientTransport(objectMapper, json));
         assertTrue(ex.getMessage().contains(VAR));
+    }
+
+    @Test
+    void anUnsetOAuthClientIdVariableIsReportedAsMissing() {
+        var svc = new McpStreamableHttpClientPropertiesService(null);
+        String json = """
+                {"url":"https://mcp.example.com/mcp",
+                 "oauth":{"issuer-uri":"https://auth.example.com","client-id":"${%s}"}}""".formatted(VAR);
+
+        assertEquals(Set.of(VAR), svc.findMissingEnv(objectMapper, json));
+
+        System.setProperty(VAR, "registered-client");
+        assertEquals(Set.of(), svc.findMissingEnv(objectMapper, json));
     }
 
     @Test

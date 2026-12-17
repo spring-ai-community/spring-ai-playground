@@ -214,6 +214,24 @@ class ChatConversationReloadTest extends SpringBrowserlessTest {
     }
 
     @Test
+    void anUnknownConversationInTheUrlOpensAFreshChatInsteadOfTheRestoredOne() {
+        long now = System.currentTimeMillis();
+        ChatHistory restored = new ChatHistory("fresh-conv-b", "Fresh B", now, now, "sys",
+                (DefaultChatOptions) ChatOptions.builder().build(),
+                () -> List.of(new UserMessage("beta question"), new AssistantMessage("beta answer")));
+        this.chatHistoryService.putIfAbsentChatHistory(restored);
+
+        UI.getCurrent().navigate(ChatView.class, QueryParameters.of("conv", "missing-conv"));
+        roundTrip();
+        ChatView view = (ChatView) getCurrentView();
+        ChatHistoryView historyView = $(ChatHistoryView.class, view).single();
+        historyView.applyRestoredSelection(restored);
+        roundTrip();
+
+        assertThat(markdownContents(view)).noneMatch(text -> text.contains("beta answer"));
+    }
+
+    @Test
     void reloadedThinkAndMcpPanelsRenderInsideBoundedScrollerChain() {
         long now = System.currentTimeMillis();
         Map<String, Object> metadata = new HashMap<>();

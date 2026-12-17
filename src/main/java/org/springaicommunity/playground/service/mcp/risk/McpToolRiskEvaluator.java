@@ -76,7 +76,7 @@ public class McpToolRiskEvaluator {
         if (isSelfBuiltin(info)) {
             return new ServerRiskView(RiskLevel.L0, Map.of(), null);
         }
-        Optional<McpCatalogEntry> entry = this.catalogService.findByServerName(info.serverName());
+        Optional<McpCatalogEntry> entry = this.catalogService.findByConnection(info);
         McpServerRiskCalculator.Inputs inputs = this.inputsResolver.resolveServerInputs(info, entry.orElse(null),
                 entry.isEmpty(), false);
         McpServerRiskCalculator.Result result = this.serverCalc.compute(inputs);
@@ -121,7 +121,7 @@ public class McpToolRiskEvaluator {
 
     public McpToolRiskComposer.Composed composedRisk(McpServerInfo info, String toolName, String description,
             JsonNode schemaNode) {
-        Optional<McpCatalogEntry> entry = this.catalogService.findByServerName(info.serverName());
+        Optional<McpCatalogEntry> entry = this.catalogService.findByConnection(info);
         McpServerRiskCalculator.Inputs serverInputs = this.inputsResolver.resolveServerInputs(info,
                 entry.orElse(null), entry.isEmpty(), false);
         McpServerRiskCalculator.Result serverResult = this.serverCalc.compute(serverInputs);

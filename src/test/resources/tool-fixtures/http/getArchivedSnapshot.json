@@ -1,0 +1,21 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://archive\\.org/wayback/available\\?url=example\\.com&timestamp=20150101$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "url": "example.com",
+        "archived_snapshots": {
+          "closest": {
+            "status": "200",
+            "available": true,
+            "url": "http://web.archive.org/web/20150101011410/http://example.com/",
+            "timestamp": "20150101011410"
+          }
+        },
+        "timestamp": "20150101"
+      }
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://cdn\\.jsdelivr\\.net/gh/mledoze/countries@master/countries\\.json$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "name": {
+            "common": "South Korea",
+            "official": "Republic of Korea"
+          },
+          "cca2": "KR",
+          "cca3": "KOR",
+          "currencies": {
+            "KRW": {
+              "name": "South Korean won",
+              "symbol": "₩"
+            }
+          },
+          "idd": {
+            "root": "+8",
+            "suffixes": [
+              "2"
+            ]
+          },
+          "capital": [
+            "Seoul"
+          ],
+          "region": "Asia",
+          "subregion": "Eastern Asia",
+          "languages": {
+            "kor": "Korean"
+          },
+          "latlng": [
+            37,
+            127.5
+          ],
+          "area": 100210,
+          "flag": "🇰🇷"
+        },
+        {
+          "name": {
+            "common": "North Korea",
+            "official": "Democratic People's Republic of Korea"
+          },
+          "cca2": "KP",
+          "cca3": "PRK",
+          "currencies": {
+            "KPW": {
+              "name": "North Korean won",
+              "symbol": "₩"
+            }
+          },
+          "idd": {
+            "root": "+8",
+            "suffixes": [
+              "50"
+            ]
+          },
+          "capital": [
+            "Pyongyang"
+          ],
+          "region": "Asia",
+          "subregion": "Eastern Asia",
+          "languages": {
+            "kor": "Korean"
+          },
+          "latlng": [
+            40,
+            127
+          ],
+          "area": 120538,
+          "flag": "🇰🇵"
+        },
+        {
+          "name": {
+            "common": "Japan",
+            "official": "Japan"
+          },
+          "cca2": "JP",
+          "cca3": "JPN",
+          "currencies": {
+            "JPY": {
+              "name": "Japanese yen",
+              "symbol": "¥"
+            }
+          },
+          "idd": {
+            "root": "+8",
+            "suffixes": [
+              "1"
+            ]
+          },
+          "capital": [
+            "Tokyo"
+          ],
+          "region": "Asia",
+          "subregion": "Eastern Asia",
+          "languages": {
+            "jpn": "Japanese"
+          },
+          "latlng": [
+            36,
+            138
+          ],
+          "area": 377930,
+          "flag": "🇯🇵"
+        }
+      ]
+    }
+  ]
+}

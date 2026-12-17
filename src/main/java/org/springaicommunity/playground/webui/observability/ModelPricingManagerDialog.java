@@ -35,6 +35,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.pricing.CurrencyService;
 import org.springaicommunity.playground.webui.observability.components.CurrencyFlags;
 import org.springaicommunity.playground.observability.pricing.CurrencyService.CurrencyInput;
@@ -80,31 +81,29 @@ public class ModelPricingManagerDialog extends Dialog {
 
         HorizontalLayout headerRow = VaadinUtils.buildHeaderHorizontalLayout(
                 "Model pricing", e -> close());
-        activeCurrencyBadge.getStyle()
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("font-weight", "600")
-                .set("padding", "2px 10px")
+        activeCurrencyBadge.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextColor.PRIMARY,
+                LumoUtility.Whitespace.NOWRAP,
+                LumoUtility.AlignItems.CENTER);
+        activeCurrencyBadge.getStyle().set("padding", "2px 10px")
                 .set("border-radius", "999px")
                 .set("background", "var(--lumo-primary-color-10pct)")
-                .set("color", "var(--lumo-primary-text-color)")
                 .set("margin-right", "var(--lumo-space-m)")
-                .set("white-space", "nowrap")
                 .set("display", "inline-flex")
-                .set("align-items", "center")
                 .set("gap", "4px");
         headerRow.addComponentAtIndex(headerRow.getComponentCount() - 1, activeCurrencyBadge);
         getHeader().add(headerRow);
 
         emptyStateBanner.setText(
                 "No model pricing configured yet. Add a model below to start tracking cost.");
-        emptyStateBanner.getStyle()
-                .set("display", "block")
-                .set("padding", "var(--lumo-space-m)")
-                .set("background", "var(--lumo-warning-color-10pct)")
+        emptyStateBanner.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.Padding.MEDIUM,
+                LumoUtility.BorderRadius.SMALL,
+                LumoUtility.FontSize.SMALL);
+        emptyStateBanner.getStyle().set("background", "var(--lumo-warning-color-10pct)")
                 .set("border-left", "3px solid var(--lumo-warning-color)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
-                .set("color", "var(--lumo-warning-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+                .set("color", "var(--lumo-warning-text-color)");
 
         grid.addThemeVariants(GridVariant.LUMO_COMPACT, GridVariant.LUMO_NO_BORDER);
         grid.addColumn(ModelPricing::model).setHeader("Model").setAutoWidth(true).setFlexGrow(1);
@@ -181,17 +180,16 @@ public class ModelPricingManagerDialog extends Dialog {
         Span currencyHelper = new Span(
                 "Multiplier applied to USD-based pricing. The seeded defaults are an approximation — "
                         + "edit the Rate to override.");
-        currencyHelper.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("display", "block")
-                .set("padding-top", "var(--lumo-space-xs)");
+        currencyHelper.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.Display.BLOCK);
+        currencyHelper.getStyle().set("padding-top", "var(--lumo-space-xs)");
 
         HorizontalLayout currencyAction = new HorizontalLayout(saveRate);
         currencyAction.setWidthFull();
         currencyAction.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
         currencyAction.setPadding(false);
-        currencyAction.getStyle().set("margin-top", "var(--lumo-space-s)");
+        currencyAction.addClassNames(LumoUtility.Margin.Top.SMALL);
 
         customCode.setLabel("ID");
         customCode.setPlaceholder("e.g. AUD or MYCUR");
@@ -234,32 +232,32 @@ public class ModelPricingManagerDialog extends Dialog {
         Span customHelper = new Span(
                 "Need a currency that's not in the dropdown? Add any 3-letter ISO 4217 code with a "
                         + "symbol and USD-multiplier rate. The flag is auto-derived from the code's first two letters.");
-        customHelper.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("display", "block")
-                .set("padding-top", "var(--lumo-space-xs)");
+        customHelper.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.Display.BLOCK);
+        customHelper.getStyle().set("padding-top", "var(--lumo-space-xs)");
 
         HorizontalLayout customAction = new HorizontalLayout(addCustomBtn);
         customAction.setWidthFull();
         customAction.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
         customAction.setPadding(false);
-        customAction.getStyle().set("margin-top", "var(--lumo-space-s)");
+        customAction.addClassNames(LumoUtility.Margin.Top.SMALL);
 
         Details customDetails = new Details();
         Div customSummaryRow = new Div();
-        customSummaryRow.getStyle().set("display", "flex")
-                .set("align-items", "center")
-                .set("gap", "var(--lumo-space-s)")
-                .set("width", "100%");
+        customSummaryRow.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.AlignItems.CENTER,
+                LumoUtility.Gap.SMALL,
+                LumoUtility.Width.FULL);
         com.vaadin.flow.component.icon.Icon plusIcon =
                 com.vaadin.flow.component.icon.VaadinIcon.PLUS_CIRCLE_O.create();
         plusIcon.setSize("18px");
-        plusIcon.getStyle().set("color", "var(--lumo-secondary-text-color)").set("flex", "0 0 auto");
+        plusIcon.addClassNames(LumoUtility.TextColor.SECONDARY);
+        plusIcon.getStyle().set("flex", "0 0 auto");
         Span customSummary = new Span("Add custom currency");
-        customSummary.getStyle().set("font-weight", "600")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("flex", "1 1 auto");
+        customSummary.addClassNames(LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Flex.AUTO);
         customSummaryRow.add(plusIcon, customSummary);
         customDetails.setSummary(customSummaryRow);
         customDetails.setOpened(false);
@@ -269,10 +267,9 @@ public class ModelPricingManagerDialog extends Dialog {
         customContent.setSpacing(false);
         customDetails.add(customContent);
         customDetails.setWidthFull();
-        customDetails.getStyle()
-                .set("background", "var(--lumo-base-color)")
+        customDetails.addClassNames(LumoUtility.BorderRadius.SMALL);
+        customDetails.getStyle().set("background", "var(--lumo-base-color)")
                 .set("border", "1px solid var(--lumo-contrast-20pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("margin-top", "var(--lumo-space-m)");
 
         VerticalLayout currencyContent = new VerticalLayout(currencyForm, currencyHelper,
@@ -282,44 +279,42 @@ public class ModelPricingManagerDialog extends Dialog {
 
         refreshCurrencySummary();
         Div summaryRow = new Div();
-        summaryRow.getStyle().set("display", "flex")
-                .set("align-items", "center")
-                .set("gap", "var(--lumo-space-s)")
-                .set("width", "100%");
+        summaryRow.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.AlignItems.CENTER,
+                LumoUtility.Gap.SMALL,
+                LumoUtility.Width.FULL);
         com.vaadin.flow.component.icon.Icon settingsIcon =
                 com.vaadin.flow.component.icon.VaadinIcon.COG_O.create();
         settingsIcon.setSize("18px");
-        settingsIcon.getStyle().set("color", "var(--lumo-secondary-text-color)").set("flex", "0 0 auto");
+        settingsIcon.addClassNames(LumoUtility.TextColor.SECONDARY);
+        settingsIcon.getStyle().set("flex", "0 0 auto");
         summaryRow.add(settingsIcon, currencySummary);
-        currencySummary.getStyle().set("flex", "1 1 auto");
+        currencySummary.addClassNames(LumoUtility.Flex.AUTO);
         currencyDetails.setSummary(summaryRow);
         currencyDetails.setOpened(false);
         currencyDetails.addThemeVariants(DetailsVariant.REVERSE, DetailsVariant.FILLED);
         currencyDetails.add(currencyContent);
         currencyDetails.setWidthFull();
         currencyDetails.addClassName("currency-details-clickable");
-        currencyDetails.getStyle()
-                .set("background", "var(--lumo-base-color)")
+        currencyDetails.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+        currencyDetails.getStyle().set("background", "var(--lumo-base-color)")
                 .set("border", "1px solid var(--lumo-contrast-20pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("margin-top", "var(--lumo-space-l)");
 
         Span hint = new Span(
                 "Pricing → pricing.json · Currency → currency.json (~/spring-ai-playground/observability/)");
-        hint.getStyle().set("color", "var(--lumo-tertiary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("display", "block")
-                .set("text-align", "right")
+        hint.addClassNames(LumoUtility.TextColor.TERTIARY, LumoUtility.FontSize.XSMALL, LumoUtility.Display.BLOCK);
+        hint.getStyle().set("text-align", "right")
                 .set("margin-top", "var(--lumo-space-m)");
 
         VerticalLayout body = new VerticalLayout();
         body.setPadding(true);
         body.setSpacing(false);
         body.setWidthFull();
-        body.getStyle().set("gap", "var(--lumo-space-s)");
+        body.addClassNames(LumoUtility.Gap.SMALL);
 
         Div gridWrap = new Div(grid);
-        gridWrap.getStyle().set("width", "100%").set("margin-top", "var(--lumo-space-s)");
+        gridWrap.addClassNames(LumoUtility.Width.FULL, LumoUtility.Margin.Top.SMALL);
 
         body.add(emptyStateBanner, gridWrap, addForm, addAction, currencyDetails, hint);
         add(body);
@@ -368,8 +363,7 @@ public class ModelPricingManagerDialog extends Dialog {
                 : "Currency · " + flag + " " + r.code() + " (" + r.symbol() + " × "
                         + r.rateFromUsd().toPlainString() + ")";
         currencySummary.setText(text);
-        currencySummary.getStyle().set("font-weight", "600")
-                .set("color", "var(--lumo-secondary-text-color)");
+        currencySummary.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.TextColor.SECONDARY);
         activeCurrencyBadge.setText(flag + " " + r.code() + " " + r.symbol());
     }
 

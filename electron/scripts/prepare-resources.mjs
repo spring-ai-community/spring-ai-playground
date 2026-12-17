@@ -28,6 +28,7 @@ const baselineModules = [
   'java.sql',
   'java.transaction.xa',
   'java.xml',
+  'jdk.charsets',
   'jdk.crypto.ec',
   'jdk.jfr',
   'jdk.management',

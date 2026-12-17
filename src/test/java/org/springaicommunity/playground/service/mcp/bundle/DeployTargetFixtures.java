@@ -52,7 +52,7 @@ public final class DeployTargetFixtures {
                 .bindOrCreate("spring.ai.playground", SpringAiPlaygroundOptions.class);
         MockEnvironment environment = new MockEnvironment();
         properties.forEach(environment::setProperty);
-        return new DeployTargetService(docker, options, home, environment);
+        return new DeployTargetService(docker, options, home, environment, event -> {});
     }
 
 }

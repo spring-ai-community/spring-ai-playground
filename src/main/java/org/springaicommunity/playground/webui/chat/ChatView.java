@@ -32,6 +32,8 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import com.vaadin.flow.theme.lumo.LumoUtility;
+import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.analytics.UsageAnalyticsService;
 import org.springaicommunity.playground.service.chat.ChatDocumentIntakeService;
@@ -116,6 +118,7 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
     private ChatModelSettingView chatModelSettingView;
     private ChatContentView chatContentView;
     private String pageTitle = DEFAULT_PAGE_TITLE;
+    private final ConsoleIdentity consoleIdentity;
 
     public ChatView(PersistentUiDataStorage persistentUiDataStorage, ChatService chatService,
             ChatHistoryService chatHistoryService, ChatTurnService chatTurnService,
@@ -130,7 +133,9 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
             ChatClientActionRegistry clientActionRegistry, ConversationFileUploadStore fileUploadStore,
             ChatImageStore imageStore, ChatDocumentIntakeService documentIntakeService,
             VisionCapabilityService visionCapabilityService, UsageAnalyticsService usageAnalyticsService,
-            UsageEventTracker usageEventTracker, ChatStreamRegistry chatStreamRegistry) {
+            UsageEventTracker usageEventTracker, ChatStreamRegistry chatStreamRegistry,
+            ConsoleIdentity consoleIdentity) {
+        this.consoleIdentity = consoleIdentity;
         this.persistentUiDataStorage = persistentUiDataStorage;
         this.chatService = chatService;
         this.chatHistoryService = chatHistoryService;
@@ -160,9 +165,9 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
             if ((boolean) event.getNewValue())
                 addNewChatContent();
         });
-        this.completeChatHistoryConsumer =
-                chatHistory -> chatHistoryChangeSupport.firePropertyChange(CHAT_HISTORY_CHANGE_EVENT, null,
-                        chatHistoryService.updateChatHistory(chatHistory));
+        this.completeChatHistoryConsumer = chatHistory -> chatHistoryService.updateUnlessDeleted(chatHistory)
+                .ifPresent(updated -> chatHistoryChangeSupport.firePropertyChange(CHAT_HISTORY_CHANGE_EVENT, null,
+                        updated));
 
         this.chatHistoryView =
                 new ChatHistoryView(persistentUiDataStorage, chatHistoryService, chatHistoryChangeSupport);
@@ -323,7 +328,7 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
         VerticalLayout body = new VerticalLayout();
         body.setPadding(false);
         body.setSpacing(false);
-        body.getStyle().set("gap", "var(--lumo-space-xs)");
+        body.addClassNames(LumoUtility.Gap.XSMALL);
         body.setMaxWidth("30rem");
         if (match.matched().isEmpty()) {
             body.add(new Span("This preset has no tools that can be exposed without setup, so the built-in "
@@ -339,13 +344,12 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
         }
         if (!match.unmatched().isEmpty()) {
             Span skippedHeading = new Span("These need an API key and are skipped:");
-            skippedHeading.getStyle().set("margin-top", "var(--lumo-space-s)")
-                    .set("font-size", "var(--lumo-font-size-s)");
+            skippedHeading.addClassNames(LumoUtility.Margin.Top.SMALL, LumoUtility.FontSize.SMALL);
             body.add(skippedHeading);
             match.unmatched().forEach((name, issue) -> {
                 Span line = new Span(name + " - " + issueText(issue));
-                line.getStyle().set("color", "var(--lumo-error-text-color)")
-                        .set("font-size", "var(--lumo-font-size-s)");
+                line.addClassNames(LumoUtility.TextColor.ERROR);
+                line.getStyle().set("font-size", "var(--lumo-font-size-s)");
                 body.add(line);
             });
         }
@@ -389,7 +393,7 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
             setHeaderLabel(label);
             setContent(this.chatContentView);
             ui.getPage().getHistory().replaceState(null, conversationLocation(chatHistory.conversationId()));
-            ui.getPage().setTitle(this.pageTitle);
+            ui.getPage().setTitle(getPageTitle());
         });
     }
 
@@ -408,6 +412,12 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
             this.chatHistoryView.pinConversation(existing.conversationId());
             changeChatContent(existing);
         } else {
+            this.chatHistoryView.startFresh();
+            if (Objects.nonNull(this.chatContentView) && Objects.nonNull(
+                    this.chatHistoryService.getChatHistory(this.chatContentView.getConversationId())))
+                addNewChatContent();
+            else
+                syncLocationToCurrentConversation();
             Notification n = Notification.show(
                     "Conversation " + shortenId(convId) + " is not in active chat history - starting a fresh chat.",
                     6000, Notification.Position.TOP_CENTER);
@@ -422,7 +432,7 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
 
     @Override
     public String getPageTitle() {
-        return this.pageTitle;
+        return this.consoleIdentity.pageTitle(this.pageTitle);
     }
 
     private void refreshPageTitle(ChatHistory chatHistory) {
@@ -435,7 +445,7 @@ public class ChatView extends ContentWorkspaceView implements BeforeEnterObserve
         UI ui = VaadinUtils.getUi(this);
         ui.access(() -> {
             this.pageTitle = updatedTitle;
-            ui.getPage().setTitle(updatedTitle);
+            ui.getPage().setTitle(getPageTitle());
         });
     }
 

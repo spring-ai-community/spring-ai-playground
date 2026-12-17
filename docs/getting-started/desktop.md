@@ -106,15 +106,17 @@ Do not confuse this with the chat-side default: these presets decide which built
 
 The card writes `default-tools-preference.json`; the same preference can also be pinned via CLI / yaml. The app reads it at startup to decide which built-in tools the MCP server **exposes**; whether a built-in tool is Local-Passed depends only on whether the environment variables it declares are set. Tool Studio's **Built-in MCP Server Native Tools** drawer then changes exposure tool by tool, among the Local-Passed tools.
 
-The five presets:
+The seven presets:
 
 - `Starter 5` (default, no API keys) - `getCurrentTime`, `getWeather`, `searchWikipedia`, `extractPageContent`, `evalExpression`.
-- `Dev Essentials` - local dev utilities (`uuid`, `hash`, `base64`, `jwtDecode`, `regexExtract`) plus `getCurrentTime` and `evalExpression`.
-- `Korea Toolkit (free)` - free Korean services (Upbit, Bithumb, iTunes K-pop, K-beauty search) plus `getCurrentTime` and `evalExpression`.
-- `File Toolkit` - filesystem pipeline (`listAllowedDirectories`, `readTextFile`, `listDir`, `grepFile`, `searchInFiles`, `findFiles`, `sliceFile`, `sortFile`, `cutFileFields`) plus `getCurrentTime` and `evalExpression`. Set `SPRING_AI_PLAYGROUND_TOOL_STUDIO_FS_BASE_PATH` to pin a custom workspace root.
+- `Coding Agent` - the file workflow of Claude Code and Codex: find, read, write, edit and patch files (`directoryTree`, `findFiles`, `searchInFiles`, `readTextFile`, `readMultipleFiles`, `sliceFile`, `writeTextFile`, `editTextFile`, `multiEditTextFile`, `applyPatch`), plus `listAllowedDirectories`, `fetchAsMarkdown`, `memoryView`, `memoryWrite`, `askUserChoice`, `sequentialThinking` and `getCurrentTime`. Every change to a project file asks for approval; `memoryWrite` writes its notes to the `memories/` folder of the working directory without asking.
+- `Research` - keyless reference research (`fetchAsMarkdown`, `readFeed`, `searchWikipedia`, `queryWikidata`, `searchScholarlyWorks`, `searchArxiv`, `searchPubMed`, `resolveDoi`) plus `getCurrentTime` and `evalExpression`.
+- `Dev Essentials` - local dev utilities (`uuid`, `hash`, `base64`, `jwtDecode`, `regexExtract`) and keyless lookups (`getPackageInfo`, `checkPackageVulns`, `getCve`, `getProductEol`, `getGithubRepo`, `getGithubLatestRelease`, `searchStackOverflow`) plus `getCurrentTime` and `evalExpression`.
+- `Korea Toolkit (free)` - free Korean services (Upbit ticker and candles, Bithumb, iTunes K-pop, K-beauty search) and Hangul helpers (`romanizeKorean`, `numberToKoreanWords`, `validateKrBusinessNumber`) plus `getCurrentTime` and `evalExpression`.
+- `File Toolkit` - read-only file pipeline (`listAllowedDirectories`, `listDir`, `directoryTree`, `findFiles`, `readTextFile`, `readMultipleFiles`, `grepFile`, `searchInFiles`, `sliceFile`, `sortFile`, `cutFileFields`) and document readers (`extractDocumentText`, `readPdfPages`, `readSpreadsheet`) plus `getCurrentTime` and `evalExpression`. Set `SPRING_AI_PLAYGROUND_TOOL_STUDIO_FS_BASE_PATH` to pin a custom workspace root.
 - `Everything` - exposes every default tool. Heavy MCP catalog.
 
-The non-Starter presets each carry only `getCurrentTime` and `evalExpression` from Starter 5 by design - they do not stack on top of it.
+The other presets carry only `getCurrentTime` and `evalExpression` from Starter 5 (`Coding Agent` only `getCurrentTime`; `Research` also keeps `searchWikipedia`) by design - they do not stack on top of it.
 
 **Advanced curation** stays folded by default in the editor - you click `Show` to open it. The details below mirror that folded section:
 
@@ -122,7 +124,7 @@ The non-Starter presets each carry only `getCurrentTime` and `evalExpression` fr
 
     Clicking **Advanced curation → Show** expands an Include / Exclude pair: add tools by tag, by category, or by name; remove tools by tag or by name. The chip pickers populate from the live catalog when the section opens (a brief flash of `Loading...` is normal - that's the IPC fetch).
 
-    ![Default MCP Tools card with Advanced curation expanded - two columns (Include / Exclude) with By tag chips, By category chips, and a By name picker on each side](../assets/images/launcher/launcher-default-tools-card-expanded.png)
+    ![Default MCP Tools card with Advanced curation expanded - two columns (Include / Exclude), each with By tag chips and a By name picker, and By category chips on the Include side](../assets/images/launcher/launcher-default-tools-card-expanded.png)
     *The same card with `Advanced curation` expanded - Include (`+`) on the left adds tools matching any rule; Exclude (`-`) on the right removes them. Rules layer in this order: name-add → tag-add → category-add → name-remove → tag-remove → category-remove.*
 
 For the full preset contents, the CLI override, and the migration note from the prior `defaultToolOverrides.json`, see [Tool Studio → Pre-built Example Tools](../features/tool-studio/index.md#pre-built-example-tools).
@@ -380,7 +382,22 @@ If startup takes longer than expected, the launcher stays open and keeps streami
 
 The desktop app also lives in the system tray: the menu bar on macOS, the notification area on Windows, the tray or indicator area on Linux. The icon appears as soon as the app starts, before you even reach `Save and Launch`, and it stays there until you quit.
 
-The menu is the app's out-of-window control panel. Top to bottom it holds the running version, `Open Spring AI Playground`, [Recent Activity](#recent-activity), a `Settings` submenu that jumps straight to a card in the configuration editor (config type and saved settings, the YAML editor, Default MCP Tools, Environment Variables, JVM and App Args), the [Ollama model manager](#7-download-and-manage-ollama-models) and the [voice model manager](#local-speech-to-text-whisper), an [Updates](#updates) submenu, `Open App Home Folder`, a `System` submenu, and `Quit`.
+The menu is the app's out-of-window control panel. Top to bottom:
+
+| Menu item | What it does | More |
+|---|---|---|
+| `Spring AI Playground vX.Y.Z` | Shows the running version (not clickable) | |
+| `Open Spring AI Playground` | Brings the main window back, or recreates it | [Bringing the window back](#reopen) |
+| `Recent Activity` | Reopens one of the last seven pages you had open; `Clear Recent Activity` empties the list | [Recent Activity](#recent-activity) |
+| `Settings` | Jumps to one card of the configuration editor: [config type and saved settings](#2-choose-a-config-type), [the YAML editor](#5-edit-only-the-override-yaml), [Default MCP Tools](#8-pick-your-default-mcp-tools), [Environment Variables](#9-use-environment-variables-for-keys-and-secrets), [JVM and App Args](#10-set-jvm-and-app-args-only-when-needed) | [Desktop Configuration Walkthrough](#desktop-configuration-walkthrough) |
+| `Ollama Model Manager` | Opens the Ollama model manager | [Download and Manage Ollama Models](#7-download-and-manage-ollama-models) |
+| `Voice (STT) Model Manager` | Opens the voice model manager | [Local Speech-to-Text](#local-speech-to-text-whisper) |
+| `Updates` | `Check for Updates`, a download entry when a newer release exists, `Install Help (this OS)` and `Documentation` | [Updates](#updates) |
+| `Open App Home Folder` | Opens the app's data folder (saved chats, tools and MCP server data) in your file manager | |
+| `System` | `Launch at startup`, `Start Ollama with app` and `Factory Reset` | [System switches](#updates) |
+| `Quit` | Stops the Spring server, waits for it, then exits | [Quitting for real](#quit) |
+
+Closing the window does not quit; the sections below cover [closing to the tray](#close-to-tray), [links to AI apps](#ai-app-links) and [console windows](#console-windows) as well.
 
 ### Closing the window does not quit the app { #close-to-tray }
 
@@ -389,6 +406,14 @@ While the Spring server is running, the main window's close button hides the win
 The first time this happens you get a one-time desktop notification titled **Still running in the tray**, so the app never disappears silently. Clicking that notification brings the window straight back. The notice is shown once and never again; after that the window just hides.
 
 This only applies while there is a running server to come back to. If the server is already stopped, or the app is quitting, or you asked to return to the configuration screen, the close button closes the window normally.
+
+### Links to AI apps { #ai-app-links }
+
+A one-click link in the [Add to AI](external-connections.md#add-to-ai) popup (VS Code, VS Code Insiders, Cursor, LM Studio, Trae or Goose) is handed to your operating system, which opens the app if it is installed. The playground window stays where it is.
+
+### Console windows of shipped servers { #console-windows }
+
+**Open console** in [Shipyard](../features/mcp-server/index.md#console) opens a running server's own screens in a separate window titled after the server, one window per server; clicking **Open console** again brings that window forward and unlocks its screens again. A console window is a plain browser window onto that server: it keeps its own cookies apart from the main window and from other servers, it has none of the launcher's controls, and it stays on that server's address. A link that leads elsewhere opens in your default browser, and **Back to Spring AI Playground** brings the main window forward. Closing the main window does not close console windows; `Quit` closes them all.
 
 ### Bringing the window back { #reopen }
 
@@ -413,7 +438,7 @@ If the window itself is gone while the server is still running, reopening recrea
 - an Agentic Chat entry keeps its `?conv=` query, so it reopens on that conversation
 - OAuth completion pages are skipped, and only pages served by the running app are recorded
 - the list is stored in `<userData>/configs/recent-activity.json` and survives restarts; it keeps the last 20 entries
-- entries are greyed out while no server is running, and `Clear Recent Activity` empties the list
+- entries are grayed out while no server is running, and `Clear Recent Activity` empties the list
 
 ### Updates and Launch at startup { #updates }
 
@@ -432,11 +457,24 @@ The `System` submenu holds three machine-level switches:
 - **Start Ollama with app** - on by default; the launcher starts a local Ollama for you when it is not already running, and tells you so with a notification
 - **Factory Reset** - the same destructive reset as the [action bar button](#4-save-clone-delete-or-reset-settings), behind a confirmation dialog: it deletes every saved setting, secret, and workspace file, then restarts the app
 
+## Security of the desktop window { #window-security }
+
+The main window shows the app's own pages and is treated like any web page, not like part of the launcher:
+
+- **Sandboxed renderer.** The window runs in Chromium's sandbox with context isolation on, Node.js integration off and web security left on. The console windows of shipped servers are set up the same way.
+- **Three IPC channels.** A page in the main window can ask the launcher for three things only: open a calendar file, open a card of the configuration editor, and transcribe voice input. Every other channel is refused, and a console window can use none.
+- **Links that leave the app.** Only `http`, `https` and `mailto` links, and the [AI app links](#ai-app-links) (`vscode`, `vscode-insiders`, `cursor`, `goose`, `lmstudio`, `trae`), are handed to the operating system. A link with any other scheme is dropped. The window itself never leaves the app's address.
+- **Launcher pages.** The configuration editor and the other launcher pages are served on `127.0.0.1` from the launcher's own folder only; a request for a path outside it answers `404`.
+- **Shutdown.** The launcher stops the app with a token it creates at each start, and the app's shutdown endpoint answers nothing else; see [`spring.ai.playground.desktop.shutdown-token`](configuration.md#server).
+- **Whisper models.** Voice models are downloaded only from the whisper.cpp page on huggingface.co ([Local Speech-to-Text](#local-speech-to-text-whisper)).
+
+The matching filters on the app side are described in [Safety Architecture](../safety-architecture.md#mcp-transport-filters). To report a way around any of these, see the [security policy](https://github.com/spring-ai-community/spring-ai-playground/blob/main/SECURITY.md).
+
 ## Apple Silicon and MLX models
 
 On Apple Silicon Macs, the launcher automatically prefers Apple's **MLX**-optimized Ollama model builds, which run significantly faster than the generic builds on M-series hardware. You do not need to enable anything - the launcher handles it whenever the config type is `Ollama` and it detects an `arm64` machine.
 
-- **MLX starter defaults.** The Ollama starter setting ships `-mlx` model variants: the default chat model is `qwen3.5:4b-mlx`, and the `spring.ai.playground.chat.models` list is the `-mlx` build of each suggested model (`qwen3.5:2b-mlx`, `qwen3.5:9b-mlx`, `gemma4:e4b-mlx`, and so on). The Ollama Startup card and the Ollama model manager then surface those `-mlx` builds.
+- **MLX starter defaults.** The Ollama starter setting ships `-mlx` model variants: the default chat model is `qwen3.5:4b-mlx`, and the `spring.ai.playground.chat.models` list puts the `-mlx` builds (`qwen3.5:2b-mlx`, `qwen3.5:9b-mlx`, `gemma4:e4b-mlx`, and so on) ahead of the standard builds. The Ollama Startup card and the Ollama model manager then surface those `-mlx` builds.
 - **Launch-time upgrade.** When you click `Save and Launch`, the launcher looks at the configured chat model. If a matching `-mlx` build is already installed in Ollama, it transparently upgrades the launch to that build and records it in the Launch Log:
 
     ```
@@ -475,7 +513,7 @@ The desktop app can transcribe voice input for [Agentic Chat](../features/agenti
         | **`large-v3-turbo-q5`** | **~547 MB** | **recommended** - multilingual, best speed/quality balance |
         | `large-v3` | ~2.9 GB | most accurate, slowest |
 
-    5. Click **Download model**. A progress bar shows the transfer with a **Cancel** option; files are saved under `~/.spring-ai-playground/whisper/`.
+    5. Click **Download model**. A progress bar shows the transfer with a **Cancel** option; files are saved under `~/.spring-ai-playground/whisper/`. Models come from the whisper.cpp page on huggingface.co (`https://huggingface.co/ggerganov/whisper.cpp`) and from nowhere else: the launcher refuses any other download address.
     6. **Restart the app** to apply - the card and the manager both show a restart hint whenever a change needs one.
 
     The manager window also offers **Set active** (switch to an already-downloaded model), **Refresh** (re-check installed models), and **Open folder** (reveal the Whisper directory). A model uses extra memory only while it is transcribing, so the runtime memory cost scales with the model you choose.

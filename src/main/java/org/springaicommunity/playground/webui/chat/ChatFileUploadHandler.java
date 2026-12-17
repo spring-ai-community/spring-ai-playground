@@ -21,6 +21,7 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.tool.ConversationFileUploadStore;
@@ -86,7 +87,7 @@ public final class ChatFileUploadHandler implements FileUploadHandler {
 
         Span prompt = new Span(StringUtils.hasText(request.prompt())
                 ? request.prompt() : "Choose a file to upload.");
-        prompt.getStyle().set("font-size", "var(--lumo-font-size-s)");
+        prompt.addClassNames(LumoUtility.FontSize.SMALL);
 
         ChatFileUpload upload = new ChatFileUpload(request.accept(),
                 (fileName, mediaType, bytes) -> onBytes(fileName, mediaType, bytes, dialog, done),

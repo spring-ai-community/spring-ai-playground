@@ -27,6 +27,7 @@ import io.modelcontextprotocol.client.transport.StdioClientTransport;
 import io.modelcontextprotocol.client.transport.customizer.McpSyncHttpClientRequestCustomizer;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpClientTransport;
+import org.springaicommunity.playground.config.ChildProcessEnvironment;
 import org.springaicommunity.playground.service.oauth.McpOAuth2AuthorizationCodeRequestCustomizer;
 import org.springaicommunity.playground.service.util.EnvVarResolver;
 import org.springframework.ai.mcp.client.common.autoconfigure.properties.McpStdioClientProperties.Parameters;
@@ -38,7 +39,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 public interface McpClientPropertiesService<P> {
 
@@ -64,13 +67,15 @@ public interface McpClientPropertiesService<P> {
                     HttpConnectionParametersWithExtras.Sse params = objectMapper.readValue(
                             parametersAsJson, HttpConnectionParametersWithExtras.Sse.class);
                     requireEnv(collectHttpRefs(params.url(), params.sseEndpoint(),
-                            params.headers(), params.requiredEnv()));
+                            params.headers(), params.requiredEnv(), params.oauth()));
                     String resolvedUrl = EnvVarResolver.substitute(params.url());
                     String resolvedEndpoint = EnvVarResolver.substitute(params.sseEndpoint());
                     Map<String, String> resolvedHeaders = EnvVarResolver.substituteAll(params.headers());
                     HttpClientSseClientTransport.Builder builder =
                             HttpClientSseClientTransport.builder(resolvedUrl);
-                    if (StringUtils.hasText(resolvedEndpoint)) builder.sseEndpoint(resolvedEndpoint);
+                    if (StringUtils.hasText(resolvedEndpoint)) {
+                        builder.sseEndpoint(McpEndpointPath.require(resolvedEndpoint));
+                    }
                     McpSyncHttpClientRequestCustomizer sseCustomizer = combineCustomizers(resolvedHeaders,
                             oauthCustomizer(params.oauth(), oauthRegistrationId, oauth2ClientManager),
                             extraCustomizer);
@@ -81,13 +86,13 @@ public interface McpClientPropertiesService<P> {
                     HttpConnectionParametersWithExtras.StreamableHttp params = objectMapper.readValue(
                             parametersAsJson, HttpConnectionParametersWithExtras.StreamableHttp.class);
                     requireEnv(collectHttpRefs(params.url(), params.endpoint(),
-                            params.headers(), params.requiredEnv()));
-                    String resolvedUrl = EnvVarResolver.substitute(params.url());
-                    String resolvedEndpoint = EnvVarResolver.substitute(params.endpoint());
+                            params.headers(), params.requiredEnv(), params.oauth()));
+                    McpStreamableEndpoint target = McpStreamableEndpoint.of(
+                            EnvVarResolver.substitute(params.url()), EnvVarResolver.substitute(params.endpoint()));
                     Map<String, String> resolvedHeaders = EnvVarResolver.substituteAll(params.headers());
                     HttpClientStreamableHttpTransport.Builder builder =
-                            HttpClientStreamableHttpTransport.builder(resolvedUrl);
-                    if (StringUtils.hasText(resolvedEndpoint)) builder.endpoint(resolvedEndpoint);
+                            HttpClientStreamableHttpTransport.builder(target.baseUrl());
+                    builder.endpoint(target.endpoint());
                     McpSyncHttpClientRequestCustomizer httpCustomizer = combineCustomizers(resolvedHeaders,
                             oauthCustomizer(params.oauth(), oauthRegistrationId, oauth2ClientManager),
                             extraCustomizer);
@@ -98,7 +103,12 @@ public interface McpClientPropertiesService<P> {
                     String resolvedJson = substituteStdio(objectMapper, parametersAsJson);
                     Parameters parameters = objectMapper.readValue(resolvedJson, Parameters.class);
                     yield new StdioClientTransport(parameters.toServerParameters(),
-                            new JacksonMcpJsonMapper(JsonMapper.builder().build()));
+                            new JacksonMcpJsonMapper(JsonMapper.builder().build())) {
+                        @Override
+                        protected ProcessBuilder getProcessBuilder() {
+                            return ChildProcessEnvironment.scrub(super.getProcessBuilder());
+                        }
+                    };
                 }
             };
         } catch (JacksonException e) {
@@ -123,17 +133,20 @@ public interface McpClientPropertiesService<P> {
         if (oauth == null) return null;
         if (!StringUtils.hasText(registrationId)) return null;
         if (manager == null) return null;
-        if (!StringUtils.hasText(oauth.clientId())) return null;
         return new McpOAuth2AuthorizationCodeRequestCustomizer(manager, registrationId);
     }
 
     private static Set<String> collectHttpRefs(String url, String endpoint, Map<String, String> headers,
-            List<String> declared) {
+            List<String> declared, HttpConnectionParametersWithExtras.OAuth oauth) {
         Set<String> refs = new LinkedHashSet<>();
         if (declared != null) refs.addAll(declared);
         if (url != null) refs.addAll(EnvVarResolver.findRefs(url));
         if (endpoint != null) refs.addAll(EnvVarResolver.findRefs(endpoint));
         if (headers != null) for (String value : headers.values()) refs.addAll(EnvVarResolver.findRefs(value));
+        if (oauth != null) {
+            Stream.of(oauth.clientId(), oauth.clientSecret(), oauth.issuerUri(), oauth.authorizationUri(),
+                    oauth.tokenUri()).filter(Objects::nonNull).map(EnvVarResolver::findRefs).forEach(refs::addAll);
+        }
         return refs;
     }
 
@@ -152,13 +165,13 @@ public interface McpClientPropertiesService<P> {
                     HttpConnectionParametersWithExtras.Sse params = objectMapper.readValue(parametersAsJson,
                             HttpConnectionParametersWithExtras.Sse.class);
                     yield collectHttpRefs(params.url(), params.sseEndpoint(),
-                            params.headers(), params.requiredEnv());
+                            params.headers(), params.requiredEnv(), params.oauth());
                 }
                 case STREAMABLE_HTTP -> {
                     HttpConnectionParametersWithExtras.StreamableHttp params = objectMapper.readValue(
                             parametersAsJson, HttpConnectionParametersWithExtras.StreamableHttp.class);
                     yield collectHttpRefs(params.url(), params.endpoint(),
-                            params.headers(), params.requiredEnv());
+                            params.headers(), params.requiredEnv(), params.oauth());
                 }
                 case STDIO -> {
                     JsonNode root = objectMapper.readTree(parametersAsJson);

@@ -25,10 +25,26 @@ public interface AgentRoundInterceptor {
 
     Map<String, Interception> intercept(List<ToolCall> calls, AgentTurn turn, Map<String, Object> toolContext);
 
-    record Interception(String response, UserMessage followUp) {
+    default boolean answersInApp() {
+        return false;
+    }
+
+    default boolean asks(ToolCall call, Map<String, Object> toolContext) {
+        return false;
+    }
+
+    record Interception(String response, UserMessage followUp, String refusal) {
+
+        public Interception(String response, UserMessage followUp) {
+            this(response, followUp, null);
+        }
 
         public static Interception of(String response) {
             return new Interception(response, null);
+        }
+
+        public static Interception refused(String response, String refusal) {
+            return new Interception(response, null, refusal);
         }
     }
 }

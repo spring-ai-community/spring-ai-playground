@@ -144,7 +144,7 @@ Every chunk of a Markdown document starts with the heading of its section. The r
 
 Open **Shipyard**: `bike-desk` is listed as **Running on :18283** with one tool, its endpoint and the connect snippets for each client.
 
-![The bike-desk page in Shipyard: Running on :18283, 1 tool, embedding qwen3-embedding:0.6b, v0.1.0, the endpoint http://localhost:18283/mcp and the Claude Code snippet claude mcp add --transport http bike-desk http://localhost:18283/mcp](../assets/images/tutorials/tutorial-21-shipyard.png)
+![The bike-desk page in Shipyard: Running on :18283, 1 tool, embedding qwen3-embedding:0.6b, v0.1.0, the endpoint http://localhost:18283/mcp, the Console row with Open console, and the Claude Code snippet claude mcp add --transport http bike-desk http://localhost:18283/mcp; cafe-desk is listed below it in the left rail](../assets/images/tutorials/tutorial-21-shipyard.png)
 *The server the AI shipped, on the same page as the ones you ship yourself.*
 
 ## 4. Ask the shipped server { #use }
@@ -181,7 +181,7 @@ A search tool returns the top excerpts for one query. When one question mixes to
 
 ## 5. Watch it { #watch }
 
-Open **Observability** and the **Safety** tab. **HITL decisions** reads 1, the run, at an approval rate of 100%.
+Open **Observability** and the **Safety** tab. The footer status line reads `1 HITL decisions` (your approval of the run), and the **HITL approval rate** card reads 100%.
 
 ![The Safety tab: HITL approval rate 100%, sandbox guard blocks 0, and the HITL decisions chart with server / approved 1](../assets/images/tutorials/tutorial-21-safety.png)
 *One decision: the docker command.*

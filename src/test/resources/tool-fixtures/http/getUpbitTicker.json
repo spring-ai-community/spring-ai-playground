@@ -1,0 +1,43 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.upbit\\.com/v1/ticker\\?markets=KRW-BTC%2CKRW-ETH$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "market": "KRW-BTC",
+          "trade_date": "20260513",
+          "trade_time": "051230",
+          "trade_price": 145230000.0,
+          "opening_price": 144100000.0,
+          "high_price": 146000000.0,
+          "low_price": 143500000.0,
+          "prev_closing_price": 144100000.0,
+          "change": "RISE",
+          "change_price": 1130000.0,
+          "change_rate": 0.0078417765,
+          "acc_trade_volume_24h": 2154.31482113,
+          "acc_trade_price_24h": 312450123456.78,
+          "timestamp": 1778649150123
+        },
+        {
+          "market": "KRW-ETH",
+          "trade_date": "20260513",
+          "trade_time": "051229",
+          "trade_price": 5123000.0,
+          "opening_price": 5150000.0,
+          "high_price": 5190000.0,
+          "low_price": 5080000.0,
+          "prev_closing_price": 5150000.0,
+          "change": "FALL",
+          "change_price": 27000.0,
+          "change_rate": 0.0052427184,
+          "acc_trade_volume_24h": 30215.4471,
+          "acc_trade_price_24h": 154823456789.12,
+          "timestamp": 1778649149876
+        }
+      ]
+    }
+  ]
+}

@@ -18,6 +18,7 @@ package org.springaicommunity.playground.webui.home;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
@@ -25,6 +26,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.router.RouterLink;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.ObservabilityTimeSeries;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer.RiskEvent;
@@ -34,9 +36,14 @@ import org.springaicommunity.playground.service.chat.ProviderReadinessService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService.ExternalServerSummary;
+import org.springaicommunity.playground.service.mcp.connect.AddToAiService;
 import org.springaicommunity.playground.service.mcp.risk.McpRiskEvents;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springaicommunity.playground.service.tool.ToolSpecService.BuiltinEnvSnapshot;
+import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.AddToAiButton;
+import org.springaicommunity.playground.webui.common.ExternalLinks;
+import org.springaicommunity.playground.webui.common.UiPalette;
 import org.springaicommunity.playground.webui.mcp.McpServerView;
 import org.springaicommunity.playground.webui.observability.ObservabilityView;
 import org.springaicommunity.playground.webui.tool.ToolStudioView;
@@ -50,14 +57,15 @@ import java.util.Map;
 class HomeSystemPanel extends Div {
 
     private static final List<RiskLevel> RISK_LEVELS = List.of(
-            new RiskLevel("L0", "verified", "#1D9E75"),
-            new RiskLevel("L1", "safe", "#639922"),
-            new RiskLevel("L2", "low", "#BA7517"),
-            new RiskLevel("L3", "moderate", "#D85A30"),
-            new RiskLevel("L4", "high", "#E24B4A"),
-            new RiskLevel("L5", "critical", "#A32D2D"));
+            new RiskLevel("L0", "verified", UiPalette.RISK_SCALE_L0),
+            new RiskLevel("L1", "safe", UiPalette.RISK_SCALE_L1),
+            new RiskLevel("L2", "low", UiPalette.RISK_SCALE_L2),
+            new RiskLevel("L3", "moderate", UiPalette.RISK_SCALE_L3),
+            new RiskLevel("L4", "high", UiPalette.RISK_SCALE_L4),
+            new RiskLevel("L5", "critical", UiPalette.RISK_SCALE_L5));
 
     private final Environment environment;
+    private final AddToAiService addToAiService;
     private final ToolSpecService toolSpecService;
     private final McpServerInfoService mcpServerInfoService;
     private final ObservabilityTimeSeries observabilityTimeSeries;
@@ -77,8 +85,10 @@ class HomeSystemPanel extends Div {
             McpServerInfoService mcpServerInfoService,
             ObservabilityTimeSeries observabilityTimeSeries,
             SystemMetricsSnapshot systemMetricsSnapshot,
-            McpRiskEventRingBuffer mcpRiskEventRingBuffer) {
+            McpRiskEventRingBuffer mcpRiskEventRingBuffer,
+            AddToAiService addToAiService) {
         this.environment = environment;
+        this.addToAiService = addToAiService;
         this.toolSpecService = toolSpecService;
         this.mcpServerInfoService = mcpServerInfoService;
         this.observabilityTimeSeries = observabilityTimeSeries;
@@ -87,13 +97,11 @@ class HomeSystemPanel extends Div {
         this.providerStatus = new HomeProviderStatus(readinessService);
 
         setWidthFull();
-        getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.85rem")
+        addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN, LumoUtility.BorderRadius.LARGE,
+                LumoUtility.BoxSizing.BORDER, LumoUtility.MinWidth.NONE);
+        getStyle().set("gap", "0.85rem")
                 .set("padding", "1.1rem 1.25rem")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("background-color", "var(--lumo-base-color)");
 
         this.envPill.addClickListener(e -> toggleEnvDetail());
@@ -119,43 +127,45 @@ class HomeSystemPanel extends Div {
 
     private Component buildHeader() {
         Div header = new Div();
-        header.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("align-items", "center")
-                .set("justify-content", "space-between")
+        header.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP, LumoUtility.AlignItems.CENTER);
+        header.getStyle().set("justify-content", "space-between")
                 .set("gap", "0.6rem");
 
         Div left = new Div();
-        left.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("align-items", "center")
-                .set("gap", "0.6rem");
+        left.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP, LumoUtility.AlignItems.CENTER);
+        left.getStyle().set("gap", "0.6rem");
         H3 title = new H3("System & Observability");
-        title.getStyle().set("margin", "0").set("font-size", "var(--lumo-font-size-m)");
-        left.add(title, buildServerPill(), buildBindPosture());
+        title.addClassNames(LumoUtility.Margin.NONE);
+        title.getStyle().set("font-size", "var(--lumo-font-size-m)");
+        left.add(title, buildServerPill());
+        if (this.addToAiService.offersBuiltInServer()) {
+            left.add(buildAddToAiButton());
+        }
+        left.add(buildBindPosture());
 
         RouterLink dashboards = new RouterLink("Open all 14 dashboards", ObservabilityView.class);
-        dashboards.getStyle()
-                .set("color", "var(--lumo-primary-text-color)")
-                .set("text-decoration", "none")
-                .set("font-size", "var(--lumo-font-size-s)");
+        dashboards.addClassNames(LumoUtility.TextColor.PRIMARY, LumoUtility.FontSize.SMALL);
+        dashboards.getStyle().set("text-decoration", "none");
 
         header.add(left, dashboards);
         return header;
+    }
+
+    private Component buildAddToAiButton() {
+        AddToAiButton button = new AddToAiButton(() -> this.addToAiService.builtInServer(
+                VaadinUtils.browserOrigin(), VaadinUtils.isDirectLocalBrowser()));
+        button.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY);
+        return button;
     }
 
     private Component buildServerPill() {
         String port = environment.getProperty("server.port", "8282");
         Div pill = pill("var(--lumo-success-color)");
         Span text = new Span("Built-in MCP server live");
-        text.getStyle().set("font-weight", "500");
+        text.addClassNames(LumoUtility.FontWeight.MEDIUM);
         Span addr = new Span(":" + port + "/mcp");
-        addr.getStyle()
-                .set("color", "var(--lumo-tertiary-text-color)")
-                .set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-xs)");
+        addr.addClassNames(LumoUtility.TextColor.TERTIARY, LumoUtility.FontSize.XSMALL);
+        addr.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)");
         pill.add(text, addr);
         return pill;
     }
@@ -204,10 +214,8 @@ class HomeSystemPanel extends Div {
         renderEnvPill(env);
         buildEnvDetail(env);
         body.removeAll();
-        body.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.85rem");
+        body.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        body.getStyle().set("gap", "0.85rem");
         body.add(buildReadinessChips(env), buildKpis(), buildRisk());
     }
 
@@ -242,23 +250,24 @@ class HomeSystemPanel extends Div {
 
     private Component chip(VaadinIcon icon, String label, String value, boolean warn, Runnable onClick) {
         Div chip = new Div();
-        chip.getStyle()
-                .set("display", "flex")
-                .set("align-items", "center")
-                .set("justify-content", "space-between")
+        chip.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.AlignItems.CENTER,
+                LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.FontSize.SMALL);
+        chip.getStyle().set("justify-content", "space-between")
                 .set("gap", "0.5rem")
                 .set("padding", "0.55rem 0.7rem")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("background-color", "var(--lumo-contrast-5pct)")
-                .set("cursor", "pointer")
-                .set("font-size", "var(--lumo-font-size-s)");
+                .set("cursor", "pointer");
 
         Div text = new Div();
-        text.getStyle().set("display", "flex").set("align-items", "center").set("gap", "0.4rem")
+        text.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        text.getStyle().set("gap", "0.4rem")
                 .set("min-width", "0");
         Icon ic = icon.create();
-        ic.getStyle().set("width", "var(--lumo-icon-size-s)").set("height", "var(--lumo-icon-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)").set("flex-shrink", "0");
+        ic.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.Flex.SHRINK_NONE);
+        ic.getStyle().set("width", "var(--lumo-icon-size-s)")
+                .set("height", "var(--lumo-icon-size-s)");
         Span name = new Span(label);
         name.getStyle().set("color", "var(--lumo-body-text-color)");
         Span val = new Span(value);
@@ -267,8 +276,9 @@ class HomeSystemPanel extends Div {
         text.add(ic, name, val);
 
         Icon chevron = VaadinIcon.CHEVRON_RIGHT.create();
-        chevron.getStyle().set("width", "var(--lumo-icon-size-s)").set("height", "var(--lumo-icon-size-s)")
-                .set("color", "var(--lumo-tertiary-text-color)").set("flex-shrink", "0");
+        chevron.addClassNames(LumoUtility.TextColor.TERTIARY, LumoUtility.Flex.SHRINK_NONE);
+        chevron.getStyle().set("width", "var(--lumo-icon-size-s)")
+                .set("height", "var(--lumo-icon-size-s)");
 
         chip.add(text, chevron);
         chip.addClickListener(e -> onClick.run());
@@ -336,13 +346,12 @@ class HomeSystemPanel extends Div {
     private void buildEnvDetail(BuiltinEnvSnapshot env) {
         envDetail.removeAll();
         envDetail.setVisible(envExpanded);
-        envDetail.getStyle()
-                .set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "0.6rem")
+        envDetail.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.BorderRadius.MEDIUM);
+        envDetail.getStyle().set("gap", "0.6rem")
                 .set("padding", "0.75rem 0.85rem")
-                .set("border", "1px solid var(--lumo-primary-color-50pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)");
+                .set("border", "1px solid var(--lumo-primary-color-50pct)");
 
         envDetail.add(buildEnvNote());
         if (!env.missingVars().isEmpty()) {
@@ -360,13 +369,12 @@ class HomeSystemPanel extends Div {
 
     private Component buildEnvNote() {
         Div row = new Div();
-        row.getStyle()
-                .set("display", "flex")
+        row.addClassNames(LumoUtility.BorderRadius.SMALL);
+        row.getStyle().set("display", "flex")
                 .set("flex-wrap", "wrap")
                 .set("align-items", "center")
                 .set("gap", "0.6rem")
                 .set("padding", "0.5rem 0.6rem")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("background-color", "var(--lumo-primary-color-10pct)");
 
         Span text = new Span(
@@ -374,28 +382,26 @@ class HomeSystemPanel extends Div {
                         + "Local Pass while the variable is unset, so they are not exposed on the built-in "
                         + "MCP server and can't be called from chat. Set the variable in the launcher or "
                         + "export it before starting the app. Keys are not entered here.");
-        text.getStyle()
-                .set("flex", "1 1 260px")
+        text.addClassNames(LumoUtility.FontSize.XSMALL);
+        text.getStyle().set("flex", "1 1 260px")
                 .set("min-width", "0")
-                .set("font-size", "var(--lumo-font-size-xs)")
                 .set("color", "var(--lumo-secondary-text-color)")
                 .set("line-height", "1.5");
 
         Anchor action = new Anchor(
-                "https://spring-ai-community.github.io/spring-ai-playground/getting-started/",
+                ExternalLinks.DOCS_GETTING_STARTED,
                 "Environment variables guide ›");
         action.setTarget("_blank");
         action.getElement().setAttribute("rel", "noopener");
-        action.getStyle()
-                .set("flex", "0 0 auto")
-                .set("white-space", "nowrap")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("font-weight", "600")
-                .set("color", "var(--lumo-primary-text-color)")
+        action.addClassNames(LumoUtility.Whitespace.NOWRAP,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextColor.PRIMARY,
+                LumoUtility.BorderRadius.SMALL);
+        action.getStyle().set("flex", "0 0 auto")
                 .set("text-decoration", "none")
                 .set("padding", "0.3rem 0.6rem")
                 .set("border", "1px solid var(--lumo-primary-color-50pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("background-color", "var(--lumo-base-color)");
         HomeUi.launcherActionOrDocs(action, "env-card", "Open Environment Variables ›");
 
@@ -443,21 +449,20 @@ class HomeSystemPanel extends Div {
                 .set("min-width", "0");
 
         Div head = new Div();
-        head.getStyle().set("display", "flex").set("align-items", "center").set("gap", "0.35rem")
-                .set("min-width", "0");
+        head.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER, LumoUtility.MinWidth.NONE);
+        head.getStyle().set("gap", "0.35rem");
         Div dot = new Div();
         dot.getStyle().set("width", "7px").set("height", "7px").set("border-radius", "50%")
                 .set("background-color", missing
                         ? "var(--lumo-warning-color)" : "var(--lumo-success-color)")
                 .set("flex-shrink", "0");
         Span name = new Span(envVar);
-        name.getStyle()
-                .set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("font-weight", "600")
-                .set("overflow", "hidden")
-                .set("text-overflow", "ellipsis")
-                .set("white-space", "nowrap");
+        name.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP);
+        name.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
+                .set("font-weight", "600");
         name.getElement().setAttribute("title", envVar);
         Span state = new Span(missing ? "not set" : "set");
         state.getStyle()
@@ -471,12 +476,11 @@ class HomeSystemPanel extends Div {
 
         String toolNames = String.join(", ", tools);
         Span uses = new Span((missing ? "blocks " : "used by ") + toolNames);
-        uses.getStyle()
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("overflow", "hidden")
-                .set("text-overflow", "ellipsis")
-                .set("white-space", "nowrap");
+        uses.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Overflow.HIDDEN,
+                LumoUtility.TextOverflow.ELLIPSIS,
+                LumoUtility.Whitespace.NOWRAP);
         uses.getElement().setAttribute("title", toolNames);
 
         card.add(head, uses);
@@ -485,8 +489,8 @@ class HomeSystemPanel extends Div {
 
 
     private Component buildKpis() {
-        ObservabilityTimeSeries.Series s = observabilityTimeSeries.compute(Window.LAST_30M);
-        long toolCalls = Arrays.stream(s.toolCalls()).sum();
+        ObservabilityTimeSeries.Series series = observabilityTimeSeries.compute(Window.LAST_30M);
+        long toolCalls = Arrays.stream(series.toolCalls()).sum();
 
         Div grid = new Div();
         grid.getStyle()
@@ -494,26 +498,25 @@ class HomeSystemPanel extends Div {
                 .set("grid-template-columns", "repeat(auto-fit, minmax(110px, 1fr))")
                 .set("gap", "0.55rem");
         grid.add(
-                kpi("Calls", compact(s.totalCalls())),
-                kpi("Tokens", compact(s.totalTokens())),
+                kpi("Calls", compact(series.totalCalls())),
+                kpi("Tokens", compact(series.totalTokens())),
                 kpi("Tool calls", compact(toolCalls)),
-                kpi("p95 latency", latency(s.overallP95LatencyMs())));
+                kpi("p95 latency", latency(series.overallP95LatencyMs())));
         return grid;
     }
 
     private static Component kpi(String label, String value) {
         Div tile = new Div();
-        tile.getStyle()
-                .set("background-color", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
+        tile.addClassNames(LumoUtility.BorderRadius.MEDIUM);
+        tile.getStyle().set("background-color", "var(--lumo-contrast-5pct)")
                 .set("padding", "0.6rem 0.75rem");
-        Span l = new Span(label);
-        l.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)");
-        Span v = new Span(value);
-        v.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-xl)")
-                .set("font-weight", "600");
-        tile.add(l, v);
+        Span labelSpan = new Span(label);
+        labelSpan.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY);
+        Span valueSpan = new Span(value);
+        valueSpan.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontWeight.SEMIBOLD);
+        valueSpan.getStyle().set("font-size", "var(--lumo-font-size-xl)");
+        tile.add(labelSpan, valueSpan);
         return tile;
     }
 
@@ -521,7 +524,7 @@ class HomeSystemPanel extends Div {
     private Component buildRisk() {
         SystemMetricsSnapshot.Snapshot snap = systemMetricsSnapshot.capture();
         Map<String, Long> byLevel = snap.mcpToolRiskByLevel;
-        long totalRisk = RISK_LEVELS.stream().mapToLong(r -> byLevel.getOrDefault(r.key(), 0L)).sum();
+        long totalRisk = RISK_LEVELS.stream().mapToLong(level -> byLevel.getOrDefault(level.key(), 0L)).sum();
 
         long signals = snap.mcpRiskSignalByType.values().stream().mapToLong(Long::longValue).sum();
         long tamper = snap.mcpRiskSignalByType.getOrDefault(McpRiskEvents.Types.HASH_LEDGER_MISMATCH, 0L);
@@ -531,23 +534,24 @@ class HomeSystemPanel extends Div {
                 : Math.round(approved * 100.0 / hitlTotal) + "% HITL approved (both gates)";
 
         Div section = new Div();
-        section.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "0.5rem");
+        section.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexDirection.COLUMN);
+        section.getStyle().set("gap", "0.5rem");
 
         Div headerRow = new Div();
-        headerRow.getStyle().set("display", "flex").set("flex-wrap", "wrap")
-                .set("align-items", "center").set("justify-content", "space-between").set("gap", "0.5rem");
+        headerRow.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP, LumoUtility.AlignItems.CENTER);
+        headerRow.getStyle().set("justify-content", "space-between")
+                .set("gap", "0.5rem");
         Span title = new Span("Risk distribution · " + totalRisk + " tool calls");
-        title.getStyle().set("font-weight", "500").set("font-size", "var(--lumo-font-size-s)");
+        title.addClassNames(LumoUtility.FontWeight.MEDIUM);
+        title.getStyle().set("font-size", "var(--lumo-font-size-s)");
         Span meta = new Span(signals + " signals · " + hitlRate + " · " + tamper + " tamper");
-        meta.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        meta.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
         headerRow.add(title, meta);
         section.add(headerRow);
 
         if (totalRisk == 0) {
             Span empty = new Span("No tool risk recorded yet - run a tool from chat to populate.");
-            empty.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-tertiary-text-color)");
+            empty.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.TERTIARY);
             section.add(empty);
         } else {
             section.add(buildRiskBar(byLevel, totalRisk), buildRiskLegend(byLevel));
@@ -557,25 +561,21 @@ class HomeSystemPanel extends Div {
         if (last != null) {
             Span lastLine = new Span("Last risk event · " + last.summary()
                     + " · " + HomeUi.relativeTime(last.epochMs()));
-            lastLine.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)");
+            lastLine.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
             section.add(lastLine);
         }
 
         Span scope = new Span("Defense-in-depth for the local build-and-vet loop, not adversarial isolation.");
-        scope.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-tertiary-text-color)");
+        scope.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.TERTIARY);
         section.add(scope);
         return section;
     }
 
     private Component buildRiskBar(Map<String, Long> byLevel, long total) {
         Div bar = new Div();
-        bar.getStyle()
-                .set("display", "flex")
-                .set("height", "11px")
+        bar.addClassNames(LumoUtility.Display.FLEX, LumoUtility.Overflow.HIDDEN);
+        bar.getStyle().set("height", "11px")
                 .set("border-radius", "6px")
-                .set("overflow", "hidden")
                 .set("border", "1px solid var(--lumo-contrast-10pct)");
         for (RiskLevel level : RISK_LEVELS) {
             long count = byLevel.getOrDefault(level.key(), 0L);
@@ -591,16 +591,16 @@ class HomeSystemPanel extends Div {
 
     private Component buildRiskLegend(Map<String, Long> byLevel) {
         Div legend = new Div();
-        legend.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("gap", "0.4rem 0.9rem");
+        legend.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP);
+        legend.getStyle().set("gap", "0.4rem 0.9rem");
         for (RiskLevel level : RISK_LEVELS) {
             long count = byLevel.getOrDefault(level.key(), 0L);
             Div item = new Div();
-            item.getStyle().set("display", "inline-flex").set("align-items", "center").set("gap", "0.3rem")
-                    .set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)");
+            item.addClassNames(LumoUtility.AlignItems.CENTER,
+                    LumoUtility.FontSize.XSMALL,
+                    LumoUtility.TextColor.SECONDARY);
+            item.getStyle().set("display", "inline-flex")
+                    .set("gap", "0.3rem");
             Div dot = new Div();
             dot.getStyle().set("width", "8px").set("height", "8px").set("border-radius", "2px")
                     .set("background-color", level.color());
@@ -618,18 +618,17 @@ class HomeSystemPanel extends Div {
 
     private static Div pill(String dotColor) {
         Div pill = new Div();
-        pill.getStyle()
-                .set("display", "inline-flex")
-                .set("flex-wrap", "wrap")
+        pill.addClassNames(LumoUtility.FlexWrap.WRAP,
+                LumoUtility.AlignItems.CENTER,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY);
+        pill.getStyle().set("display", "inline-flex")
                 .set("max-width", "100%")
-                .set("align-items", "center")
                 .set("gap", "0.45rem")
                 .set("padding", "0.3rem 0.7rem")
                 .set("border-radius", "999px")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("background-color", "var(--lumo-base-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)");
+                .set("background-color", "var(--lumo-base-color)");
         Div dot = new Div();
         dot.getStyle().set("width", "7px").set("height", "7px").set("border-radius", "50%")
                 .set("background-color", dotColor).set("flex-shrink", "0");
@@ -637,10 +636,10 @@ class HomeSystemPanel extends Div {
         return pill;
     }
 
-    private static String compact(long n) {
-        if (n < 1000) return Long.toString(n);
-        if (n < 1_000_000) return String.format(Locale.ROOT, "%.1fk", n / 1000.0);
-        return String.format(Locale.ROOT, "%.1fM", n / 1_000_000.0);
+    private static String compact(long count) {
+        if (count < 1000) return Long.toString(count);
+        if (count < 1_000_000) return String.format(Locale.ROOT, "%.1fk", count / 1000.0);
+        return String.format(Locale.ROOT, "%.1fM", count / 1_000_000.0);
     }
 
     private static String latency(double ms) {

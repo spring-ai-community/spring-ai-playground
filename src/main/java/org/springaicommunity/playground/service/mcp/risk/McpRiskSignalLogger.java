@@ -20,27 +20,33 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer.RiskEvent;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.mcp.risk.McpRiskEvents.Types;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Component
 public class McpRiskSignalLogger implements McpRiskSignalSink {
 
-    public static final String COUNTER = "saip.risk.signal";
-
     private static final Logger logger = LoggerFactory.getLogger(McpRiskSignalLogger.class);
+    private static final Set<String> COMPUTED_TYPES = Set.of(Types.SERVER_RISK_COMPUTED,
+            Types.TOOL_PUBLISH_RISK_COMPUTED, Types.FLOOR_OVERRIDE_TRIGGERED, Types.POISONING_HIT);
 
     private final MeterRegistry meterRegistry;
     private final McpRiskEventRingBuffer eventBuffer;
     private final Set<String> seenComputedSignals = ConcurrentHashMap.newKeySet();
+    private final Set<String> journaledComputedSignals;
 
     public McpRiskSignalLogger(MeterRegistry meterRegistry, McpRiskEventRingBuffer eventBuffer) {
         this.meterRegistry = meterRegistry;
         this.eventBuffer = eventBuffer;
+        this.journaledComputedSignals = eventBuffer.snapshot().stream()
+                .filter(event -> COMPUTED_TYPES.contains(event.type()))
+                .map(event -> journalKey(event.type(), event.summary())).collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -130,10 +136,16 @@ public class McpRiskSignalLogger implements McpRiskSignalSink {
     }
 
     private void count(String type) {
-        this.meterRegistry.counter(COUNTER, "type", type).increment();
+        this.meterRegistry.counter(PlaygroundConventions.RISK_SIGNAL, PlaygroundConventions.RISK_SIGNAL_TYPE,
+                type).increment();
+    }
+
+    private static String journalKey(String type, String summary) {
+        return type + '|' + summary;
     }
 
     private void record(Instant at, String type, String severity, String summary) {
+        if (this.journaledComputedSignals.contains(journalKey(type, summary))) return;
         this.eventBuffer.record(new RiskEvent(
                 at == null ? 0L : at.toEpochMilli(), type, severity, summary));
     }

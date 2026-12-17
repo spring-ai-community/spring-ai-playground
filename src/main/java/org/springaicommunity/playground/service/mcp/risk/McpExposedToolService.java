@@ -110,6 +110,15 @@ public class McpExposedToolService {
                 .toList();
     }
 
+    private Optional<List<McpSchema.Tool>> listedTools(McpServerInfo server) {
+        try {
+            return this.clientService.getToolListAsOpt(server);
+        } catch (RuntimeException e) {
+            logger.debug("MCP server {} did not list its tools: {}", server.serverName(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
     private void assertMembersWithinCap(List<McpComposition.Member> members, RiskLevel cap) {
         Map<String, McpServerInfo> serversByName = this.serverInfoService.read().stream()
                 .collect(Collectors.toMap(McpServerInfo::serverName, Function.identity(),
@@ -119,7 +128,7 @@ public class McpExposedToolService {
             McpServerInfo server = serversByName.get(member.serverId());
             if (server == null || !this.clientService.isConnecting(server)) continue;
             Optional<McpSchema.Tool> tool = toolsByServer
-                    .computeIfAbsent(member.serverId(), serverName -> this.clientService.getToolListAsOpt(server))
+                    .computeIfAbsent(member.serverId(), serverName -> listedTools(server))
                     .stream().flatMap(List::stream)
                     .filter(candidate -> member.toolName().equals(candidate.name()))
                     .findFirst();
@@ -172,8 +181,9 @@ public class McpExposedToolService {
         Set<String> desired = Arrays.stream(wrapped)
                 .map(callback -> callback.getToolDefinition().name())
                 .collect(Collectors.toSet());
+        Set<String> keptWhileUnlisted = aliasesOfUnlistedUpstreams(exposed);
         this.toolSpecService.getExternalMcpToolNames().stream()
-                .filter(name -> needsRemoval(name, desired, hitlByName))
+                .filter(name -> needsRemoval(name, desired, keptWhileUnlisted, hitlByName))
                 .forEach(this.toolSpecService::removeExternalMcpTool);
         Set<String> current = this.toolSpecService.getExternalMcpToolNames();
         Arrays.stream(wrapped)
@@ -181,11 +191,21 @@ public class McpExposedToolService {
                 .forEach(callback -> this.toolSpecService.addExternalMcpTool(callback,
                         hitlByName.getOrDefault(callback.getToolDefinition().name(), false)));
         this.toolSpecService.refreshDefaultMcpTool();
-        logger.info("Exposed-tool sync complete: exposedToolCount={}", desired.size());
+        logger.info("Exposed-tool sync complete: exposedToolCount={}",
+                this.toolSpecService.getExternalMcpToolNames().size());
     }
 
-    private boolean needsRemoval(String name, Set<String> desired, Map<String, Boolean> hitlByName) {
-        if (!desired.contains(name)) return true;
+    private Set<String> aliasesOfUnlistedUpstreams(Optional<McpComposition> exposed) {
+        return exposed.map(McpComposition::members).orElseGet(List::of).stream()
+                .filter(member -> this.serverInfoService.findByServerName(member.serverId())
+                        .filter(this.clientService::leavesToolsOut).isPresent())
+                .map(McpComposition.Member::exposedAlias)
+                .collect(Collectors.toSet());
+    }
+
+    private boolean needsRemoval(String name, Set<String> desired, Set<String> keptWhileUnlisted,
+            Map<String, Boolean> hitlByName) {
+        if (!desired.contains(name) && !keptWhileUnlisted.contains(name)) return true;
         boolean registeredHitl = this.toolSpecService.humanInTheLoopFor(name) != null;
         return registeredHitl != hitlByName.getOrDefault(name, false);
     }

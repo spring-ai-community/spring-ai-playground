@@ -1,0 +1,57 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://www\\.kobis\\.or\\.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList\\.json\\?key=[^&]+&targetDt=20260512$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "boxOfficeResult": {
+          "boxofficeType": "일별 박스오피스",
+          "showRange": "20260512~20260512",
+          "dailyBoxOfficeList": [
+            {
+              "rnum": "1",
+              "rank": "1",
+              "rankInten": "0",
+              "rankOldAndNew": "OLD",
+              "movieCd": "20251234",
+              "movieNm": "하이재킹 2",
+              "openDt": "2026-04-29",
+              "salesAmt": "1182034500",
+              "salesShare": "38.4",
+              "salesInten": "-102345000",
+              "salesChange": "-8",
+              "salesAcc": "24512033400",
+              "audiCnt": "121034",
+              "audiInten": "-9876",
+              "audiChange": "-7.5",
+              "audiAcc": "2512034",
+              "scrnCnt": "1320",
+              "showCnt": "5421"
+            },
+            {
+              "rnum": "2",
+              "rank": "2",
+              "rankInten": "0",
+              "rankOldAndNew": "NEW",
+              "movieCd": "20255678",
+              "movieNm": "어느 봄날",
+              "openDt": "2026-05-12",
+              "salesAmt": "702110000",
+              "salesShare": "22.8",
+              "salesInten": "702110000",
+              "salesChange": "100",
+              "salesAcc": "702110000",
+              "audiCnt": "73021",
+              "audiInten": "73021",
+              "audiChange": "100",
+              "audiAcc": "73021",
+              "scrnCnt": "980",
+              "showCnt": "3870"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -36,6 +36,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.ApprovalConfirmation;
 import org.springaicommunity.playground.webui.VaadinUtils;
@@ -55,6 +56,11 @@ public final class InspectorHelpers {
         Map<String, Object> schema = form.requestedSchema();
         if (schema == null || schema.isEmpty() || ApprovalConfirmation.matches(schema)) return true;
         return !(schema.get("properties") instanceof Map<?, ?> properties) || properties.isEmpty();
+    }
+
+    public static String promptHeadline(McpSchema.ElicitRequest request) {
+        return (request instanceof McpSchema.ElicitUrlRequest ? "Link to open: " : "Approval needed: ")
+                + request.message();
     }
 
     public static McpSchema.ElicitResult acceptance(McpSchema.ElicitRequest request) {
@@ -169,13 +175,12 @@ public final class InspectorHelpers {
 
     public static Component simpleSectionLabel(String text) {
         Span label = new Span(text);
-        label.getStyle()
-                .set("font-size", "0.72em")
-                .set("font-weight", "600")
+        label.addClassNames(LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextTransform.UPPERCASE,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Display.BLOCK);
+        label.getStyle().set("font-size", "0.72em")
                 .set("letter-spacing", "0.06em")
-                .set("text-transform", "uppercase")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("display", "block")
                 .set("margin", "0.4em 0 0.2em");
         return label;
     }
@@ -194,23 +199,20 @@ public final class InspectorHelpers {
                 .set("color", badgeColor);
 
         Span elapsed = new Span(elapsedMs + " ms");
-        elapsed.getStyle()
-                .set("font-family", "var(--lumo-font-family-monospace)")
-                .set("font-size", "0.85em")
-                .set("color", "var(--lumo-secondary-text-color)");
+        elapsed.addClassNames(LumoUtility.TextColor.SECONDARY);
+        elapsed.getStyle().set("font-family", "var(--lumo-font-family-monospace)")
+                .set("font-size", "0.85em");
 
         Span nameSpan = new Span(name == null ? "" : name);
-        nameSpan.getStyle()
-                .set("font-family", "var(--lumo-font-family-monospace)")
+        nameSpan.addClassNames(LumoUtility.TextColor.BODY);
+        nameSpan.getStyle().set("font-family", "var(--lumo-font-family-monospace)")
                 .set("font-size", "0.85em")
-                .set("color", "var(--lumo-body-text-color)")
                 .set("word-break", "break-all");
 
         Span timestamp = new Span(now());
-        timestamp.getStyle()
-                .set("font-family", "var(--lumo-font-family-monospace)")
+        timestamp.addClassNames(LumoUtility.TextColor.SECONDARY);
+        timestamp.getStyle().set("font-family", "var(--lumo-font-family-monospace)")
                 .set("font-size", "0.8em")
-                .set("color", "var(--lumo-secondary-text-color)")
                 .set("margin-left", "auto");
 
         HorizontalLayout row = new HorizontalLayout(badge, nameSpan, elapsed, timestamp);
@@ -432,7 +434,9 @@ public final class InspectorHelpers {
     public static Component imageBlock(McpSchema.ImageContent image) {
         String mime = image.mimeType() == null ? "image/png" : image.mimeType();
         Image img = new Image("data:" + mime + ";base64," + image.data(), "tool result image");
-        img.getStyle().set("max-width", "100%").set("max-height", "20em").set("display", "block");
+        img.addClassNames(LumoUtility.Display.BLOCK);
+        img.getStyle().set("max-width", "100%")
+                .set("max-height", "20em");
 
         Div container = new Div(img);
         container.getStyle()
@@ -458,14 +462,13 @@ public final class InspectorHelpers {
             String mime = blob.mimeType() == null ? "application/octet-stream" : blob.mimeType();
             String label = "Binary resource (" + mime + ", " + blob.blob().length() + " base64 chars)";
             Span msg = new Span(label);
-            msg.getStyle()
-                    .set("color", "var(--lumo-secondary-text-color)")
+            msg.addClassNames(LumoUtility.BorderRadius.SMALL);
+            msg.getStyle().set("color", "var(--lumo-secondary-text-color)")
                     .set("font-family", "var(--lumo-font-family-monospace)")
                     .set("font-size", "0.85em")
                     .set("display", "block")
                     .set("padding", "0.6em 0.8em")
-                    .set("background-color", "var(--lumo-contrast-5pct)")
-                    .set("border-radius", "var(--lumo-border-radius-s)");
+                    .set("background-color", "var(--lumo-contrast-5pct)");
             return msg;
         }
         return codeBlock(String.valueOf(content), false);
@@ -473,15 +476,14 @@ public final class InspectorHelpers {
 
     public static Component buildPromptMessageBlock(McpSchema.PromptMessage msg) {
         Span roleBadge = new Span(msg.role() == null ? "?" : msg.role().name().toLowerCase());
-        roleBadge.getStyle()
-                .set("font-size", "0.7em")
-                .set("font-weight", "600")
-                .set("text-transform", "uppercase")
+        roleBadge.addClassNames(LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.TextTransform.UPPERCASE,
+                LumoUtility.TextColor.PRIMARY);
+        roleBadge.getStyle().set("font-size", "0.7em")
                 .set("letter-spacing", "0.05em")
                 .set("padding", "0.15em 0.6em")
                 .set("border-radius", "999px")
                 .set("background-color", "var(--lumo-primary-color-10pct)")
-                .set("color", "var(--lumo-primary-text-color)")
                 .set("margin-right", "0.6em");
 
         Component contentBlock = buildContentBlock(msg.content());
@@ -503,17 +505,14 @@ public final class InspectorHelpers {
 
     public static Component sectionHeader(String text, int count) {
         Span title = new Span(text);
-        title.getStyle()
-                .set("font-size", "0.8em")
+        title.addClassNames(LumoUtility.TextTransform.UPPERCASE, LumoUtility.TextColor.SECONDARY);
+        title.getStyle().set("font-size", "0.8em")
                 .set("font-weight", "700")
-                .set("letter-spacing", "0.06em")
-                .set("text-transform", "uppercase")
-                .set("color", "var(--lumo-secondary-text-color)");
+                .set("letter-spacing", "0.06em");
         Span counter = new Span(String.valueOf(count));
-        counter.getStyle()
-                .set("font-family", "var(--lumo-font-family-monospace)")
+        counter.addClassNames(LumoUtility.TextColor.SECONDARY);
+        counter.getStyle().set("font-family", "var(--lumo-font-family-monospace)")
                 .set("font-size", "0.8em")
-                .set("color", "var(--lumo-secondary-text-color)")
                 .set("margin-left", "0.6em");
         HorizontalLayout row = new HorizontalLayout(title, counter);
         row.setPadding(false);

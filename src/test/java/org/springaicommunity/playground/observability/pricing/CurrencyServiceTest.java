@@ -109,11 +109,13 @@ class CurrencyServiceTest {
     }
 
     @Test
-    void convertFromUsdUsesActiveRateAtScaleFour() {
+    void convertFromUsdKeepsSixDecimals() {
         CurrencyService service = newInitializedService();
         service.setActiveCurrency("KRW");
         service.upsertRate(new CurrencyRate("KRW", "₩", new BigDecimal("1380")));
         assertThat(service.convertFromUsd(new BigDecimal("2"))).isEqualByComparingTo(new BigDecimal("2760.0000"));
+        service.setActiveCurrency("USD");
+        assertThat(service.convertFromUsd(new BigDecimal("0.00072"))).isEqualByComparingTo(new BigDecimal("0.00072"));
         assertThat(service.convertFromUsd(null)).isEqualByComparingTo(BigDecimal.ZERO);
     }
 

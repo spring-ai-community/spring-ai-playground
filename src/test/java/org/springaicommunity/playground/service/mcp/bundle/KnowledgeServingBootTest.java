@@ -51,7 +51,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = { "vaadin.productionMode=true", "spring.ai.model.chat=none",
+        properties = { "server.address=127.0.0.1", "vaadin.productionMode=true", "spring.ai.model.chat=none",
                 "spring.ai.model.embedding=ollama", "spring.ai.ollama.embedding.options.model=test-embed",
                 "spring.ai.playground.persistence=true", "spring.ai.mcp.server.protocol=STREAMABLE" })
 class KnowledgeServingBootTest {

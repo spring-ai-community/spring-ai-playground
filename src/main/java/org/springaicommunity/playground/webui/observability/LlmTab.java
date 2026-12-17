@@ -18,6 +18,7 @@ package org.springaicommunity.playground.webui.observability;
 import com.vaadin.flow.component.html.Div;
 import org.springaicommunity.playground.observability.ObservabilityTimeSeries;
 import org.springaicommunity.playground.observability.Window;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot.TimerSummary;
 import org.springaicommunity.playground.webui.observability.components.BaseDashboardTab;
@@ -85,8 +86,9 @@ public class LlmTab extends BaseDashboardTab {
                         "Trace count grouped by provider (gen_ai.system span attribute).",
                         providerDonut),
                 DashboardLayout.chartCard("Provider HTTP requests by host",
-                        "from http.client.requests — outbound provider HTTP",
-                        "http.client.requests Timer count by client.name. Visible only when an outbound HTTP provider is in use (OpenAI, Anthropic, …); Ollama-local is in-process.",
+                        "from http.client.request.duration - outbound provider HTTP",
+                        "http.client.request.duration count by server.address: Ollama, OpenAI and any other "
+                                + "provider reached over HTTP.",
                         providerHttpBar)
         );
 
@@ -114,16 +116,16 @@ public class LlmTab extends BaseDashboardTab {
 
         SystemMetricsSnapshot.Snapshot sys = systemMetrics.capture();
         setTimerCard(ttftCard, sys.genAiTtft,
-                "gen_ai.client.operation.time_to_first_chunk — streaming only, provider-dependent");
+                "gen_ai.client.inference.time_to_first_chunk: streaming calls only");
         setTimerCard(perChunkCard, sys.genAiPerChunk,
-                "gen_ai.client.operation.time_per_output_chunk — streaming, provider-dependent");
+                "gen_ai.client.inference.time_per_output_chunk: streaming calls only");
         setTimerCard(embeddingCard, sys.genAiEmbeddingDuration,
-                "gen_ai.embedding.client.operation");
+                SemanticConventions.GEN_AI_EMBEDDINGS_DURATION);
         setTimerCard(imageCard, sys.genAiImageDuration,
-                "gen_ai.image.client.operation");
+                "gen_ai.client.operation.duration (image and other operations)");
 
         List<LineSeries> callsSeries = new ArrayList<>();
-        String[] palette = ChartCanvas.DEFAULT_PALETTE;
+        String[] palette = DashboardPalette.SERIES;
         int idx = 0;
         List<Map.Entry<String, long[]>> entries = new ArrayList<>(s.callsByModelBuckets().entrySet());
         entries.sort((a, b) -> Long.compare(
@@ -146,7 +148,7 @@ public class LlmTab extends BaseDashboardTab {
                 "Output", DashboardData.toDouble(s.outTokens()), DashboardPalette.SUCCESS);
 
         tokensByModelChart.horizontalBarChart(new LinkedHashMap<>(s.totalTokensByModel()), DashboardPalette.PRIMARY, 8);
-        providerDonut.donutChart(new LinkedHashMap<>(s.totalCallsByProvider()), ChartCanvas.DEFAULT_PALETTE);
+        providerDonut.donutChart(new LinkedHashMap<>(s.totalCallsByProvider()), DashboardPalette.SERIES);
 
         Map<String, Long> httpByHost = new LinkedHashMap<>();
         sys.httpClientByHost.forEach((host, hs) -> httpByHost.put(host, hs.count));

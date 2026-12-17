@@ -102,8 +102,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.notion.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["NOTION_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://api.notion.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.notion.com", "scopes": []}
     }],
     "docsUrl": "https://developers.notion.com/guides/mcp/overview",
     "trustSignals": ["vendor-official"],
@@ -176,6 +175,26 @@
     "docsAdequate": true
   },
   {
+    "id": "Dropbox",
+    "displayName": "Dropbox",
+    "category": "STORAGE",
+    "tags": ["global", "beta"],
+    "tier": 1,
+    "vendor": "Dropbox",
+    "vendorOfficial": true,
+    "description": "Browse, search, read, and organise Dropbox files and folders, manage shared links and file requests, restore earlier versions, and send Dropbox Sign signature requests. Dropbox's official remote MCP (beta), the same Dropbox connection ChatGPT ships built in.\n\nDocs: https://help.dropbox.com/integrations/connect-dropbox-mcp-server",
+    "stability": "BETA",
+    "transports": [  {
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://mcp.dropbox.com/mcp",
+      "auth": "OAUTH",
+      "oauthDefaults": {"issuerUri": "https://www.dropbox.com", "scopes": []}
+    }],
+    "docsUrl": "https://help.dropbox.com/integrations/connect-dropbox-mcp-server",
+    "trustSignals": ["vendor-official"],
+    "docsAdequate": true
+  },
+  {
     "id": "Slack",
     "displayName": "Slack",
     "category": "COMMUNICATION",
@@ -234,8 +253,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.linear.app/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["LINEAR_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://linear.app", "scopes": ["read", "write"]}
+      "oauthDefaults": {"issuerUri": "https://mcp.linear.app", "scopes": ["read", "write"]}
     }],
     "docsUrl": "https://linear.app/docs/mcp",
     "trustSignals": ["vendor-official"],
@@ -256,8 +274,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.atlassian.com/v1/mcp/authv2",
       "auth": "OAUTH",
-      "requiredEnv": ["ATLASSIAN_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://auth.atlassian.com", "scopes": ["read:jira-work", "write:jira-work", "read:confluence-content.all"]}
+      "oauthDefaults": {"issuerUri": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3", "scopes": []}
     }],
     "docsUrl": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/",
     "trustSignals": ["vendor-official"],
@@ -271,7 +288,7 @@
     "tier": 1,
     "vendor": "GitHub",
     "vendorOfficial": true,
-    "description": "Search and manage GitHub repositories, issues, pull requests, code reviews, and Actions. Sign in via OAuth Device Flow or pass a personal access token (GITHUB_PERSONAL_ACCESS_TOKEN).\n\nDocs: https://github.com/github/github-mcp-server",
+    "description": "Search and manage GitHub repositories, issues, pull requests, code reviews, and Actions. Sign in with OAuth or pass a personal access token (GITHUB_PERSONAL_ACCESS_TOKEN).\n\nDocs: https://github.com/github/github-mcp-server",
     "stability": "GA",
     "tenantIdRequired": false,
     "transports": [  {
@@ -313,15 +330,14 @@
     "tier": 1,
     "vendor": "Sentry",
     "vendorOfficial": true,
-    "description": "Investigate Sentry issues and events across projects, query alert rules, releases, and performance data. OAuth with device-code flow.\n\nDocs: https://docs.sentry.io/product/sentry-mcp/",
+    "description": "Investigate Sentry issues and events across projects, query alert rules, releases, and performance data. OAuth with automatic client registration.\n\nDocs: https://docs.sentry.io/product/sentry-mcp/",
     "stability": "GA",
     "tenantIdRequired": false,
     "transports": [  {
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.sentry.dev/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["SENTRY_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://sentry.io", "scopes": ["org:read", "project:read", "event:read"]}
+      "oauthDefaults": {"issuerUri": "https://mcp.sentry.dev", "scopes": []}
     }],
     "docsUrl": "https://docs.sentry.io/product/sentry-mcp/",
     "trustSignals": ["vendor-official"],
@@ -401,16 +417,36 @@
     "tier": 2,
     "vendor": "Asana",
     "vendorOfficial": true,
-    "description": "Manage Asana tasks, projects, sections, and custom fields across workspaces. Asana's official OAuth MCP (SSE transport).\n\nDocs: https://developers.asana.com/docs/mcp",
+    "description": "Manage Asana tasks, projects, sections, and custom fields across workspaces. Asana's official OAuth MCP (V2).\n\nDocs: https://developers.asana.com/docs/mcp",
     "stability": "GA",
     "transports": [  {
-      "type": "SSE",
+      "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.asana.com/v2/mcp",
       "auth": "OAUTH",
       "requiredEnv": ["ASANA_OAUTH_CLIENT_ID"],
       "oauthDefaults": {"issuerUri": "https://app.asana.com", "scopes": []}
     }],
     "docsUrl": "https://developers.asana.com/docs/mcp",
+    "trustSignals": ["vendor-official"],
+    "docsAdequate": true
+  },
+  {
+    "id": "Monday",
+    "displayName": "monday.com",
+    "category": "PROJECT_MGMT",
+    "tags": ["global"],
+    "tier": 2,
+    "vendor": "monday.com",
+    "vendorOfficial": true,
+    "description": "Read and update monday.com boards, items, columns, and updates across your workspaces. monday.com's official remote MCP.\n\nDocs: https://developer.monday.com/apps/docs/mondaycom-mcp-integration",
+    "stability": "GA",
+    "transports": [  {
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://mcp.monday.com/mcp",
+      "auth": "OAUTH",
+      "oauthDefaults": {"issuerUri": "https://auth.monday.com/mcp", "scopes": []}
+    }],
+    "docsUrl": "https://developer.monday.com/apps/docs/mondaycom-mcp-integration",
     "trustSignals": ["vendor-official"],
     "docsAdequate": true
   },
@@ -422,16 +458,56 @@
     "tier": 2,
     "vendor": "Microsoft",
     "vendorOfficial": true,
-    "description": "Query and update Azure DevOps repos, work items (Boards), pipelines, and pull requests within your organisation. Preview, requires AZURE_DEVOPS_ORG.\n\nDocs: https://learn.microsoft.com/en-us/azure/devops/mcp-server/remote-mcp-server",
+    "description": "Query and update Azure DevOps repos, work items (Boards), pipelines, and pull requests within your organisation. Preview, requires AZURE_DEVOPS_ORG and the Microsoft Entra tenant ID (MS_TENANT_ID) that owns it.\n\nDocs: https://learn.microsoft.com/en-us/azure/devops/mcp-server/remote-mcp-server",
     "stability": "PREVIEW",
+    "tenantIdRequired": true,
     "transports": [  {
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.dev.azure.com/${AZURE_DEVOPS_ORG}",
       "auth": "OAUTH",
-      "requiredEnv": ["AZURE_DEVOPS_ORG", "AZURE_DEVOPS_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://login.microsoftonline.com/common/v2.0", "scopes": ["499b84ac-1321-427f-aa17-267ca6975798/user_impersonation"]}
+      "requiredEnv": ["AZURE_DEVOPS_ORG", "MS_TENANT_ID", "AZURE_DEVOPS_OAUTH_CLIENT_ID"],
+      "oauthDefaults": {"issuerUri": "https://login.microsoftonline.com/${MS_TENANT_ID}/v2.0", "scopes": ["499b84ac-1321-427f-aa17-267ca6975798/user_impersonation"]}
     }],
     "docsUrl": "https://learn.microsoft.com/en-us/azure/devops/mcp-server/remote-mcp-server",
+    "trustSignals": ["vendor-official"],
+    "docsAdequate": true
+  },
+  {
+    "id": "GitLab",
+    "displayName": "GitLab",
+    "category": "DEV",
+    "tags": ["global"],
+    "tier": 2,
+    "vendor": "GitLab",
+    "vendorOfficial": true,
+    "description": "Read and create GitLab issues and merge requests, search projects, and inspect pipelines on GitLab.com. GitLab's official MCP server; for a self-managed instance replace gitlab.com in the URL and issuer with your own host.\n\nDocs: https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_server/",
+    "stability": "GA",
+    "transports": [  {
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://gitlab.com/api/v4/mcp",
+      "auth": "OAUTH",
+      "oauthDefaults": {"issuerUri": "https://gitlab.com", "scopes": ["mcp"]}
+    }],
+    "docsUrl": "https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_server/",
+    "trustSignals": ["vendor-official"],
+    "docsAdequate": true
+  },
+  {
+    "id": "Hugging-Face",
+    "displayName": "Hugging Face",
+    "category": "DEV",
+    "tags": ["global", "free-tier"],
+    "tier": 2,
+    "vendor": "Hugging Face",
+    "vendorOfficial": true,
+    "description": "Search and inspect models, datasets, and Spaces on the Hugging Face Hub and browse their files. Hugging Face's official MCP server; these tools work without an account, and a Hugging Face token adds more (paper and documentation search, Spaces tools).\n\nDocs: https://huggingface.co/docs/hub/hf-mcp-server",
+    "stability": "GA",
+    "transports": [  {
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://huggingface.co/mcp",
+      "auth": "NONE"
+    }],
+    "docsUrl": "https://huggingface.co/docs/hub/hf-mcp-server",
     "trustSignals": ["vendor-official"],
     "docsAdequate": true
   },
@@ -528,8 +604,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.cloudflare.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["CLOUDFLARE_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://dash.cloudflare.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.cloudflare.com", "scopes": []}
     }],
     "docsUrl": "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/",
     "trustSignals": ["vendor-official"],
@@ -548,8 +623,8 @@
     "transports": [  {
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.vercel.com",
+      "endpoint": "/",
       "auth": "OAUTH",
-      "requiredEnv": ["VERCEL_OAUTH_CLIENT_ID"],
       "oauthDefaults": {"issuerUri": "https://vercel.com", "scopes": []}
     }],
     "docsUrl": "https://vercel.com/docs/mcp",
@@ -570,8 +645,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://netlify-mcp.netlify.app/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["NETLIFY_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://app.netlify.com", "scopes": []}
+      "oauthDefaults": {"authorizationUri": "https://netlify-mcp.netlify.app/oauth-server/auth", "tokenUri": "https://netlify-mcp.netlify.app/oauth-server/token", "scopes": []}
     }],
     "docsUrl": "https://docs.netlify.com/build/build-with-ai/mcp/",
     "trustSignals": ["vendor-official"],
@@ -591,8 +665,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.heroku.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["HEROKU_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://id.heroku.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.heroku.com", "scopes": []}
     }],
     "docsUrl": "https://devcenter.heroku.com/articles/heroku-mcp-server",
     "trustSignals": ["vendor-official"],
@@ -613,7 +686,7 @@
       "urlTemplate": "https://mcp.render.com/mcp",
       "auth": "OAUTH",
       "requiredEnv": ["RENDER_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://dashboard.render.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://api.render.com", "scopes": []}
     }],
     "docsUrl": "https://render.com/docs/mcp-server",
     "trustSignals": ["vendor-official"],
@@ -662,6 +735,28 @@
     "docsAdequate": true
   },
   {
+    "id": "Box",
+    "displayName": "Box",
+    "category": "STORAGE",
+    "tags": ["global"],
+    "tier": 2,
+    "vendor": "Box",
+    "vendorOfficial": true,
+    "description": "Search, read, and organise Box files and folders, and ask Box AI questions over your content. Box's official remote MCP.\n\nDocs: https://developer.box.com/guides/box-mcp/remote",
+    "stability": "GA",
+    "transports": [  {
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://mcp.box.com",
+      "endpoint": "/",
+      "auth": "OAUTH",
+      "requiredEnv": ["BOX_OAUTH_CLIENT_ID"],
+      "oauthDefaults": {"issuerUri": "https://api.box.com", "scopes": []}
+    }],
+    "docsUrl": "https://developer.box.com/guides/box-mcp/remote",
+    "trustSignals": ["vendor-official"],
+    "docsAdequate": true
+  },
+  {
     "id": "BigQuery",
     "displayName": "BigQuery",
     "category": "DATABASE",
@@ -696,8 +791,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.neon.tech/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["NEON_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://console.neon.tech", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.neon.tech", "scopes": []}
     }],
     "docsUrl": "https://neon.tech/docs/ai/neon-mcp-server",
     "trustSignals": ["vendor-official"],
@@ -717,8 +811,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.supabase.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["SUPABASE_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://supabase.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://api.supabase.com", "scopes": []}
     }],
     "docsUrl": "https://supabase.com/docs/guides/getting-started/mcp",
     "trustSignals": ["vendor-official"],
@@ -738,8 +831,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.pscale.dev/mcp/planetscale",
       "auth": "OAUTH",
-      "requiredEnv": ["PLANETSCALE_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://app.planetscale.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://api.planetscale.com", "scopes": []}
     }],
     "docsUrl": "https://planetscale.com/docs/concepts/planetscale-mcp",
     "trustSignals": ["vendor-official"],
@@ -809,6 +901,26 @@
     "docsAdequate": true
   },
   {
+    "id": "Airtable",
+    "displayName": "Airtable",
+    "category": "DATABASE",
+    "tags": ["global"],
+    "tier": 2,
+    "vendor": "Airtable",
+    "vendorOfficial": true,
+    "description": "List bases and tables, read the schema, and search, create, and update records. Airtable's official remote MCP.\n\nDocs: https://support.airtable.com/docs/using-the-airtable-mcp-server",
+    "stability": "GA",
+    "transports": [  {
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://mcp.airtable.com/mcp",
+      "auth": "OAUTH",
+      "oauthDefaults": {"issuerUri": "https://airtable.com/oauth2/v1", "scopes": ["data.records:read", "data.records:write", "schema.bases:read"]}
+    }],
+    "docsUrl": "https://support.airtable.com/docs/using-the-airtable-mcp-server",
+    "trustSignals": ["vendor-official"],
+    "docsAdequate": true
+  },
+  {
     "id": "Stripe",
     "displayName": "Stripe",
     "category": "FINANCE",
@@ -821,9 +933,9 @@
     "transports": [  {
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.stripe.com",
+      "endpoint": "/",
       "auth": "OAUTH",
-      "requiredEnv": ["STRIPE_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://stripe.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://access.stripe.com/mcp", "scopes": []}
     }],
     "docsUrl": "https://docs.stripe.com/mcp",
     "trustSignals": ["vendor-official"],
@@ -837,14 +949,13 @@
     "tier": 2,
     "vendor": "PayPal",
     "vendorOfficial": true,
-    "description": "Manage PayPal orders, refunds, payouts, subscriptions, and invoicing through PayPal's official OAuth MCP (SSE).\n\nDocs: https://developer.paypal.com/tools/mcp-server/",
+    "description": "Manage PayPal orders, refunds, payouts, subscriptions, and invoicing through PayPal's official OAuth MCP.\n\nDocs: https://developer.paypal.com/tools/mcp-server/",
     "stability": "GA",
     "transports": [  {
-      "type": "SSE",
-      "urlTemplate": "https://mcp.paypal.com/sse",
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://mcp.paypal.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["PAYPAL_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://www.paypal.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.paypal.com", "scopes": []}
     }],
     "docsUrl": "https://developer.paypal.com/tools/mcp-server/",
     "trustSignals": ["vendor-official"],
@@ -861,11 +972,10 @@
     "description": "Square payments, catalogue, inventory, customers, and orders across locations. Beta program from Block.\n\nDocs: https://developer.squareup.com/docs/mcp",
     "stability": "BETA",
     "transports": [  {
-      "type": "SSE",
-      "urlTemplate": "https://mcp.squareup.com/sse",
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://mcp.squareup.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["SQUARE_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://connect.squareup.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.squareup.com", "scopes": []}
     }],
     "docsUrl": "https://developer.squareup.com/docs/mcp",
     "trustSignals": ["vendor-official"],
@@ -884,9 +994,10 @@
     "transports": [  {
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.hubspot.com",
+      "endpoint": "/",
       "auth": "OAUTH",
       "requiredEnv": ["HUBSPOT_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://app.hubspot.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.hubspot.com", "scopes": []}
     }],
     "docsUrl": "https://developers.hubspot.com/docs/mcp",
     "trustSignals": ["vendor-official"],
@@ -906,8 +1017,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.intercom.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["INTERCOM_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://app.intercom.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.intercom.com", "scopes": []}
     }],
     "docsUrl": "https://developers.intercom.com/docs/mcp",
     "trustSignals": ["vendor-official"],
@@ -928,8 +1038,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.mixpanel.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["MIXPANEL_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://mixpanel.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://auth.mixpanel.com", "scopes": []}
     }],
     "docsUrl": "https://docs.mixpanel.com/docs/mcp",
     "trustSignals": ["vendor-official"],
@@ -949,8 +1058,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.figma.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["FIGMA_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://www.figma.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://api.figma.com", "scopes": []}
     }],
     "docsUrl": "https://help.figma.com/hc/en-us/articles/mcp",
     "trustSignals": ["vendor-official"],
@@ -970,8 +1078,7 @@
       "type": "STREAMABLE_HTTP",
       "urlTemplate": "https://mcp.canva.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["CANVA_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://www.canva.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.canva.com", "scopes": []}
     }],
     "docsUrl": "https://www.canva.dev/docs/connect/mcp/",
     "trustSignals": ["vendor-official"],
@@ -985,14 +1092,13 @@
     "tier": 2,
     "vendor": "Webflow",
     "vendorOfficial": true,
-    "description": "Manage Webflow sites, CMS collections, items, and form submissions via OAuth (SSE).\n\nDocs: https://developers.webflow.com/data/docs/mcp",
+    "description": "Manage Webflow sites, CMS collections, items, and form submissions via Webflow's official OAuth MCP.\n\nDocs: https://developers.webflow.com/data/docs/mcp",
     "stability": "GA",
     "transports": [  {
-      "type": "SSE",
-      "urlTemplate": "https://mcp.webflow.com/sse",
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://mcp.webflow.com/mcp",
       "auth": "OAUTH",
-      "requiredEnv": ["WEBFLOW_OAUTH_CLIENT_ID"],
-      "oauthDefaults": {"issuerUri": "https://webflow.com", "scopes": []}
+      "oauthDefaults": {"issuerUri": "https://mcp.webflow.com", "scopes": []}
     }],
     "docsUrl": "https://developers.webflow.com/data/docs/mcp",
     "trustSignals": ["vendor-official"],
@@ -1016,6 +1122,26 @@
       "oauthDefaults": {"issuerUri": "https://accounts.google.com", "scopes": ["https://www.googleapis.com/auth/maps-platform"]}
     }],
     "docsUrl": "https://docs.cloud.google.com/mcp/supported-products",
+    "trustSignals": ["vendor-official"],
+    "docsAdequate": true
+  },
+  {
+    "id": "Zapier",
+    "displayName": "Zapier",
+    "category": "UTIL",
+    "tags": ["global", "aggregator"],
+    "tier": 2,
+    "vendor": "Zapier",
+    "vendorOfficial": true,
+    "description": "Run the actions you enable in Zapier MCP across thousands of connected apps (send a Gmail, add a sheet row, post to a channel). Zapier's official remote MCP; you choose which actions it exposes in your Zapier MCP settings.\n\nDocs: https://docs.zapier.com/mcp/home",
+    "stability": "GA",
+    "transports": [  {
+      "type": "STREAMABLE_HTTP",
+      "urlTemplate": "https://mcp.zapier.com/api/mcp/mcp",
+      "auth": "OAUTH",
+      "oauthDefaults": {"issuerUri": "https://mcp.zapier.com", "scopes": []}
+    }],
+    "docsUrl": "https://docs.zapier.com/mcp/home",
     "trustSignals": ["vendor-official"],
     "docsAdequate": true
   },

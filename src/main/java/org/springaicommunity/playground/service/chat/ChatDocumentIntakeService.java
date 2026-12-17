@@ -18,6 +18,7 @@ package org.springaicommunity.playground.service.chat;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import org.springaicommunity.playground.service.vectorstore.TikaTextDocumentReader;
 import org.springaicommunity.playground.service.vectorstore.HierarchicalSummaryTransformer;
 import org.springaicommunity.playground.service.vectorstore.VectorStoreDocumentInfo;
 import org.springaicommunity.playground.service.vectorstore.OfflineEtlPipelineService;
@@ -26,7 +27,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.tokenizer.JTokkitTokenCountEstimator;
 import org.springframework.ai.tokenizer.TokenCountEstimator;
 import org.springframework.core.io.FileSystemResource;
@@ -259,7 +259,8 @@ public class ChatDocumentIntakeService {
         try {
             Files.write(uploadPath, bytes);
             update(conversationId, attachId, current -> current.stored(storedFileName));
-            List<Document> rawDocuments = new TikaDocumentReader(new FileSystemResource(uploadPath.toFile())).read();
+            List<Document> rawDocuments = new TikaTextDocumentReader(new FileSystemResource(uploadPath.toFile()))
+                    .read();
             String text = rawDocuments.stream().map(Document::getText).filter(StringUtils::hasText)
                     .collect(Collectors.joining("\n\n"));
             if (!StringUtils.hasText(text)) {

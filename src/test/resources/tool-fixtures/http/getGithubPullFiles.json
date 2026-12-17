@@ -1,0 +1,39 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai/pulls/1/files\\?per_page=30&page=1$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "sha": "bbcd538c8e72b8c175046e27cc8f907076331401",
+          "filename": "README.md",
+          "status": "modified",
+          "additions": 3,
+          "deletions": 1,
+          "changes": 4,
+          "blob_url": "https://github.com/spring-projects/spring-ai/blob/c2a8b1f/README.md",
+          "patch": "@@ -1,4 +1,6 @@\n-# Spring AI\n+# Spring AI\n+\n+An application framework for AI engineering.\n "
+        },
+        {
+          "sha": "1c7a9f2b3d4e5f60718293a4b5c6d7e8f9012345",
+          "filename": "spring-ai-core/src/main/java/org/springframework/ai/client/AiClient.java",
+          "status": "added",
+          "additions": 28,
+          "deletions": 0,
+          "changes": 28,
+          "patch": "@@ -0,0 +1,28 @@\n+package org.springframework.ai.client;\n+\n+public interface AiClient {\n+\n+\tString generate(String message);\n+\n+}\n"
+        },
+        {
+          "sha": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d",
+          "filename": "spring-ai-core/pom.xml",
+          "previous_filename": "core/pom.xml",
+          "status": "renamed",
+          "additions": 0,
+          "deletions": 0,
+          "changes": 0
+        }
+      ]
+    }
+  ]
+}

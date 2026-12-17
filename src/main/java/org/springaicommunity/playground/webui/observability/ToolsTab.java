@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService.ToolBreakdown;
 import org.springaicommunity.playground.observability.Window;
@@ -68,7 +69,7 @@ public class ToolsTab extends BaseDashboardTab {
         this.systemMetrics = systemMetrics;
 
         Div intro = buildIntro(
-                "Built-in tools — JS sandbox functions and local @Tool methods, including " +
+                "Built-in tools - JS sandbox functions and local @Tool methods, including " +
                 "self-loopback through the in-process MCP server, the external tools it proxies, and calls " +
                 "external MCP clients make to the built-in server. " +
                 "Direct external MCP server calls live in the MCP Servers tab; proxied calls show on both " +
@@ -76,20 +77,20 @@ public class ToolsTab extends BaseDashboardTab {
                 "counted as denied.");
 
         Div cardRow = new Div();
-        cardRow.getStyle().set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("width", "100%");
-        cardRow.add(DashboardLayout.kpiGroupHeader("Calls — volume"), DashboardLayout.kpiGrid(
+        cardRow.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.Width.FULL);
+        cardRow.add(DashboardLayout.kpiGroupHeader("Calls - volume"), DashboardLayout.kpiGrid(
                 tracesWithToolsCard, totalToolCallsCard, distinctToolsCard, proxiedCallsCard));
-        cardRow.add(DashboardLayout.kpiGroupHeader("Outcome — quality & safety"), DashboardLayout.kpiGrid(
+        cardRow.add(DashboardLayout.kpiGroupHeader("Outcome - quality & safety"), DashboardLayout.kpiGrid(
                 deniedCallsCard, p95LatencyCard, errorRateCard, guardBlocksCard));
 
         Div grid = DashboardLayout.chartGrid();
         grid.add(
                 DashboardLayout.chartCard("Tool calls / minute",
                         "top 4 tools over time",
-                        "Bar height = tool call count per bucket. Stacked by tool name (top 4 by lifetime). " +
+                        "Bar height = tool call count per bucket. Stacked by tool name (top 4 since start). " +
                                 "Source: spring.ai.tool spans where network.transport is null/in-process, " +
                                 "saip.mcp.server is the self-loopback (Tool Studio's auto-exposure), OR " +
                                 "saip.tool.origin is wrapped_external (a proxied external tool).",
@@ -108,8 +109,8 @@ public class ToolsTab extends BaseDashboardTab {
                                 "L0 = baseline, L5 = critical deny-class removal.",
                         sandboxLevelBar),
                 DashboardLayout.chartCard("Sandbox guard blocks",
-                        "lifetime — top reasons",
-                        "Counter sandbox.guard.blocked — counts every FetchPolicyException / " +
+                        "since start - top reasons",
+                        "Counter saip.tool_studio.sandbox.blocked - counts every FetchPolicyException / " +
                                 "FsPolicyException thrown in SafeHttpFetch and SafeFs, tagged by reason.",
                         guardBlocksBar),
                 DashboardLayout.chartCard("Callers",
@@ -135,7 +136,7 @@ public class ToolsTab extends BaseDashboardTab {
                 "Distinct trace IDs containing at least one spring.ai.tool span " +
                         "(in-process, self-loopback or proxied)");
         totalToolCallsCard.setValue(String.valueOf(total),
-                "Σ spring.ai.tool span count (in-process + self-loopback + proxied — direct external MCP " +
+                "Sum of spring.ai.tool span count (in-process + self-loopback + proxied - direct external MCP " +
                         "excluded). Includes calls denied at the human-in-the-loop gate.");
         distinctToolsCard.setValue(String.valueOf(breakdown.toolNameCounts().size()),
                 "Distinct spring.ai.tool.definition.name values invoked in window");
@@ -188,7 +189,7 @@ public class ToolsTab extends BaseDashboardTab {
         }
 
         List<LineSeries> stackedSeries = new ArrayList<>();
-        String[] palette = ChartCanvas.DEFAULT_PALETTE;
+        String[] palette = DashboardPalette.SERIES;
         int idx = 0;
         List<Map.Entry<String, long[]>> topEntries = new ArrayList<>(breakdown.callsByToolPerBucket().entrySet());
         topEntries.sort((a, e) -> Long.compare(
@@ -218,7 +219,8 @@ public class ToolsTab extends BaseDashboardTab {
         SystemMetricsSnapshot.Snapshot snap = systemMetrics.capture();
         long totalBlocks = snap.sandboxGuardBlocked.values().stream().mapToLong(Long::longValue).sum();
         guardBlocksCard.setValue(String.valueOf(totalBlocks),
-                "Σ sandbox.guard.blocked counter — FetchPolicyException + FsPolicyException blocked attempts (lifetime)");
+                "Sum of saip.tool_studio.sandbox.blocked counter - FetchPolicyException + FsPolicyException blocked "
+                        + "attempts (since start)");
         guardBlocksBar.horizontalBarChart(snap.sandboxGuardBlocked, DashboardPalette.ERROR, 8);
         callersBar.horizontalBarChart(breakdown.callerCounts(), DashboardPalette.INFO, 8);
 

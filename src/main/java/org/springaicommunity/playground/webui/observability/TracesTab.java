@@ -24,6 +24,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.TraceRecord;
@@ -82,14 +83,14 @@ public class TracesTab extends BaseDashboardTab {
                         sessionIdFilter, toolFilter, serverFilter);
         filterRow.setSpacing(true);
         filterRow.setPadding(false);
-        filterRow.getStyle().set("flex-wrap", "wrap").set("gap", "var(--lumo-space-m)");
+        filterRow.addClassNames(LumoUtility.FlexWrap.WRAP, LumoUtility.Gap.MEDIUM);
         content.add(filterRow);
 
         this.traceList = new Div();
-        traceList.getStyle().set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-m)")
-                .set("width", "100%");
+        traceList.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.MEDIUM,
+                LumoUtility.Width.FULL);
         content.add(traceList);
     }
 
@@ -157,16 +158,14 @@ public class TracesTab extends BaseDashboardTab {
 
         Span title = new Span(shorten(trace.traceId(), 12)
                 + " · " + shorten(trace.conversationId(), 12));
-        title.getStyle().set("font-weight", "600")
-                .set("font-family", "var(--lumo-font-family-monospace, ui-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        title.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.FontSize.SMALL);
+        title.getStyle().set("font-family", "var(--lumo-font-family-monospace, ui-monospace, monospace)");
 
         Span timeSpan = new Span(Instant.ofEpochMilli(trace.startEpochMs()).toString());
-        timeSpan.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)");
+        timeSpan.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
 
         Div spacer = new Div();
-        spacer.getStyle().set("flex", "1 1 auto");
+        spacer.addClassNames(LumoUtility.Flex.AUTO);
 
         Span meta = new Span(
                 (trace.provider() == null ? "—" : trace.provider())
@@ -176,12 +175,11 @@ public class TracesTab extends BaseDashboardTab {
                 + " · " + (trace.spans() == null ? 0 : trace.spans().size()) + " spans"
                 + (trace.toolCallCount() > 0 ? " · " + trace.toolCallCount() + " tools" : "")
                 + (trace.hasRag() ? " · RAG" : ""));
-        meta.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)");
+        meta.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
 
         Span chevron = new Span(expanded ? "▾" : "›");
+        chevron.addClassNames(LumoUtility.TextColor.SECONDARY);
         chevron.getStyle().set("font-size", "var(--lumo-font-size-m)")
-                .set("color", "var(--lumo-secondary-text-color)")
                 .set("padding-left", "var(--lumo-space-s)")
                 .set("flex", "0 0 auto");
 
@@ -190,18 +188,17 @@ public class TracesTab extends BaseDashboardTab {
 
         if (expanded) {
             Div waterfall = new Div(new SpanTimelineCanvas(trace));
+            waterfall.addClassNames(LumoUtility.Width.FULL);
             waterfall.getStyle().set("max-height", "168px")
                     .set("overflow-y", "auto")
-                    .set("overflow-x", "hidden")
-                    .set("width", "100%");
+                    .set("overflow-x", "hidden");
             card.add(waterfall);
             int spanCount = trace.spans() == null ? 0 : trace.spans().size();
             Span more = new Span(spanCount > 5
                     ? "+ " + (spanCount - 5) + " more spans — click card to see full timeline + raw JSON"
                     : "Click card to see full timeline + raw JSON");
-            more.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-xs)")
-                    .set("font-style", "italic")
+            more.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
+            more.getStyle().set("font-style", "italic")
                     .set("padding-top", "var(--lumo-space-xs)");
             card.add(more);
         }
@@ -275,8 +272,8 @@ public class TracesTab extends BaseDashboardTab {
             traceList.removeAll();
             if (filtered.isEmpty()) {
                 Span empty = new Span("No traces match the current filters.");
-                empty.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                        .set("font-style", "italic")
+                empty.addClassNames(LumoUtility.TextColor.SECONDARY);
+                empty.getStyle().set("font-style", "italic")
                         .set("padding", "var(--lumo-space-l)");
                 traceList.add(empty);
             } else {

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springaicommunity.playground.observability.source.OtlpCollector;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.RunPlanner.Kind;
 import org.springaicommunity.playground.service.mcp.bundle.RunPlanner.Line;
@@ -99,8 +100,11 @@ class RunPlannerTest {
         assertThat(plan.configuredToken()).isEmpty();
         assertThat(plan.endpoint()).isEqualTo("localhost:18400");
         assertThat(plan.commandPreview()).startsWith("docker compose -f ").doesNotContain("--context");
-        assertThat(plan.targetLines()).extracting(Line::kind).containsExactly(Kind.OK);
+        assertThat(plan.targetLines()).extracting(Line::kind).containsExactly(Kind.OK, Kind.NOTE);
         assertThat(plan.targetLines().getFirst().text()).startsWith("Docker 29.3.1 reachable on Docker on this machine");
+        assertThat(plan.targetLines().getLast().text())
+                .isEqualTo("Telemetry: off - set OTEL_EXPORTER_OTLP_ENDPOINT on this app to have the server report as "
+                        + SERVER_NAME + "@local");
         assertThat(plan.modelLines()).isEmpty();
         assertThat(plan.runnable("")).isTrue();
     }
@@ -116,10 +120,24 @@ class RunPlannerTest {
         assertThat(plan.runnable("token")).isTrue();
         assertThat(plan.endpoint()).isEqualTo("build.example.com:18400");
         assertThat(plan.commandPreview()).startsWith("docker --context build-box compose -f ");
-        assertThat(plan.targetLines()).extracting(Line::kind).containsExactly(Kind.OK, Kind.NOTE, Kind.NOTE);
+        assertThat(plan.targetLines()).extracting(Line::kind).containsExactly(Kind.OK, Kind.NOTE, Kind.NOTE, Kind.NOTE);
         assertThat(plan.targetLines()).extracting(Line::text)
                 .anyMatch(text -> text.startsWith("The bundle folder is sent as build context"))
                 .contains("host.docker.internal inside the container means build.example.com, not this machine");
+    }
+
+    @Test
+    void thePlanSaysWhereTheServerWillReportAndWhyARemoteTargetCannotReachALoopbackCollector() {
+        RunPlanner planner = planner(Map.of(OtlpCollector.TRACES_PROPERTY, "http://localhost:4318/v1/traces",
+                OtlpCollector.LOGS_PROPERTY, "http://localhost:4318/v1/logs"), null);
+
+        RunPlan local = planner.plan(this.entry, DeployTarget.local(), "base:latest", null);
+        RunPlan remote = planner.plan(this.entry, target("build-box"), "base:latest", null);
+
+        assertThat(local.targetLines()).extracting(Line::text)
+                .contains("Telemetry: reports to http://host.docker.internal:4318 as " + SERVER_NAME + "@local");
+        assertThat(remote.targetLines()).extracting(Line::text).anyMatch(text -> text.startsWith(
+                "Telemetry: off - this app exports to a loopback collector that build.example.com cannot reach"));
     }
 
     @Test
@@ -128,6 +146,8 @@ class RunPlannerTest {
         assertThat(RunPlanner.reachableFromContainer("http://127.0.0.1:18611/mcp?x=1"))
                 .isEqualTo("http://host.docker.internal:18611/mcp?x=1");
         assertThat(RunPlanner.reachableFromContainer("http://[::1]:18611")).isEqualTo("http://host.docker.internal:18611");
+        assertThat(RunPlanner.reachableFromContainer("http://0.0.0.0:4318/v1/traces"))
+                .isEqualTo("http://host.docker.internal:4318/v1/traces");
         assertThat(RunPlanner.reachableFromContainer("https://mcp.example.com/mcp")).isEqualTo("https://mcp.example.com/mcp");
         assertThat(RunPlanner.reachableFromContainer("http://host.docker.internal:18611"))
                 .isEqualTo("http://host.docker.internal:18611");

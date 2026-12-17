@@ -26,6 +26,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.tool.ToolSpec.JsonSchemaType;
 import org.springaicommunity.playground.service.tool.ToolSpec.ToolParamSpec;
 
@@ -110,9 +111,8 @@ public class ToolParameterForm extends VerticalLayout {
         add(headerLayout, requiredField, nameField, typeField, descriptionField, testValueField);
 
         setSpacing(false);
-        getStyle().set("border", "1px solid var(--lumo-contrast-20pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
-                .set("padding", "var(--lumo-space-m)");
+        addClassNames(LumoUtility.BorderRadius.MEDIUM, LumoUtility.Padding.MEDIUM);
+        getStyle().set("border", "1px solid var(--lumo-contrast-20pct)");
 
         typeField.addValueChangeListener(event -> updateTestValueValidation(event.getValue()));
 

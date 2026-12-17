@@ -18,29 +18,34 @@ package org.springaicommunity.playground.service.mcp.risk;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springaicommunity.playground.observability.semconv.SemanticConventionMeters;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springaicommunity.playground.service.util.SecretMasking;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 import org.springframework.lang.Nullable;
 
+import java.net.ConnectException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 public final class WrappedExternalToolCallback implements ToolCallback {
 
     private static final Logger logger = LoggerFactory.getLogger(WrappedExternalToolCallback.class);
 
-    private final ToolCallback delegate;
-    public static final String PROXIED_CALL_METER = "mcp.proxied.call";
+    private static final int MAX_CAUSE_DEPTH = 10;
 
+    private final ToolCallback delegate;
     private final String compositionId;
     private final String compositionName;
     private final String exposedAlias;
@@ -136,7 +141,7 @@ public final class WrappedExternalToolCallback implements ToolCallback {
             long durMs = (System.nanoTime() - startNs) / 1_000_000L;
             logger.info("mcp.tool.done cid={} via={} alias={} durationMs={} risk={}",
                     cid, context.via(), this.exposedAlias, durMs, this.finalRiskLevel);
-            recordCall("ok", durMs);
+            recordCall(null, startNs);
             return result;
         } catch (RuntimeException e) {
             long durMs = (System.nanoTime() - startNs) / 1_000_000L;
@@ -144,20 +149,32 @@ public final class WrappedExternalToolCallback implements ToolCallback {
             logger.warn("mcp.tool.crash cid={} via={} alias={} durationMs={} risk={} error={}",
                     cid, context.via(), this.exposedAlias, durMs, this.finalRiskLevel,
                     SecretMasking.mask(msg, this.secrets));
-            recordCall("error", durMs);
-            throw e;
+            recordCall(SemanticConventions.errorType(e), startNs);
+            throw unreachable(e) ? new ToolExecutionException(this.aliasedDefinition, new IllegalStateException(
+                    "MCP server '" + this.upstreamServerId + "' is not reachable, so '" + this.exposedAlias
+                            + "' did not run.", e)) : e;
         } finally {
             McpInvocationContext.popMdc(previousMdc);
         }
     }
 
-    private void recordCall(String outcome, long durationMs) {
-        if (this.meterRegistry == null) {
-            return;
-        }
-        this.meterRegistry.timer(PROXIED_CALL_METER, "alias", this.exposedAlias, "server", this.upstreamServerId,
-                "tool", this.delegate.getToolDefinition().name(), "outcome", outcome)
-                .record(durationMs, TimeUnit.MILLISECONDS);
+    private static boolean unreachable(Throwable failure) {
+        return Stream.iterate(failure, Objects::nonNull, Throwable::getCause)
+                .limit(MAX_CAUSE_DEPTH).anyMatch(ConnectException.class::isInstance);
+    }
+
+    private void recordCall(String errorType, long startNanos) {
+        SemanticConventionMeters.mcpClientOperation(this.meterRegistry, SemanticConventionMeters.attributes()
+                .with(SemanticConventions.MCP_METHOD_NAME, SemanticConventions.METHOD_TOOLS_CALL)
+                .with(SemanticConventions.GEN_AI_OPERATION_NAME, SemanticConventions.OPERATION_EXECUTE_TOOL)
+                .with(SemanticConventions.GEN_AI_TOOL_NAME, this.delegate.getToolDefinition().name())
+                .with(SemanticConventions.NETWORK_TRANSPORT,
+                        SemanticConventions.networkTransport(this.upstreamTransport))
+                .with(SemanticConventions.NETWORK_PROTOCOL_NAME,
+                        SemanticConventions.networkProtocol(this.upstreamTransport))
+                .with(SemanticConventions.ERROR_TYPE, errorType)
+                .with(PlaygroundConventions.MCP_SERVER, this.upstreamServerId)
+                .with(PlaygroundConventions.TOOL_EXPOSED_ALIAS, this.exposedAlias), System.nanoTime() - startNanos);
     }
 
     // Input schema is always passed through unchanged so the upstream contract stays intact.

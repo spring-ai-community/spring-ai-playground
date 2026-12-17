@@ -1,20 +1,20 @@
 videos: bonus
 title: Traces
-description: The raw trace stream every other dashboard aggregates from, shown without rollup. Filter by model, status, or conversation, and open any row's Trace Detail.
+description: The raw trace stream the trace-fed dashboards aggregate from, shown without rollup. Filter by model, status, conversation, session, tool, or MCP server, and open any row's Trace Detail.
 
 # Traces
 
 ![Traces dashboard - three filters in header (Model dropdown, Status dropdown, Conv id contains text field), and per-trace rows each showing trace ID, conversation ID, timestamp, provider, model, token counts, duration, span count, with the first row expanded into an inline span timeline](../../../assets/images/observability/traces-full.png)
 
-*Traces tab - the live raw trace stream. The first row expands inline to a span Gantt (Spring AI advisor chain → model call); clicking the card opens the Trace Detail dialog with the full timeline and raw JSON.*
+*Traces tab - the live raw trace stream. The first row expands inline to a span Gantt (Spring AI advisor chain → model call); clicking an expanded card opens the Trace Detail dialog with the full timeline and raw JSON.*
 
-**Purpose** - the raw trace stream. Every other dashboard tab aggregates from this view; Traces shows it without rollup. The headline operator drill-down for *"give me the unfiltered evidence."*
+**Purpose** - the raw trace stream. The [trace-fed dashboards](../index.md#what-feeds-each-dashboard) aggregate from this stream; Traces shows it without rollup. The headline operator drill-down for *"give me the unfiltered evidence."*
 
 ## When to look here
 
 - *"Show me everything that just happened"* - open the tab, watch the live stream.
-- *"I have a trace ID from a log line - find it"* - Conv id contains filter (conversation id only; for a trace ID, use **Open trace** in the Logs tab's Log line dialog).
-- *"What's in this trace's span tree?"* - click any row → Trace Detail dialog.
+- *"I have a trace ID from a log line - find it"* - click that line in the Logs tab and use **Open trace** in its dialog. The filters here match a conversation ID, not a trace ID.
+- *"What's in this trace's span tree?"* - click a row to expand it, then click it again → Trace Detail dialog.
 - *"Filter to a specific model"* - Model dropdown.
 - *"Find every errored trace"* - Status filter → ERROR.
 
@@ -27,6 +27,7 @@ Reactor `ObservabilityRingBuffer.liveStream()` (multicast `Sinks.Many.directBest
 - **Model** dropdown - `ALL` plus distinct model names auto-populated from the ring buffer
 - **Status** dropdown - `ALL`, `OK`, `ERROR`, `CANCELLED`
 - **Conv id contains** text field - substring match on conversation id
+- **Session**, **Tool** and **MCP server** - narrow to one session, or to traces that used a tool or an MCP server
 
 The [Observability global refresh interval](../index.md#global-settings) is honored, but Traces also subscribes to the live `Sinks.Many` stream so new rows appear without polling. The manual refresh button re-applies the filter to a static snapshot.
 
@@ -41,8 +42,8 @@ The [Observability global refresh interval](../index.md#global-settings) is hono
 | Tokens | `inputTokens / outputTokens tok` |
 | Duration | `TraceRecord.durationMs` human-formatted |
 | Span count | `TraceRecord.spans.size()` |
-| Status dot | Green / red by `TraceRecord.status` |
-| Inline span timeline (top row only) | Mini Gantt of the spans for quick triage |
+| Status dot | Green / red / amber (OK / ERROR / CANCELLED) by `TraceRecord.status` |
+| Inline span timeline (expanded row only, the top one by default) | Mini Gantt of the spans for quick triage |
 
 ## Drilldown - Trace Detail dialog
 
@@ -50,12 +51,12 @@ The [Observability global refresh interval](../index.md#global-settings) is hono
 
 *Trace Detail dialog - the Timeline section is a Gantt of every span in the `TraceRecord`; the Spans section lists their attributes inline. "Open conversation thread" routes to the Conversation Thread dialog for the parent conversation.*
 
-Click any trace row to open. Provides:
+Click an expanded trace row to open it. It shows:
 
 | Section | Contents |
 |---|---|
 | **Header** | `Trace <traceId-short>` |
-| **Summary grid** | Provider · Model · Status · Duration · In/Out tokens · Tools count · RAG flag · Conversation (full ID) · Finish reason |
+| **Summary grid** | Provider · Model · Status · Duration · In/Out tokens · Tools count · RAG flag · Conversation (full ID) · Session · User · Finish reason |
 | **Timeline** | Custom `SpanTimelineCanvas` web component rendering each span as a horizontal Gantt bar |
 | **Spans list** | `<span name> · <duration ms> · status=<OK/ERROR>` plus inline attributes |
 | **Open conversation thread** button | Navigates to the [Conversation Thread dialog](#drilldown-conversation-thread-dialog) for the parent conversation (sibling drilldown documented below) |
@@ -67,7 +68,7 @@ Click any trace row to open. Provides:
 
 ![Conversation Thread dialog - header "Conversation Chat-...", summary strip (Messages, Conv span, Tokens in/out, Tools), chronological message thread alternating USER / ASSISTANT with per-message footer (date · model · token count · duration), and Continue in chat / Close buttons](../../../assets/images/observability/conversation-thread-dialog.png)
 
-*Conversation Thread dialog - `ConversationMessageExtractor` deserialises the trace's prompt and completion content attributes into a structured chronological view. Tool calls (when present) render as inline cards between turns.*
+*Conversation Thread dialog - `ConversationMessageExtractor` deserializes the trace's prompt and completion content attributes into a structured chronological view. Tool calls (when present) render as inline cards between turns.*
 
 A sibling drilldown to Trace Detail. Reached from two entry points:
 

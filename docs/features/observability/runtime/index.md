@@ -44,7 +44,7 @@ The five tabs are independent - Logs and Traces share an MDC `traceId` so an ope
 
     ---
 
-    `MeterRegistry` HTTP + Tomcat + Logback + Spring AI active gauges. HTTP traffic, Tomcat session state, logback level counts, in-flight LLM operations.
+    `MeterRegistry` HTTP + Tomcat + Logback + Spring AI operations in flight. HTTP traffic, Tomcat session state, logback level counts, in-flight LLM operations.
 
 -   :material-text-box-search-outline:{ .lg .middle } **[Logs](logs.md)**
 

@@ -18,6 +18,7 @@ package org.springaicommunity.playground.webui.observability;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.VectorOperationLog;
 import org.springaicommunity.playground.observability.VectorOperationLog.RecentQuery;
 import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
@@ -86,8 +87,8 @@ public class VectorTab extends BaseDashboardTab {
                 DashboardLayout.chartCard("DB systems", "from db.system",
                         "db.system span attribute (simple_vector_store, pgvector, chroma, …).",
                         dbSystemsDonut),
-                DashboardLayout.chartCard("Avg returned docs by db", "from db.vector.query.response",
-                        "Mean of db.vector.query.response.documents.count per backend.",
+                DashboardLayout.chartCard("Avg returned docs by db", "from the vector store query response",
+                        "Mean number of documents a query returned, per backend.",
                         avgReturnedDocsBar)
         );
 
@@ -120,7 +121,8 @@ public class VectorTab extends BaseDashboardTab {
 
     private static Span recentQueryLine(String text) {
         Span line = new Span(text);
-        line.getStyle().set("font-size", "var(--lumo-font-size-s)").set("padding", "2px 0")
+        line.addClassNames(LumoUtility.FontSize.SMALL);
+        line.getStyle().set("padding", "2px 0")
                 .set("overflow-wrap", "anywhere");
         return line;
     }
@@ -178,7 +180,7 @@ public class VectorTab extends BaseDashboardTab {
 
         similarityHistogramChart.horizontalBarChart(vectorStats.similarityBands(), DashboardPalette.INFO, 10);
 
-        dbSystemsDonut.donutChart(vectorStats.dbSystems(), ChartCanvas.DEFAULT_PALETTE);
+        dbSystemsDonut.donutChart(vectorStats.dbSystems(), DashboardPalette.SERIES);
 
         avgReturnedDocsBar.horizontalBarChart(vectorStats.avgReturnedDocs(), DashboardPalette.SUCCESS, 6);
 

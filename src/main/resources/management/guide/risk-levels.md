@@ -17,7 +17,7 @@ Four axes are added up and bucketed: transport (private LAN host adds 1), authen
 
 ## Tool risk
 
-Read from the tool annotations and description: not read-only adds 1, destructive adds 2, open world adds 1, idempotent subtracts 1, remote write or admin scope adds 1 or 2. Floor rules: an irreversible verb in the name (delete, drop, purge, wipe, remove, force_push) forces L5, destructive without idempotent forces L5, and a tool with neither description nor annotations is L4. Tools of catalog servers with a trust signal are not penalised for terse documentation.
+Read from the tool annotations and description: not read-only adds 1, destructive adds 2, open world adds 1, idempotent subtracts 1, remote write or admin scope adds 1 or 2. Floor rules: an irreversible verb in the name (delete, drop, purge, wipe, remove, force_push) forces L5, destructive without idempotent forces L5, and a tool with neither description nor annotations is L4. Tools of catalog servers with a trust signal are not penalized for terse documentation.
 
 ## Human approval
 

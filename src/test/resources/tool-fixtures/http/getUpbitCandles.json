@@ -1,0 +1,41 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.upbit\\.com/v1/candles/days\\?market=KRW-BTC&count=10$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "market": "KRW-BTC",
+          "candle_date_time_utc": "2026-05-13T00:00:00",
+          "candle_date_time_kst": "2026-05-13T09:00:00",
+          "opening_price": 144100000.0,
+          "high_price": 146000000.0,
+          "low_price": 143500000.0,
+          "trade_price": 145230000.0,
+          "timestamp": 1778649150123,
+          "candle_acc_trade_price": 98123456789.123,
+          "candle_acc_trade_volume": 677.2134,
+          "prev_closing_price": 144100000.0,
+          "change_price": 1130000.0,
+          "change_rate": 0.0078417765
+        },
+        {
+          "market": "KRW-BTC",
+          "candle_date_time_utc": "2026-05-12T00:00:00",
+          "candle_date_time_kst": "2026-05-12T09:00:00",
+          "opening_price": 142800000.0,
+          "high_price": 144900000.0,
+          "low_price": 142100000.0,
+          "trade_price": 144100000.0,
+          "timestamp": 1778630399876,
+          "candle_acc_trade_price": 201234567890.456,
+          "candle_acc_trade_volume": 1399.0021,
+          "prev_closing_price": 142800000.0,
+          "change_price": 1300000.0,
+          "change_rate": 0.0091036415
+        }
+      ]
+    }
+  ]
+}

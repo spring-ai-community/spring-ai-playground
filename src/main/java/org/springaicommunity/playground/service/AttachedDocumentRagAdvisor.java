@@ -28,6 +28,7 @@ import org.springframework.ai.chat.client.advisor.api.AdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.stereotype.Service;
@@ -41,7 +42,6 @@ import java.util.function.Consumer;
 
 import static org.springaicommunity.playground.service.SpringAiPlaygroundRagAdvisor.RAG_PROCESS_MESSAGE_CONSUMER;
 import static org.springaicommunity.playground.service.vectorstore.VectorStoreService.DOC_INFO_ID;
-import static org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID;
 import static org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT;
 
 @Service
@@ -63,7 +63,7 @@ public class AttachedDocumentRagAdvisor implements BaseAdvisor {
 
     @Override
     public ChatClientRequest before(ChatClientRequest chatClientRequest, AdvisorChain advisorChain) {
-        Object conversationId = chatClientRequest.context().get(CONVERSATION_ID);
+        Object conversationId = chatClientRequest.context().get(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY);
         if (Objects.isNull(conversationId)) return chatClientRequest;
         if (Boolean.TRUE.equals(chatClientRequest.context().get(ATTACHED_CONTEXT_APPLIED)))
             return chatClientRequest;

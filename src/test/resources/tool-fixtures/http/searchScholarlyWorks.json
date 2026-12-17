@@ -1,0 +1,142 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.openalex\\.org/works\\?search=retrieval\\+augmented\\+generation&per_page=5&select=[^&]+&filter=from_publication_date(%3A|:)2020-01-01$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "meta": {
+          "count": 48213,
+          "db_response_time_ms": 112,
+          "page": 1,
+          "per_page": 5
+        },
+        "results": [
+          {
+            "id": "https://openalex.org/W3027879771",
+            "doi": "https://doi.org/10.48550/arxiv.2005.11401",
+            "display_name": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+            "publication_year": 2020,
+            "type": "preprint",
+            "cited_by_count": 6120,
+            "authorships": [
+              {
+                "author_position": "first",
+                "author": {
+                  "id": "https://openalex.org/A5041578404",
+                  "display_name": "Patrick Lewis"
+                }
+              },
+              {
+                "author_position": "middle",
+                "author": {
+                  "id": "https://openalex.org/A5061247139",
+                  "display_name": "Ethan Perez"
+                }
+              },
+              {
+                "author_position": "last",
+                "author": {
+                  "id": "https://openalex.org/A5023881431",
+                  "display_name": "Douwe Kiela"
+                }
+              }
+            ],
+            "primary_location": {
+              "source": {
+                "id": "https://openalex.org/S4306400194",
+                "display_name": "arXiv (Cornell University)"
+              }
+            },
+            "open_access": {
+              "is_oa": true,
+              "oa_status": "green",
+              "oa_url": "https://arxiv.org/pdf/2005.11401"
+            },
+            "abstract_inverted_index": {
+              "Large": [
+                0
+              ],
+              "pre-trained": [
+                1
+              ],
+              "language": [
+                2
+              ],
+              "models": [
+                3
+              ],
+              "have": [
+                4
+              ],
+              "been": [
+                5
+              ],
+              "shown": [
+                6
+              ],
+              "to": [
+                7
+              ],
+              "store": [
+                8
+              ],
+              "factual": [
+                9
+              ],
+              "knowledge": [
+                10
+              ],
+              "in": [
+                11
+              ],
+              "their": [
+                12
+              ],
+              "parameters.": [
+                13
+              ]
+            }
+          },
+          {
+            "id": "https://openalex.org/W4389519291",
+            "doi": "https://doi.org/10.48550/arxiv.2312.10997",
+            "display_name": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+            "publication_year": 2023,
+            "type": "preprint",
+            "cited_by_count": 1874,
+            "authorships": [
+              {
+                "author_position": "first",
+                "author": {
+                  "id": "https://openalex.org/A5100663512",
+                  "display_name": "Yunfan Gao"
+                }
+              },
+              {
+                "author_position": "last",
+                "author": {
+                  "id": "https://openalex.org/A5100391042",
+                  "display_name": "Haofen Wang"
+                }
+              }
+            ],
+            "primary_location": {
+              "source": {
+                "id": "https://openalex.org/S4306400194",
+                "display_name": "arXiv (Cornell University)"
+              }
+            },
+            "open_access": {
+              "is_oa": true,
+              "oa_status": "green",
+              "oa_url": "https://arxiv.org/pdf/2312.10997"
+            },
+            "abstract_inverted_index": null
+          }
+        ],
+        "group_by": []
+      }
+    }
+  ]
+}

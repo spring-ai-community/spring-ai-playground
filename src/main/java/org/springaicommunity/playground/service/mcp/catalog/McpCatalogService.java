@@ -23,8 +23,11 @@ import tools.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
+import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
+import org.springaicommunity.playground.service.mcp.client.McpEndpointPath;
 import org.springaicommunity.playground.service.mcp.client.McpTransportType;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
+import org.springaicommunity.playground.service.mcp.risk.McpHostClassifier;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +39,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class McpCatalogService {
@@ -48,6 +54,7 @@ public class McpCatalogService {
     private final ObjectMapper objectMapper;
     private final Map<String, McpCatalogEntry> entriesById;
     private final List<McpCatalogEntry> entriesOrdered;
+    private final Map<String, Optional<Pattern>> addressPatterns = new ConcurrentHashMap<>();
 
     public McpCatalogService(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -132,6 +139,69 @@ public class McpCatalogService {
         return Optional.empty();
     }
 
+    public Optional<McpCatalogEntry> findByConnection(McpServerInfo serverInfo) {
+        if (serverInfo == null || serverInfo.mcpTransportType() == null) return Optional.empty();
+        McpConnectionSpec connection = McpConnectionSpec.from(serverInfo.mcpTransportType(),
+                serverInfo.connectionAsJson());
+        if (serverInfo.mcpTransportType() == McpTransportType.STDIO) {
+            return findByServerName(serverInfo.serverName()).filter(entry -> runsSamePackage(entry, connection));
+        }
+        List<McpCatalogEntry> sameAddress = entriesAt(connection);
+        return sameAddress.stream().filter(entry -> stripOsSuffix(entry.id()).equals(serverInfo.serverName()))
+                .findFirst().or(() -> sameAddress.stream().findFirst());
+    }
+
+    public Optional<McpCatalogEntry> findByAddress(McpConnectionSpec connection) {
+        return entriesAt(connection).stream().findFirst();
+    }
+
+    private List<McpCatalogEntry> entriesAt(McpConnectionSpec connection) {
+        Optional<String> address = addressOf(McpEndpointPath.address(connection.url(), connection.endpoint()));
+        if (address.isEmpty()) return List.of();
+        return this.entriesOrdered.stream().filter(entry -> entry.transports().stream()
+                .filter(transport -> transport.type() == connection.transport())
+                .anyMatch(transport -> addressPatternOf(McpEndpointPath.address(transport.urlTemplate(),
+                        transport.endpoint()))
+                        .filter(pattern -> pattern.matcher(address.get()).matches()).isPresent()))
+                .toList();
+    }
+
+    private static Optional<String> addressOf(String url) {
+        String host = McpHostClassifier.extractHost(url);
+        if (host == null) return Optional.empty();
+        String address = url.strip();
+        int pathStart = address.indexOf('/', address.indexOf("://") + 3);
+        String origin = pathStart < 0 ? address : address.substring(0, pathStart);
+        String path = pathStart < 0 ? "" : address.substring(pathStart).replaceAll("/+$", "");
+        return Optional.of(origin.toLowerCase(Locale.ROOT) + path);
+    }
+
+    private Optional<Pattern> addressPatternOf(String urlTemplate) {
+        if (urlTemplate == null) return Optional.empty();
+        return this.addressPatterns.computeIfAbsent(urlTemplate, template -> addressOf(template).map(address -> {
+            Matcher reference = ENV_REFERENCE.matcher(address);
+            StringBuilder regex = new StringBuilder();
+            int literalStart = 0;
+            while (reference.find()) {
+                regex.append(Pattern.quote(address.substring(literalStart, reference.start()))).append("[^/?#]+");
+                literalStart = reference.end();
+            }
+            return Pattern.compile(regex.append(Pattern.quote(address.substring(literalStart))).toString());
+        }));
+    }
+
+    private static boolean runsSamePackage(McpCatalogEntry entry, McpConnectionSpec connection) {
+        return entry.transports().stream().filter(transport -> transport.type() == McpTransportType.STDIO)
+                .anyMatch(transport -> transport.urlTemplate() != null
+                        && transport.urlTemplate().equals(connection.command())
+                        && packageArgument(transport.args()).filter(connection.args()::contains).isPresent());
+    }
+
+    private static Optional<String> packageArgument(List<String> arguments) {
+        return arguments == null ? Optional.empty()
+                : arguments.stream().filter(argument -> !argument.startsWith("-")).findFirst();
+    }
+
     public static String stripOsSuffix(String id) {
         if (id == null) return null;
         for (String osSuffix : OS_ID_SUFFIXES) {
@@ -140,6 +210,7 @@ public class McpCatalogService {
         return id;
     }
 
+    private static final Pattern ENV_REFERENCE = Pattern.compile("\\$\\{[^}]*}");
     private static final String[] OS_ID_SUFFIXES = {"-macOS", "-Linux", "-Windows"};
 
     public List<McpCatalogEntry> getByTier(int tier) {
@@ -181,16 +252,16 @@ public class McpCatalogService {
             }
         }
         HttpConnectionParametersWithExtras.OAuth oauth = null;
-        if (transport.oauthDefaults() != null
-                && transport.oauthDefaults().issuerUri() != null
-                && !transport.oauthDefaults().issuerUri().isBlank()) {
-            String issuer = substitutePlaceholders(transport.oauthDefaults().issuerUri(), values);
+        McpCatalogEntry.OAuthDefaults oauthDefaults = transport.oauthDefaults();
+        if (oauthDefaults != null && oauthDefaults.isConfigured()) {
             String clientIdTemplate = pickEnvTemplate(transport.requiredEnv(), "_OAUTH_CLIENT_ID");
             String clientSecretTemplate = pickEnvTemplate(transport.requiredEnv(), "_OAUTH_CLIENT_SECRET");
             oauth = new HttpConnectionParametersWithExtras.OAuth(
-                    issuer, null, null,
+                    substitutePlaceholders(oauthDefaults.issuerUri(), values),
+                    substitutePlaceholders(oauthDefaults.authorizationUri(), values),
+                    substitutePlaceholders(oauthDefaults.tokenUri(), values),
                     clientIdTemplate, clientSecretTemplate,
-                    transport.oauthDefaults().scopes(), null);
+                    oauthDefaults.scopes(), null);
         }
         Object record = switch (transport.type()) {
             case STREAMABLE_HTTP -> new HttpConnectionParametersWithExtras.StreamableHttp(

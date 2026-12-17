@@ -5,6 +5,7 @@ require
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const http = require('http');
+const crypto = require('crypto');
 const treeKill = require('tree-kill');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -13,6 +14,7 @@ const {
   SERVER_READY_TIMEOUT_MS,
   UI_READY_GRACE_TIMEOUT_MS,
   PRELOAD_PATH,
+  MAIN_WINDOW_PRELOAD_PATH,
   OLLAMA_MANAGER_PRELOAD_PATH,
   SPLASH_PATH,
   CONFIG_EDITOR_PATH,
@@ -26,11 +28,35 @@ const {
   OLLAMA_APPLE_SILICON_YAML,
   toMlxModel,
 } = require('./launcher-config');
+const {
+  consoleNavigationAction, pinnedOriginAfter, consolePermissionAllowed, loggableUrl,
+  ipcAllowedFor, mainWindowMayInvoke, mainWindowNavigationAction, externalOpenAllowed, mainWindowOpenTarget,
+  consoleChildOpenGoesToBrowser, blankPopupLinkAllowed, reuseConsoleWindow,
+} = require('./console-window');
 const ollamaManager = require('./ollama-manager');
 const whisperManager = require('./whisper-manager');
 const whisperStt = require('./whisper-stt');
 const updater = require('./updater');
 const { createRecentActivityStore, toActivityPath, labelForEntry } = require('./recent-activity');
+
+const consoleWindows = new Map();
+const consolePinnedOrigins = new Map();
+const consoleWebContentsIds = new Set();
+const popupWebContentsIds = new Set();
+const registerIpcHandler = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (channel, listener) => registerIpcHandler(channel, (event, ...args) => {
+  if (!ipcAllowedFor(event.sender.id, consoleWebContentsIds)) {
+    throw new Error(`Blocked IPC channel for a console window: ${channel}`);
+  }
+  if (!ipcAllowedFor(event.sender.id, popupWebContentsIds)) {
+    throw new Error(`Blocked IPC channel for a popup window: ${channel}`);
+  }
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender.id === mainWindow.webContents.id
+      && !mainWindowMayInvoke(channel)) {
+    throw new Error(`Blocked IPC channel for the main window: ${channel}`);
+  }
+  return listener(event, ...args);
+});
 
 function warmWhisperSttInBackground() {
   if (!whisperManager.isSttEnabled()) {
@@ -62,12 +88,14 @@ const DOCS_DESKTOP = `${DOCS_BASE}/getting-started/desktop`;
 let isQuitting = false;
 let allowAppExit = false;
 let shutdownPromise = null;
+const SHUTDOWN_TOKEN = crypto.randomBytes(32).toString('hex');
 let fullLogBuffer = "";
 let activeConfigPath = null;
 let currentConfigId = null;
 let restartToConfigAfterStop = false;
 let stopRequested = false;
 let currentLaunchToken = 0;
+let readinessLoopId = 0;
 let lastLaunchCommand = '';
 let autoCopyLaunchLogsPending = false;
 let bypassSecretsGate = false;
@@ -2516,14 +2544,12 @@ function createMainWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
-      allowRunningInsecureContent: true,
-      webSecurity: false,
-      preload: PRELOAD_PATH,
+      sandbox: true,
+      preload: MAIN_WINDOW_PRELOAD_PATH,
     },
   });
-  mainWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
-    appendLog(`UI console [${level}] ${message} (${sourceId}:${line})`, level >= 2);
+  mainWindow.webContents.on('console-message', ({ level, message, lineNumber, sourceId }) => {
+    appendLog(`UI console [${level}] ${message} (${sourceId}:${lineNumber})`, level === 'warning' || level === 'error');
   });
   mainWindow.webContents.on('render-process-gone', (event, details) => {
     appendLog(`UI render process gone: ${details.reason}`, true);
@@ -2583,9 +2609,42 @@ function createMainWindow() {
     recordMainWindowActivity(contents.getURL(), title);
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-      shell.openExternal(url);
+      const target = mainWindowOpenTarget(url, dynamicServerUrl);
+      if (target.action === 'blank') return { action: 'allow', overrideBrowserWindowOptions: BLANK_POPUP_OPTIONS };
+      if (target.action === 'console') openConsoleWindow(target.launch);
+      else if (externalOpenAllowed(url)) shell.openExternal(url);
       return { action: 'deny' };
     });
+  mainWindow.webContents.on('did-create-window', (popup) => guardBlankPopup(popup));
+  const guardNavigation = (event, url, isInPlace, isMainFrame) => {
+    if (isMainFrame === false) return;
+    const action = mainWindowNavigationAction(url, dynamicServerUrl);
+    if (action === 'allow') return;
+    event.preventDefault();
+    if (action === 'external') shell.openExternal(url);
+  };
+  mainWindow.webContents.on('will-navigate', guardNavigation);
+  mainWindow.webContents.on('will-redirect', guardNavigation);
+}
+
+const BLANK_POPUP_OPTIONS = {
+  autoHideMenuBar: true,
+  webPreferences: { preload: undefined, nodeIntegration: false, contextIsolation: true, sandbox: true },
+};
+
+function guardBlankPopup(popup) {
+  const contents = popup.webContents;
+  const contentsId = contents.id;
+  popupWebContentsIds.add(contentsId);
+  popup.on('closed', () => popupWebContentsIds.delete(contentsId));
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const leavePopup = (event, url) => {
+    event.preventDefault();
+    if (blankPopupLinkAllowed(url)) shell.openExternal(url);
+    if (!popup.isDestroyed()) popup.close();
+  };
+  contents.on('will-navigate', leavePopup);
+  contents.on('will-redirect', leavePopup);
 }
 
 function createNamedConfig(name, yamlText) {
@@ -2619,9 +2678,15 @@ function copyLaunchLogsToClipboardIfEnabled() {
   autoCopyLaunchLogsPending = false;
   try {
     const index = readConfigIndex();
-    if (index.preferences?.autoCopyLogs) clipboard.writeText(fullLogBuffer);
+    if (index.preferences?.autoCopyLogs) copyLogsToClipboard();
   } catch {
   }
+}
+
+function copyLogsToClipboard() {
+  return Promise.resolve()
+    .then(() => clipboard.writeText(fullLogBuffer))
+    .catch(() => {});
 }
 
 function detectDynamicServerUrl(output) {
@@ -2691,7 +2756,10 @@ async function tryActuatorShutdown() {
   try {
     appendLog('Trying actuator shutdown...');
     await new Promise((resolve, reject) => {
-      const req = http.request(`${dynamicServerUrl}/actuator/shutdown`, { method: 'POST' }, (res) => {
+      const req = http.request(`${dynamicServerUrl}/actuator/shutdown`, {
+        method: 'POST',
+        headers: { 'X-Playground-Shutdown-Token': SHUTDOWN_TOKEN },
+      }, (res) => {
         const contentType = String(res.headers['content-type'] || '');
         res.resume();
         if (res.statusCode === 200 && !contentType.startsWith('text/html')) {
@@ -2840,35 +2908,21 @@ async function shutdownApplication({ exitCode = 0, logMessage = null } = {}) {
 }
 
 function handleFatalError(errorMessage) {
-  try {
-    clipboard.writeText(fullLogBuffer);
-  } catch {
-  }
-
   isQuitting = true;
 
-  if (serverProcess) {
-    stopSpringServer().finally(() => {
-      dialog.showMessageBoxSync({
-        type: 'error',
-        title: 'Server Error',
-        message: 'Failed to start Spring AI Server.',
-        detail: errorMessage + '\n\nLogs have been copied to your clipboard.',
-        buttons: ['OK']
-      });
-      app.exit(1);
-    });
-    return;
-  }
+  const logsCopied = copyLogsToClipboard();
+  const serverStopped = serverProcess ? stopSpringServer() : Promise.resolve();
 
-  dialog.showMessageBoxSync({
-    type: 'error',
-    title: 'Server Error',
-    message: 'Failed to start Spring AI Server.',
-    detail: errorMessage + '\n\nLogs have been copied to your clipboard.',
-    buttons: ['OK']
+  Promise.allSettled([logsCopied, serverStopped]).then(() => {
+    dialog.showMessageBoxSync({
+      type: 'error',
+      title: 'Server Error',
+      message: 'Failed to start Spring AI Server.',
+      detail: errorMessage + '\n\nLogs have been copied to your clipboard.',
+      buttons: ['OK']
+    });
+    app.exit(1);
   });
-  app.exit(1);
 }
 
 function startSpringServer() {
@@ -2905,6 +2959,7 @@ function startSpringServer() {
 
   const spawnConfig = buildSpawnArguments(jrePath, jarPath, configPath, index.runtime, selectedConfigId);
 
+  spawnConfig.env.SPRING_AI_PLAYGROUND_DESKTOP_SHUTDOWN_TOKEN = SHUTDOWN_TOKEN;
   spawnConfig.args.push('--management.endpoint.shutdown.access=unrestricted');
   spawnConfig.args.push('--management.endpoints.web.exposure.include=health,shutdown');
 
@@ -2993,11 +3048,29 @@ function startSpringServer() {
     refreshTrayMenu();
   });
 
-  checkServerReady(launchToken);
+  startReadinessLoop(launchToken);
 }
 
-function checkServerReady(launchToken) {
-  if (launchToken !== currentLaunchToken || restartToConfigAfterStop) return;
+function startReadinessLoop(launchToken) {
+  checkServerReady(launchToken, ++readinessLoopId);
+}
+
+function readinessLoopStale(launchToken, loopId) {
+  return launchToken !== currentLaunchToken || loopId !== readinessLoopId || restartToConfigAfterStop;
+}
+
+function openMainWindowWhenReady(launchToken, loopId) {
+  setTimeout(() => {
+    if (readinessLoopStale(launchToken, loopId)) return;
+    if (mainWindow && !mainWindow.isDestroyed()) return;
+    createMainWindow();
+    mainWindow.loadURL(dynamicServerUrl);
+    setImmediate(warmWhisperSttInBackground);
+  }, 500);
+}
+
+function checkServerReady(launchToken, loopId) {
+  if (readinessLoopStale(launchToken, loopId)) return;
 
   const elapsed = Date.now() - serverReadyStartTime;
   const timeoutMs = dynamicServerUrl ? UI_READY_GRACE_TIMEOUT_MS : SERVER_READY_TIMEOUT_MS;
@@ -3013,7 +3086,7 @@ function checkServerReady(launchToken) {
       appendLog('You can keep waiting, retry the readiness check, switch config, or quit from the launcher.');
       sendServerSplashState();
     }
-    setTimeout(() => checkServerReady(launchToken), 2000);
+    setTimeout(() => checkServerReady(launchToken, loopId), 2000);
     return;
   }
 
@@ -3025,13 +3098,13 @@ function checkServerReady(launchToken) {
       message: 'Waiting for the local app URL...',
     };
     sendServerSplashState();
-    setTimeout(() => checkServerReady(launchToken), 500);
+    setTimeout(() => checkServerReady(launchToken, loopId), 500);
     return;
   }
 
   httpGetJson(new URL('/actuator/health', dynamicServerUrl))
     .then(({ statusCode, body }) => {
-      if (launchToken !== currentLaunchToken || restartToConfigAfterStop) return;
+      if (readinessLoopStale(launchToken, loopId)) return;
       let healthStatus = null;
       try {
         healthStatus = JSON.parse(body || '{}')?.status || null;
@@ -3048,12 +3121,7 @@ function checkServerReady(launchToken) {
         };
         sendServerSplashState();
         appendLog('Actuator reports server is UP. Launching UI...');
-        setTimeout(() => {
-          if (launchToken !== currentLaunchToken || restartToConfigAfterStop) return;
-          createMainWindow();
-          mainWindow.loadURL(dynamicServerUrl);
-          setImmediate(warmWhisperSttInBackground);
-        }, 500);
+        openMainWindowWhenReady(launchToken, loopId);
         return;
       }
 
@@ -3065,14 +3133,14 @@ function checkServerReady(launchToken) {
       };
       sendServerSplashState();
       appendLog(`Waiting for actuator health... status=${statusCode}, health=${healthStatus || 'unknown'}`);
-      setTimeout(() => checkServerReady(launchToken), 1000);
+      setTimeout(() => checkServerReady(launchToken, loopId), 1000);
     })
     .catch((healthError) => {
-      if (launchToken !== currentLaunchToken || restartToConfigAfterStop) return;
+      if (readinessLoopStale(launchToken, loopId)) return;
       appendLog(`Actuator health check not ready yet: ${healthError.message || healthError}`);
       httpGetText(dynamicServerUrl)
         .then(({ statusCode, body }) => {
-          if (launchToken !== currentLaunchToken || restartToConfigAfterStop) return;
+          if (readinessLoopStale(launchToken, loopId)) return;
           const isHtmlResponse = /<!doctype html>/i.test(body);
           const looksLikeApp = /Spring AI Playground|vaadin|hilla/i.test(body);
           const hasUsefulBody = Boolean((body || '').trim());
@@ -3086,12 +3154,7 @@ function checkServerReady(launchToken) {
             };
             sendServerSplashState();
             appendLog(`Server responded with status=${statusCode}. Launching UI...`);
-            setTimeout(() => {
-              if (launchToken !== currentLaunchToken || restartToConfigAfterStop) return;
-              createMainWindow();
-              mainWindow.loadURL(dynamicServerUrl);
-              setImmediate(warmWhisperSttInBackground);
-            }, 500);
+            openMainWindowWhenReady(launchToken, loopId);
             return;
           }
           launchReadinessState = {
@@ -3102,10 +3165,10 @@ function checkServerReady(launchToken) {
           };
           sendServerSplashState();
           appendLog(`Waiting for app UI... status=${statusCode}, html=${isHtmlResponse}, app=${looksLikeApp}`);
-          setTimeout(() => checkServerReady(launchToken), 1000);
+          setTimeout(() => checkServerReady(launchToken, loopId), 1000);
         })
         .catch((rootError) => {
-          if (launchToken !== currentLaunchToken || restartToConfigAfterStop) return;
+          if (readinessLoopStale(launchToken, loopId)) return;
           launchReadinessState = {
             phase: 'waiting-for-ui',
             timedOut: false,
@@ -3114,7 +3177,7 @@ function checkServerReady(launchToken) {
           };
           sendServerSplashState();
           appendLog(`Root URL not reachable yet: ${rootError.message || rootError}`);
-          setTimeout(() => checkServerReady(launchToken), 1000);
+          setTimeout(() => checkServerReady(launchToken, loopId), 1000);
         });
     });
 }
@@ -3172,6 +3235,79 @@ function startSpringServerWhenSecretsReady() {
 }
 
 ipcMain.handle('config:load', async () => buildConfigLoadPayload());
+
+function openConsoleWindow(launch) {
+  if (reuseConsoleWindow(consoleWindows.get(launch.serverName), launch, consolePinnedOrigins)) return;
+  const consoleSession = session.fromPartition(launch.partition);
+  consoleSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    callback(consolePermissionAllowed(permission));
+  });
+  consoleSession.setPermissionCheckHandler((webContents, permission) => consolePermissionAllowed(permission));
+  const { workAreaSize } = screen.getPrimaryDisplay();
+  const consoleWindow = new BrowserWindow({
+    width: Math.max(1180, Math.floor(workAreaSize.width * 0.76)),
+    height: Math.max(760, Math.floor(workAreaSize.height * 0.84)),
+    minWidth: 1024, minHeight: 700,
+    title: `${launch.serverName} · Spring AI Playground`,
+    autoHideMenuBar: true,
+    backgroundColor: '#141920',
+    icon: getWindowIconPath(),
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      session: consoleSession,
+    },
+  });
+  const contents = consoleWindow.webContents;
+  const contentsId = contents.id;
+  consolePinnedOrigins.delete(launch.serverName);
+  consoleWindows.set(launch.serverName, consoleWindow);
+  consoleWebContentsIds.add(contentsId);
+  consoleWindow.on('closed', () => {
+    consoleWebContentsIds.delete(contentsId);
+    if (consoleWindows.get(launch.serverName) === consoleWindow) {
+      consoleWindows.delete(launch.serverName);
+      consolePinnedOrigins.delete(launch.serverName);
+    }
+  });
+  const guardNavigation = (event, url) => {
+    const pinnedOrigin = consolePinnedOrigins.get(launch.serverName) || null;
+    const action = consoleNavigationAction(url, { rootUrl: dynamicServerUrl, pinnedOrigin });
+    if (action === 'allow') return;
+    event.preventDefault();
+    if (action === 'focus-root') focusRootWindow();
+    else if (action === 'external') shell.openExternal(url);
+  };
+  contents.on('will-navigate', guardNavigation);
+  contents.on('will-redirect', guardNavigation);
+  contents.on('did-navigate', (event, url) => {
+    const pinnedOrigin = pinnedOriginAfter(url, {
+      rootUrl: dynamicServerUrl, pinnedOrigin: consolePinnedOrigins.get(launch.serverName) || null,
+    });
+    if (pinnedOrigin) consolePinnedOrigins.set(launch.serverName, pinnedOrigin);
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    if (consoleChildOpenGoesToBrowser(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  contents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    appendLog(`Console window failed to load (${errorCode}): ${errorDescription} - ${loggableUrl(validatedURL)}`, true);
+  });
+  consoleWindow.loadURL(launch.url);
+  appendLog(`Opened console window for ${launch.serverName}`);
+}
+
+function focusRootWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+  openAppFromTray();
+}
 
 ipcMain.handle('config:open-section', (event, section) => {
   openConfigSection(typeof section === 'string' && section ? section : null);
@@ -3325,6 +3461,7 @@ ipcMain.handle('config:export', async (event, payload) => {
 ipcMain.handle('config:import', async () => {
   const result = await dialog.showOpenDialog({
     title: 'Import Spring AI Playground Config',
+    defaultPath: app.getPath('documents'),
     properties: ['openFile'],
     filters: [{ name: 'JSON', extensions: ['json'] }],
   });
@@ -3610,9 +3747,20 @@ ipcMain.handle('ollama-manager:copy', async (event, payload) => {
 });
 
 ipcMain.handle('ollama-manager:open-external', async (event, url) => {
-  await shell.openExternal(String(url || 'https://ollama.com/search'));
+  const target = ollamaLinkTarget(url);
+  if (!target) return { ok: false, error: 'Only ollama.com links can be opened from here.' };
+  await shell.openExternal(target);
   return { ok: true };
 });
+
+function ollamaLinkTarget(url) {
+  try {
+    const target = new URL(String(url || 'https://ollama.com/search'));
+    return target.protocol === 'https:' && target.hostname === 'ollama.com' && !target.port ? target.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 ipcMain.handle('config:open-ollama-download', async () => {
   await shell.openExternal('https://ollama.com/download');
@@ -3655,6 +3803,7 @@ ipcMain.handle('app:retry-launch-readiness', async () => {
   if (!serverProcess) {
     throw new Error('There is no running launch to retry.');
   }
+  if (mainWindow && !mainWindow.isDestroyed()) return { ok: true };
 
   serverReadyStartTime = Date.now();
   launchReadinessState = {
@@ -3665,7 +3814,7 @@ ipcMain.handle('app:retry-launch-readiness', async () => {
   };
   appendLog('Retrying readiness checks from the launcher.');
   sendServerSplashState();
-  checkServerReady(currentLaunchToken);
+  startReadinessLoop(currentLaunchToken);
   return { ok: true };
 });
 
@@ -3675,7 +3824,11 @@ ipcMain.handle('app:quit-launcher', async () => {
 });
 
 ipcMain.handle('stt:status', async (event, payload) => {
-  return whisperManager.getInstallationStatus(payload || {});
+  const modelFilename = payload && payload.modelFilename;
+  if (modelFilename && !whisperManager.isModelFilename(modelFilename)) {
+    throw new Error(`Not a whisper model file name: ${modelFilename}`);
+  }
+  return whisperManager.getInstallationStatus(modelFilename ? { modelFilename } : {});
 });
 
 ipcMain.handle('stt:open-folder', async () => {
@@ -3693,6 +3846,9 @@ ipcMain.handle('stt:cancel-download', async () => {
 ipcMain.handle('stt:set-preferred-model', async (event, payload) => {
   const filename = payload && typeof payload.filename === 'string' ? payload.filename.trim() : '';
   if (!filename) return { ok: false, error: 'filename required' };
+  if (!whisperManager.isModelFilename(filename)) {
+    return { ok: false, error: `Not a whisper model file name: ${filename}` };
+  }
   whisperManager.setPreferredModelFilename(filename);
   appendLog(`[whisper] preferred-model.txt set to ${filename}`);
   return { ok: true, filename };
@@ -3742,6 +3898,9 @@ ipcMain.handle('stt:download-model', async (event, payload) => {
     if (!sender.isDestroyed()) sender.send(channel, message);
   };
   const opts = payload || {};
+  if (opts.filename && !whisperManager.isModelFilename(opts.filename)) {
+    return { ok: false, error: `Not a whisper model file name: ${opts.filename}` };
+  }
   try {
     const result = await whisperManager.downloadModel({
       url: opts.url,

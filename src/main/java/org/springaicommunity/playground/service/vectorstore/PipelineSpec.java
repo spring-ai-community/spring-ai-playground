@@ -37,7 +37,8 @@ public record PipelineSpec(
                 + "chat-model call per query.") PreRetrieval preRetrieval,
         @Nullable @JsonPropertyDescription("Retrieval settings; unset values fall back to the global "
                 + "vectorstore settings.") Retrieval retrieval,
-        @Nullable PostRetrieval postRetrieval,
+        @Nullable @JsonPropertyDescription("Chunk ordering and trimming after retrieval; no model call.")
+        PostRetrieval postRetrieval,
         @Nullable @JsonPropertyDescription("Prompt augmentation; only used when a chat model answers, not by the "
                 + "retrieval-only search tools.") Generation generation) {
 
@@ -69,17 +70,20 @@ public record PipelineSpec(
                     + "'vector store'.") String rewriteTargetSearchSystem,
             @Nullable @JsonPropertyDescription("Compress the conversation history into a standalone query, "
                     + "default false.") Boolean compression,
-            @Nullable String compressionPromptTemplate,
+            @Nullable @JsonPropertyDescription("Compression prompt with {history} and {query}; null = Spring AI "
+                    + "default.") String compressionPromptTemplate,
             @Nullable @JsonPropertyDescription("Translate the query, default false.") Boolean translation,
             @Nullable @JsonPropertyDescription("Target language of the translation, default english.")
             String translationTargetLanguage,
-            @Nullable String translationPromptTemplate,
+            @Nullable @JsonPropertyDescription("Translation prompt with {query} and {targetLanguage}; null = "
+                    + "Spring AI default.") String translationPromptTemplate,
             @Nullable @JsonPropertyDescription("Expand the query into several variants, default false.")
             Boolean multiQuery,
             @Nullable @JsonPropertyDescription("Number of variants, default 3.") Integer multiQueryCount,
             @Nullable @JsonPropertyDescription("Keep the original query among the variants, default true.")
             Boolean multiQueryIncludeOriginal,
-            @Nullable String multiQueryPromptTemplate) {
+            @Nullable @JsonPropertyDescription("Expansion prompt with {query} and {number}; null = Spring AI "
+                    + "default.") String multiQueryPromptTemplate) {
 
         public static PreRetrieval defaults() {
             return new PreRetrieval(null, null, null, null, null, null, null, null, null, null, null, null);
@@ -99,7 +103,8 @@ public record PipelineSpec(
                     orDefault(compression, base.compression()), blankToNull(compressionPromptTemplate),
                     orDefault(translation, base.translation()),
                     orDefault(blankToNull(translationTargetLanguage), base.translationTargetLanguage()),
-                    blankToNull(translationPromptTemplate), orDefault(multiQuery, base.multiQuery()),
+                    PreRetrievalConfig.normalizeTranslationTemplate(blankToNull(translationPromptTemplate)),
+                    orDefault(multiQuery, base.multiQuery()),
                     orDefault(multiQueryCount, base.multiQueryCount()),
                     orDefault(multiQueryIncludeOriginal, base.multiQueryIncludeOriginal()),
                     blankToNull(multiQueryPromptTemplate), blankToNull(rewriteTargetSearchSystem));
@@ -149,7 +154,8 @@ public record PipelineSpec(
             Boolean allowEmptyContext,
             @Nullable @JsonPropertyDescription("Augmentation prompt with {context} and {query}; null = default.")
             String promptTemplate,
-            @Nullable String emptyContextPromptTemplate,
+            @Nullable @JsonPropertyDescription("What the model is told when nothing was retrieved and "
+                    + "allowEmptyContext is false; null = default.") String emptyContextPromptTemplate,
             @Nullable @JsonPropertyDescription("Run the chat model on the augmented prompt in Pipeline Studio "
                     + "tests, default false.") Boolean runAugmentLlm,
             @Nullable @JsonPropertyDescription("TEXT or TEXT_WITH_SOURCE, default TEXT.")

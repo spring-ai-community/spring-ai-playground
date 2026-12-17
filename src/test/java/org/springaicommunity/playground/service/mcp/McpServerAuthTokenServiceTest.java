@@ -23,10 +23,11 @@ import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.Ac
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessResult;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessSettings;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AuthTokenChangedEvent;
+import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AuthTokenChangingEvent;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.ExposurePosture;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.PostureKind;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.Source;
-import org.springaicommunity.playground.service.oauth.OAuthTokenEncryptor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.io.IOException;
@@ -48,8 +49,8 @@ class McpServerAuthTokenServiceTest {
     private McpServerAuthTokenService newService(String configuredToken) throws IOException {
         ApplicationEventPublisher eventPublisher = this.publishedEvents::add;
         return new McpServerAuthTokenService(new SpringAiPlaygroundOptions(null, false, null, null, null,
-                new SpringAiPlaygroundOptions.McpServer(null, null, configuredToken), null, null, null, null), this.homeDir,
-                new OAuthTokenEncryptor(this.homeDir), eventPublisher);
+                new SpringAiPlaygroundOptions.McpServer(null, null, configuredToken, null), null, null, null, null), this.homeDir,
+                new SecretEncryptor(this.homeDir), eventPublisher);
     }
 
     private Path tokenPath() {
@@ -77,7 +78,8 @@ class McpServerAuthTokenServiceTest {
         assertThat(service.matches("stored-secret-token")).isTrue();
         assertThat(service.matches("Stored-secret-token")).isFalse();
         assertThat(Files.readString(tokenPath())).doesNotContain("stored-secret-token");
-        assertThat(this.publishedEvents).containsExactly(new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
+        assertThat(this.publishedEvents).containsExactly(new AuthTokenChangingEvent(AccessMode.BEARER_TOKEN),
+                new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
 
         McpServerAuthTokenService restarted = newService(null);
         assertThat(restarted.source()).isEqualTo(Source.STORED);
@@ -158,7 +160,8 @@ class McpServerAuthTokenServiceTest {
         assertThat(result.change()).isEqualTo(AccessChange.TOKEN_REQUIRED);
         assertThat(result.token()).hasSizeGreaterThanOrEqualTo(43);
         assertThat(service.matches(result.token())).isTrue();
-        assertThat(this.publishedEvents).containsExactly(new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
+        assertThat(this.publishedEvents).containsExactly(new AuthTokenChangingEvent(AccessMode.BEARER_TOKEN),
+                new AuthTokenChangedEvent(AccessMode.BEARER_TOKEN));
     }
 
     @Test

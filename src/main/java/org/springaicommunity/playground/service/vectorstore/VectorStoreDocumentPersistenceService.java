@@ -27,8 +27,10 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -116,7 +118,21 @@ public class VectorStoreDocumentPersistenceService implements PersistenceService
         if (this.offlineEtlPipelineService.getDocumentList().isEmpty())
             Files.deleteIfExists(dumpPath);
         else
-            svs.get().save(dumpPath.toFile());
+            writeDumpAtomically(svs.get(), dumpPath);
+    }
+
+    static void writeDumpAtomically(SimpleVectorStore simpleVectorStore, Path dumpPath) throws IOException {
+        Path tmp = dumpPath.resolveSibling(dumpPath.getFileName() + ".tmp");
+        try {
+            simpleVectorStore.save(tmp.toFile());
+            try {
+                Files.move(tmp, dumpPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, dumpPath, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     private Optional<SimpleVectorStore> asSimpleVectorStore() {

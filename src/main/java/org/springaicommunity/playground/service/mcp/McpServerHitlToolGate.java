@@ -30,6 +30,7 @@ import io.modelcontextprotocol.spec.McpSchema.ProgressNotification;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.tool.ToolManifest.HumanInTheLoop;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
@@ -103,12 +104,13 @@ public class McpServerHitlToolGate {
 
     private CallToolResult gate(McpSyncServerExchange exchange, CallToolRequest request, String promptTemplate,
             RiskLevel riskLevel, BiFunction<McpSyncServerExchange, CallToolRequest, CallToolResult> delegate) {
-        if (isChatLoopback(exchange.getClientInfo()) && !isInteractiveCall(request)) {
+        boolean loopback = isChatLoopback();
+        if (loopback && !isInteractiveCall(request)) {
             return delegate.apply(exchange, request);
         }
         if (!supportsElicitation(exchange.getClientCapabilities())) {
             logger.info("hitl.server.denied tool={} reason=no-elicitation-capability", request.name());
-            return denied(request, exchange.getClientInfo(), "denied");
+            return denied(request, exchange.getClientInfo(), loopback, "denied");
         }
         ElicitResult result;
         try {
@@ -116,10 +118,10 @@ public class McpServerHitlToolGate {
                     () -> exchange.createElicitation(elicitRequest(promptTemplate, riskLevel, request)),
                     progressTicker(exchange, request));
         } catch (RuntimeException e) {
-            return denied(request, exchange.getClientInfo(), elicitErrorOutcome(request.name(), e));
+            return denied(request, exchange.getClientInfo(), loopback, elicitErrorOutcome(request.name(), e));
         }
         if (!isApproved(result)) {
-            return denied(request, exchange.getClientInfo(), decisionOutcome(request.name(), result));
+            return denied(request, exchange.getClientInfo(), loopback, decisionOutcome(request.name(), result));
         }
         logger.info("hitl.server.approved tool={}", request.name());
         countDecision("approved");
@@ -129,25 +131,26 @@ public class McpServerHitlToolGate {
     private Mono<CallToolResult> gateAsync(McpAsyncServerExchange exchange, CallToolRequest request,
             String promptTemplate, RiskLevel riskLevel,
             BiFunction<McpAsyncServerExchange, CallToolRequest, Mono<CallToolResult>> delegate) {
-        if (isChatLoopback(exchange.getClientInfo()) && !isInteractiveCall(request)) {
+        boolean loopback = isChatLoopback();
+        if (loopback && !isInteractiveCall(request)) {
             return delegate.apply(exchange, request);
         }
         if (!supportsElicitation(exchange.getClientCapabilities())) {
             logger.info("hitl.server.denied tool={} reason=no-elicitation-capability", request.name());
-            return Mono.just(denied(request, exchange.getClientInfo(), "denied"));
+            return Mono.just(denied(request, exchange.getClientInfo(), loopback, "denied"));
         }
         return this.countdown.await(exchange.createElicitation(elicitRequest(promptTemplate, riskLevel, request)),
                         progressTicker(exchange, request))
                 .flatMap(result -> {
                     if (!isApproved(result)) {
-                        return Mono.just(denied(request, exchange.getClientInfo(),
+                        return Mono.just(denied(request, exchange.getClientInfo(), loopback,
                                 decisionOutcome(request.name(), result)));
                     }
                     logger.info("hitl.server.approved tool={}", request.name());
                     countDecision("approved");
                     return delegate.apply(exchange, request);
                 })
-                .onErrorResume(error -> Mono.just(denied(request, exchange.getClientInfo(),
+                .onErrorResume(error -> Mono.just(denied(request, exchange.getClientInfo(), loopback,
                         elicitErrorOutcome(request.name(), error))));
     }
 
@@ -156,9 +159,9 @@ public class McpServerHitlToolGate {
     }
 
     // Chat loopback is gated chat-side already, so skip server elicitation to avoid a double prompt.
-    private boolean isChatLoopback(Implementation clientInfo) {
+    private boolean isChatLoopback() {
         McpClientService mcpClientService = this.mcpClientServiceProvider.getIfAvailable();
-        return mcpClientService != null && mcpClientService.isSelfLoopbackClient(clientInfo);
+        return mcpClientService != null && mcpClientService.isSelfLoopbackCall();
     }
 
     private static boolean isInteractiveCall(CallToolRequest request) {
@@ -236,9 +239,10 @@ public class McpServerHitlToolGate {
                 .replace("{args}", arguments == null ? "{}" : arguments.toString());
     }
 
-    private CallToolResult denied(CallToolRequest request, Implementation clientInfo, String outcome) {
+    private CallToolResult denied(CallToolRequest request, Implementation clientInfo, boolean loopback,
+            String outcome) {
         countDecision(outcome);
-        if (!isChatLoopback(clientInfo)) {
+        if (!loopback) {
             this.deniedToolCallRecorder.recordExternalClientDenial(request, clientInfo, outcome);
         }
         String toolName = request.name();
@@ -273,6 +277,7 @@ public class McpServerHitlToolGate {
     }
 
     private void countDecision(String outcome) {
-        this.meterRegistry.counter("mcp.hitl.decision", "outcome", outcome, "side", "server").increment();
+        this.meterRegistry.counter(PlaygroundConventions.HITL_DECISION, PlaygroundConventions.HITL_OUTCOME, outcome,
+                PlaygroundConventions.HITL_SIDE, "server").increment();
     }
 }

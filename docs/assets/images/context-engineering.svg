@@ -45,7 +45,7 @@
 
     <rect class="box" x="24" y="299" width="236" height="46" rx="8" fill="#f3f4f6"/>
     <text class="clab" x="38" y="323">Conversation memory</text>
-    <text class="csub" x="38" y="340">Sliding window - last 10 turns</text>
+    <text class="csub" x="38" y="340">Sliding window - last 10 messages</text>
   </g>
 
   <!-- convergence: five parallel horizontal arrows into the matching strips -->

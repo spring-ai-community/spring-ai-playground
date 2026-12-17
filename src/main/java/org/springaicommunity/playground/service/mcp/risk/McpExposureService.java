@@ -23,6 +23,7 @@ import org.springaicommunity.playground.service.mcp.risk.ExposurePlan.Change;
 import org.springaicommunity.playground.service.mcp.risk.ExposurePlan.PlannedMember;
 import org.springaicommunity.playground.service.mcp.risk.ExposurePlan.Rejection;
 import org.springaicommunity.playground.service.mcp.risk.McpToolHashLedger.Fingerprint;
+import org.springaicommunity.playground.service.mcp.risk.McpToolRiskEvaluator.ToolRiskView;
 import org.springaicommunity.playground.service.tool.ToolManifest.Sandbox.RiskLevel;
 import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springframework.stereotype.Service;
@@ -121,7 +122,10 @@ public class McpExposureService {
             }
         }
         checkAliases(resulting, planned, rejections);
-        planned.forEach((key, member) -> warnIfUnprotected(member, warnings));
+        planned.forEach((key, member) -> {
+            warnIfUnprotected(member, warnings);
+            warnIfPoisoned(member, warnings);
+        });
         if (!composedVisible) {
             warnings.add("The exposure mode hides composed tools, so nothing proxied is visible to MCP clients "
                     + "until the mode includes them (spring.ai.playground.built-in-mcp-server.exposure-mode).");
@@ -130,8 +134,20 @@ public class McpExposureService {
                 List.copyOf(resulting.values()), rejections, warnings, current.size(), composedVisible);
     }
 
-    public synchronized ExposureOutcome commit(ExposureChange change) {
+    public ExposureOutcome commit(ExposureChange change) {
+        return commit(change, null);
+    }
+
+    public synchronized ExposureOutcome commit(ExposureChange change, ExposurePlan approved) {
         ExposurePlan plan = plan(change);
+        if (approved != null && !samePlan(plan, approved)) {
+            List<Rejection> rejections = new ArrayList<>(plan.rejections());
+            rejections.add(new Rejection(null, null, "The exposure changed while waiting for approval. Review "
+                    + "the change again."));
+            return new ExposureOutcome(new ExposurePlan(plan.operation(), plan.managedByConfiguration(),
+                    plan.maxRisk(), plan.members(), plan.resultingMembers(), rejections, plan.warnings(),
+                    plan.exposedBefore(), plan.composedToolsVisible()), false, List.of());
+        }
         if (!plan.accepted()) {
             return new ExposureOutcome(plan, false, List.of());
         }
@@ -144,6 +160,12 @@ public class McpExposureService {
         List<String> withheld = plan.resultingMembers().stream().map(McpComposition.Member::exposedAlias)
                 .filter(alias -> !exposedNames.contains(alias)).toList();
         return new ExposureOutcome(plan, true, withheld);
+    }
+
+    private static boolean samePlan(ExposurePlan plan, ExposurePlan approved) {
+        return plan.maxRisk() == approved.maxRisk() && plan.members().equals(approved.members())
+                && plan.resultingMembers().equals(approved.resultingMembers())
+                && plan.rejections().equals(approved.rejections());
     }
 
     private void planAddition(ExposureChange change, ServerSelection selection, RiskLevel cap,
@@ -163,7 +185,8 @@ public class McpExposureService {
                         "The server does not offer this tool."));
                 continue;
             }
-            RiskLevel inherent = this.riskEvaluator.evaluateTool(context.get().server(), tool).inherentLevel();
+            ToolRiskView risk = this.riskEvaluator.evaluateTool(context.get().server(), tool);
+            RiskLevel inherent = risk.inherentLevel();
             if (inherent.ordinal() > cap.ordinal()) {
                 rejections.add(new Rejection(selection.server(), pick.name(), "Inherent risk " + inherent
                         + " is above the cap " + cap + " (HITL does not lift the cap)."));
@@ -184,7 +207,7 @@ public class McpExposureService {
             Change kind = existing == null ? Change.ADDED
                     : existing.equals(member) ? Change.UNCHANGED : Change.UPDATED;
             resulting.put(key, member);
-            planned.put(key, plannedOf(member, inherent, kind));
+            planned.put(key, plannedOf(member, inherent, kind, patternsOf(risk)));
         }
     }
 
@@ -293,6 +316,18 @@ public class McpExposureService {
         }
     }
 
+    private static void warnIfPoisoned(PlannedMember member, List<String> warnings) {
+        if (member.change() == Change.REMOVED || member.poisoning().isEmpty()) {
+            return;
+        }
+        warnings.add("The description of '" + member.alias() + "' matched the poisoning scan ("
+                + String.join(", ", member.poisoning()) + "). Read it before exposing the tool.");
+    }
+
+    private static List<String> patternsOf(ToolRiskView risk) {
+        return risk.poisoningResult().matches().stream().map(match -> match.pattern().name()).distinct().toList();
+    }
+
     private static String aliasOf(String aliasPrefix, String server, ToolPick pick, McpComposition.Member existing) {
         if (pick.alias() != null && !pick.alias().isBlank()) {
             return pick.alias().trim();
@@ -305,8 +340,13 @@ public class McpExposureService {
     }
 
     private static PlannedMember plannedOf(McpComposition.Member member, RiskLevel inherent, Change change) {
+        return plannedOf(member, inherent, change, List.of());
+    }
+
+    private static PlannedMember plannedOf(McpComposition.Member member, RiskLevel inherent, Change change,
+            List<String> poisoning) {
         return new PlannedMember(member.serverId(), member.toolName(), member.exposedAlias(),
-                member.descriptionOverride(), member.hitl(), inherent, change);
+                member.descriptionOverride(), member.hitl(), inherent, change, poisoning);
     }
 
     private static String keyOf(String server, String tool) {

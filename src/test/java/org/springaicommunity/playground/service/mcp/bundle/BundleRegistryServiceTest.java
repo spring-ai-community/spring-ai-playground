@@ -54,6 +54,22 @@ class BundleRegistryServiceTest {
     }
 
     @Test
+    void aHomeWithoutBundlesHasNone() throws IOException {
+        assertThat(registry().hasBundles()).isFalse();
+
+        Files.createDirectories(homeDir.resolve("mcp").resolve("bundles").resolve("half-written"));
+
+        assertThat(registry().hasBundles()).isFalse();
+    }
+
+    @Test
+    void aHomeWithOneBundleHasBundles() throws IOException {
+        writeBundle("honest-server", "honest-server");
+
+        assertThat(registry().hasBundles()).isTrue();
+    }
+
+    @Test
     void rejectsServerNamesOutsideThePattern() {
         BundleRegistryService registry = registry();
         assertThatThrownBy(() -> registry.bundleDir("../evil")).isInstanceOf(IllegalArgumentException.class);

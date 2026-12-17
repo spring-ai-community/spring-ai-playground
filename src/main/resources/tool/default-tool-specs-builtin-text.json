@@ -1,0 +1,1053 @@
+[
+  {
+    "toolId": "a76dcdac-2227-4e84-be3e-4bc7bb9d36b6",
+    "name": "textStats",
+    "description": "Counts characters, words, sentences, paragraphs, lines and Hangul syllables in a text and estimates reading time. Text is NFC-normalized first; characters are Unicode code points, words are whitespace-separated tokens containing a letter or digit, and sentences end with . ! ? (or their CJK forms) followed by whitespace, or at a blank line. Reading time = words / wordsPerMinute. Returns: { characters, charactersNoSpaces, words, sentences, paragraphs, lines, hangulSyllables, readingTimeMinutes, readingTimeSeconds }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "text",
+        "description": "Text to analyse",
+        "required": true,
+        "type": "STRING",
+        "testValue": "Spring AI Playground runs tools locally. 도구는 샌드박스에서 실행됩니다!\n\nA second paragraph follows."
+      },
+      {
+        "name": "wordsPerMinute",
+        "description": "Reading speed for the estimate (default 200)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "200"
+      }
+    ],
+    "code": "/**\n * Counts characters, words, sentences, paragraphs, lines and Hangul syllables,\n * and estimates reading time. Text is NFC-normalized and line endings unified first.\n *\n * Pure ES2024.\n */\n\nif (text == null) throw new Error('text required');\nconst pace = wordsPerMinute == null ? 200 : Number(wordsPerMinute);\nif (!Number.isFinite(pace) || pace <= 0)\n  throw new Error('wordsPerMinute must be a positive number');\n\nconst source = String(text).normalize('NFC').replace(/\\r\\n?/g, '\\n');\nconst hasContent = (segment) => /[\\p{L}\\p{N}]/u.test(segment);\n\nconst words = source.split(/\\s+/).filter(hasContent).length;\nconst sentences = source\n  .split(/(?<=[.!?\\u3002\\uFF01\\uFF1F\\u2026])\\s+|\\n[ \\t]*\\n/)\n  .filter(hasContent).length;\nconst paragraphs = source.split(/\\n[ \\t]*\\n/).filter(hasContent).length;\nconst minutes = words / pace;\n\nreturn {\n  characters: [...source].length,\n  charactersNoSpaces: [...source.replace(/\\s/g, '')].length,\n  words,\n  sentences,\n  paragraphs,\n  lines: source === '' ? 0 : source.split('\\n').length,\n  hangulSyllables: (source.match(/[\\uAC00-\\uD7A3]/g) || []).length,\n  readingTimeMinutes: Math.round(minutes * 10) / 10,\n  readingTimeSeconds: Math.ceil(minutes * 60),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "79e3c191-a3c8-4cf7-9e74-2c23d874976b",
+    "name": "chunkText",
+    "description": "Splits text into chunks of at most size characters, repeating overlap characters between neighbouring chunks (for RAG experiments). mode characters cuts fixed windows; sentences and paragraphs pack whole units greedily, repeat trailing whole units as overlap, and split a unit by characters only when it is longer than size. start and end are string offsets (UTF-16 code units) into the input. Returns: { mode, size, overlap, count, chunks: [{ index, start, end, length, text }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "text",
+        "description": "Text to split",
+        "required": true,
+        "type": "STRING",
+        "testValue": "Spring AI Playground runs tools locally. Each tool is a JSON spec. 도구는 샌드박스에서 실행됩니다."
+      },
+      {
+        "name": "size",
+        "description": "Maximum chunk length in characters (default 1000)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "70"
+      },
+      {
+        "name": "overlap",
+        "description": "Characters shared by neighbouring chunks, from 0 to size - 1 (default 0)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "30"
+      },
+      {
+        "name": "mode",
+        "description": "characters (default) | sentences | paragraphs",
+        "required": false,
+        "type": "STRING",
+        "testValue": "sentences"
+      }
+    ],
+    "code": "/**\n * Splits text into chunks of at most `size` characters with `overlap` characters shared\n * between neighbouring chunks.\n *\n * - mode 'characters' : fixed windows (never splits a surrogate pair).\n * - mode 'sentences' / 'paragraphs' : packs whole units greedily; a unit longer than\n *   `size` is split by characters. Overlap repeats trailing whole units that fit.\n *\n * Offsets are string indices (UTF-16 code units) into the original text.\n * Pure ES2024.\n */\n\nif (text == null || text === '') throw new Error('text required');\nconst chunkSize = size == null ? 1000 : Number(size);\nconst overlapSize = overlap == null ? 0 : Number(overlap);\nconst splitMode = String(mode || 'characters').toLowerCase();\nif (!Number.isInteger(chunkSize) || chunkSize < 1)\n  throw new Error('size must be a positive integer');\nif (\n  !Number.isInteger(overlapSize) ||\n  overlapSize < 0 ||\n  overlapSize >= chunkSize\n) {\n  throw new Error('overlap must be an integer from 0 to size - 1');\n}\nconst SEPARATORS = {\n  sentences: /(?<=[.!?\\u3002\\uFF01\\uFF1F\\u2026])\\s+|\\r?\\n[ \\t]*\\r?\\n\\s*/g,\n  paragraphs: /\\r?\\n[ \\t]*\\r?\\n\\s*/g,\n};\nif (splitMode !== 'characters' && !SEPARATORS[splitMode]) {\n  throw new Error('mode must be characters, sentences or paragraphs');\n}\n\nconst source = String(text);\nconst isLowSurrogate = (index) =>\n  index > 0 && index < source.length && /[\\uDC00-\\uDFFF]/.test(source[index]);\n\nfunction characterSpans(start, end) {\n  const spans = [];\n  let position = start;\n  while (position < end) {\n    let stop = Math.min(position + chunkSize, end);\n    if (isLowSurrogate(stop)) stop -= 1;\n    if (stop <= position) stop = Math.min(position + 2, end);\n    spans.push([position, stop]);\n    if (stop >= end) break;\n    let next = stop - overlapSize;\n    if (isLowSurrogate(next)) next -= 1;\n    position = next > position ? next : stop;\n  }\n  return spans;\n}\n\nfunction unitSpans(separator) {\n  const units = [];\n  const pushTrimmed = (from, to) => {\n    const piece = source.slice(from, to);\n    const trimmed = piece.trim();\n    if (!trimmed) return;\n    const start = from + piece.length - piece.trimStart().length;\n    units.push([start, start + trimmed.length]);\n  };\n  let cursor = 0;\n  for (const match of source.matchAll(separator)) {\n    pushTrimmed(cursor, match.index);\n    cursor = match.index + match[0].length;\n  }\n  pushTrimmed(cursor, source.length);\n  return units;\n}\n\nfunction packUnits(units) {\n  const spans = [];\n  let first = 0;\n  while (first < units.length) {\n    const [unitStart, unitEnd] = units[first];\n    if (unitEnd - unitStart > chunkSize) {\n      spans.push(...characterSpans(unitStart, unitEnd));\n      first += 1;\n      continue;\n    }\n    let last = first;\n    while (\n      last + 1 < units.length &&\n      units[last + 1][1] - unitStart <= chunkSize\n    )\n      last += 1;\n    spans.push([unitStart, units[last][1]]);\n    if (last + 1 >= units.length) break;\n    let next = last + 1;\n    while (\n      next - 1 > first &&\n      units[last][1] - units[next - 1][0] <= overlapSize\n    )\n      next -= 1;\n    if (units[last + 1][1] - units[next][0] > chunkSize) next = last + 1;\n    first = next;\n  }\n  return spans;\n}\n\nconst spans =\n  splitMode === 'characters'\n    ? characterSpans(0, source.length)\n    : packUnits(unitSpans(SEPARATORS[splitMode]));\n\nconst chunks = spans.map(([start, end], index) => ({\n  index,\n  start,\n  end,\n  length: end - start,\n  text: source.slice(start, end),\n}));\n\nreturn {\n  mode: splitMode,\n  size: chunkSize,\n  overlap: overlapSize,\n  count: chunks.length,\n  chunks,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "5d54643f-0b03-4130-b953-f5544bb9e596",
+    "name": "textSimilarity",
+    "description": "Measures how similar two texts are: Levenshtein edit distance and ratio over code points, Jaccard index of the word sets, and cosine similarity of character n-gram counts. Texts are NFC-normalized and compared case-insensitively unless caseSensitive is true. Levenshtein values are null when lengthA * lengthB exceeds 100,000 (sandbox budget); the other measures are always computed. Scores are rounded to 4 decimals, 1 meaning identical. Returns: { levenshteinDistance, levenshteinRatio, jaccardWords, ngramCosine, ngramSize, lengthA, lengthB }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "textA",
+        "description": "First text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "The quick brown fox"
+      },
+      {
+        "name": "textB",
+        "description": "Second text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "The quick brown dog"
+      },
+      {
+        "name": "ngramSize",
+        "description": "Character n-gram length for the cosine score, 1 to 10 (default 3)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "3"
+      },
+      {
+        "name": "caseSensitive",
+        "description": "Compare case-sensitively (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "/**\n * Compares two texts with three measures:\n * - Levenshtein edit distance over code points, and ratio = 1 - distance / longer length\n * - Jaccard index of the word sets (letters and digits)\n * - cosine similarity of character n-gram counts (whitespace collapsed)\n *\n * Texts are NFC-normalized and lower-cased unless caseSensitive=true.\n * Levenshtein is skipped (null) when lengthA * lengthB exceeds 100000 to stay within\n * the sandbox statement budget; the other measures are always computed.\n *\n * Pure ES2024.\n */\n\nif (textA == null || textB == null) throw new Error('textA and textB required');\nconst gramSize = ngramSize == null ? 3 : Number(ngramSize);\nif (!Number.isInteger(gramSize) || gramSize < 1 || gramSize > 10) {\n  throw new Error('ngramSize must be an integer from 1 to 10');\n}\nconst MAX_LEVENSHTEIN_CELLS = 100000;\n\nconst normalize = (value) => {\n  const composed = String(value).normalize('NFC');\n  return caseSensitive ? composed : composed.toLowerCase();\n};\nconst left = normalize(textA);\nconst right = normalize(textB);\nconst leftChars = [...left];\nconst rightChars = [...right];\nconst round = (value) => Math.round(value * 10000) / 10000;\n\nfunction levenshtein(source, target) {\n  let previous = [];\n  for (let column = 0; column <= target.length; column++) previous.push(column);\n  for (let row = 1; row <= source.length; row++) {\n    const current = [row];\n    const char = source[row - 1];\n    for (let column = 1; column <= target.length; column++) {\n      current.push(\n        Math.min(\n          previous[column] + 1,\n          current[column - 1] + 1,\n          previous[column - 1] + (char === target[column - 1] ? 0 : 1)\n        )\n      );\n    }\n    previous = current;\n  }\n  return previous[target.length];\n}\n\nfunction jaccard() {\n  const wordSet = (value) => new Set(value.match(/[\\p{L}\\p{N}]+/gu) || []);\n  const leftWords = wordSet(left);\n  const rightWords = wordSet(right);\n  const shared = [...leftWords].filter((word) => rightWords.has(word)).length;\n  const union = leftWords.size + rightWords.size - shared;\n  return union === 0 ? 1 : shared / union;\n}\n\nfunction gramCounts(value) {\n  const units = [...value.replace(/\\s+/g, ' ').trim()];\n  const counts = new Map();\n  if (units.length === 0) return counts;\n  if (units.length < gramSize) return counts.set(units.join(''), 1);\n  for (let index = 0; index + gramSize <= units.length; index++) {\n    const gram = units.slice(index, index + gramSize).join('');\n    counts.set(gram, (counts.get(gram) || 0) + 1);\n  }\n  return counts;\n}\n\nfunction cosine() {\n  const leftCounts = gramCounts(left);\n  const rightCounts = gramCounts(right);\n  if (leftCounts.size === 0 && rightCounts.size === 0) return 1;\n  if (leftCounts.size === 0 || rightCounts.size === 0) return 0;\n  let dot = 0;\n  for (const [gram, count] of leftCounts)\n    dot += count * (rightCounts.get(gram) || 0);\n  const norm = (counts) =>\n    Math.sqrt(\n      [...counts.values()].reduce((total, count) => total + count * count, 0)\n    );\n  return dot / (norm(leftCounts) * norm(rightCounts));\n}\n\nconst longer = Math.max(leftChars.length, rightChars.length);\nconst levenshteinFits =\n  leftChars.length * rightChars.length <= MAX_LEVENSHTEIN_CELLS;\nconst distance = levenshteinFits ? levenshtein(leftChars, rightChars) : null;\n\nreturn {\n  levenshteinDistance: distance,\n  levenshteinRatio:\n    distance === null ? null : longer === 0 ? 1 : round(1 - distance / longer),\n  jaccardWords: round(jaccard()),\n  ngramCosine: round(cosine()),\n  ngramSize: gramSize,\n  lengthA: leftChars.length,\n  lengthB: rightChars.length,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "f3fbad82-2b2e-452d-a9fa-7b3b4d8bc2db",
+    "name": "changeCase",
+    "description": "Converts text to camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE, Title Case, Sentence case or a URL slug. Words are split on spaces, punctuation and case boundaries (XMLHttpRequest becomes XML, Http, Request); digits stay with the preceding word. slug strips diacritics and keeps non-Latin letters such as Hangul. Returns: { input, words, results: { <case>: string } }, with every case when to is all.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "text",
+        "description": "Text or identifier to convert",
+        "required": true,
+        "type": "STRING",
+        "testValue": "user profile_ID loader"
+      },
+      {
+        "name": "to",
+        "description": "all (default) | camel | pascal | snake | kebab | constant | title | sentence | slug",
+        "required": false,
+        "type": "STRING",
+        "testValue": "all"
+      }
+    ],
+    "code": "/**\n * Converts text between naming cases.\n *\n * Words are split on any non letter/digit character and on case boundaries\n * (fooBar -> foo Bar, XMLHttp -> XML Http); apostrophes are dropped and digits stay\n * attached to the preceding word. slug also strips diacritics and keeps non-Latin\n * letters such as Hangul.\n *\n * Pure ES2024.\n */\n\nif (text == null) throw new Error('text required');\nconst CASES = [\n  'camel',\n  'pascal',\n  'snake',\n  'kebab',\n  'constant',\n  'title',\n  'sentence',\n  'slug',\n];\nconst target = (to == null || to === '' ? 'all' : String(to)).toLowerCase();\nif (target !== 'all' && !CASES.includes(target)) {\n  throw new Error('to must be one of: all, ' + CASES.join(', '));\n}\n\nconst words = String(text)\n  .normalize('NFC')\n  .replace(/['\\u2019]/g, '')\n  .replace(/([\\p{Ll}\\p{N}])(\\p{Lu})/gu, '$1 $2')\n  .replace(/(\\p{Lu})(\\p{Lu}\\p{Ll})/gu, '$1 $2')\n  .split(/[^\\p{L}\\p{N}]+/u)\n  .filter(Boolean);\n\nconst lower = (word) => word.toLowerCase();\nconst capitalize = (word) => {\n  const [head, ...rest] = [...word];\n  return head.toUpperCase() + rest.join('').toLowerCase();\n};\nconst stripMarks = (word) =>\n  word\n    .normalize('NFD')\n    .replace(/\\p{Mn}/gu, '')\n    .normalize('NFC');\n\nconst builders = {\n  camel: () =>\n    words\n      .map((word, index) => (index === 0 ? lower(word) : capitalize(word)))\n      .join(''),\n  pascal: () => words.map(capitalize).join(''),\n  snake: () => words.map(lower).join('_'),\n  kebab: () => words.map(lower).join('-'),\n  constant: () => words.map((word) => word.toUpperCase()).join('_'),\n  title: () => words.map(capitalize).join(' '),\n  sentence: () =>\n    words\n      .map((word, index) => (index === 0 ? capitalize(word) : lower(word)))\n      .join(' '),\n  slug: () =>\n    words\n      .map((word) => lower(stripMarks(word)))\n      .filter(Boolean)\n      .join('-'),\n};\n\nconst results = {};\nfor (const name of target === 'all' ? CASES : [target])\n  results[name] = builders[name]();\n\nreturn { input: String(text), words, results };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "b34bb2e5-af9e-4fc4-984e-7697904c4c44",
+    "name": "escapeText",
+    "description": "Escapes or unescapes text for HTML, JSON string literals, regular expressions or URL components. html encodes & < > \" ' and decodes numeric plus common named entities; json works on the string body without the surrounding quotes (decode also accepts a quoted literal); regex backslash-escapes metacharacters; url uses encodeURIComponent and decodeURIComponent ('+' is not treated as a space). Returns: the converted string.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "text",
+        "description": "Text to escape or unescape",
+        "required": true,
+        "type": "STRING",
+        "testValue": "<a href=\"/x\">Tom & Jerry</a>"
+      },
+      {
+        "name": "format",
+        "description": "html | json | regex | url",
+        "required": true,
+        "type": "STRING",
+        "testValue": "html"
+      },
+      {
+        "name": "mode",
+        "description": "encode (default) | decode",
+        "required": false,
+        "type": "STRING",
+        "testValue": "encode"
+      }
+    ],
+    "code": "/**\n * Escapes or unescapes text for one target syntax.\n *\n * - html  : & < > \" ' to entities; decode handles numeric entities and common named ones\n *           (unknown named entities are left as they are).\n * - json  : the content of a JSON string literal without the surrounding quotes;\n *           decode also accepts a fully quoted literal.\n * - regex : backslash before . * + ? ^ $ { } ( ) | [ ] \\ / -\n * - url   : encodeURIComponent / decodeURIComponent ('+' stays a plus sign).\n *\n * Pure ES2024.\n */\n\nif (text == null) throw new Error('text required');\nconst syntax = String(format || '').toLowerCase();\nconst direction = String(mode || 'encode').toLowerCase();\nif (!['html', 'json', 'regex', 'url'].includes(syntax))\n  throw new Error('format must be html, json, regex or url');\nif (direction !== 'encode' && direction !== 'decode')\n  throw new Error('mode must be encode or decode');\nconst source = String(text);\n\nconst NAMED_ENTITIES = {\n  amp: '&',\n  lt: '<',\n  gt: '>',\n  quot: '\"',\n  apos: \"'\",\n  nbsp: '\\u00A0',\n  copy: '\\u00A9',\n  reg: '\\u00AE',\n  trade: '\\u2122',\n  hellip: '\\u2026',\n  mdash: '\\u2014',\n  ndash: '\\u2013',\n  lsquo: '\\u2018',\n  rsquo: '\\u2019',\n  ldquo: '\\u201C',\n  rdquo: '\\u201D',\n  laquo: '\\u00AB',\n  raquo: '\\u00BB',\n  middot: '\\u00B7',\n  bull: '\\u2022',\n  euro: '\\u20AC',\n  pound: '\\u00A3',\n  yen: '\\u00A5',\n  cent: '\\u00A2',\n  deg: '\\u00B0',\n  times: '\\u00D7',\n  divide: '\\u00F7',\n};\nconst HTML_ESCAPES = {\n  '&': '&amp;',\n  '<': '&lt;',\n  '>': '&gt;',\n  '\"': '&quot;',\n  \"'\": '&#39;',\n};\nconst REGEX_SPECIALS = /[.*+?^${}()|[\\]\\\\\\/-]/g;\n\nfunction decodeHtml(value) {\n  return value.replace(\n    /&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);/g,\n    (entity, body) => {\n      if (body[0] !== '#')\n        return Object.hasOwn(NAMED_ENTITIES, body)\n          ? NAMED_ENTITIES[body]\n          : entity;\n      const codePoint = /^#[xX]/.test(body)\n        ? parseInt(body.slice(2), 16)\n        : parseInt(body.slice(1), 10);\n      return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : entity;\n    }\n  );\n}\n\nfunction decodeJson(value) {\n  const quoted =\n    value.length >= 2 && value.startsWith('\"') && value.endsWith('\"')\n      ? value\n      : '\"' + value + '\"';\n  try {\n    return JSON.parse(quoted);\n  } catch (e) {\n    throw new Error(\n      'text is not a valid JSON string body (check escapes and unescaped quotes)'\n    );\n  }\n}\n\nfunction decodeUrl(value) {\n  try {\n    return decodeURIComponent(value);\n  } catch (e) {\n    throw new Error('malformed percent-encoding in text');\n  }\n}\n\nconst handlers = {\n  html: {\n    encode: (value) => value.replace(/[&<>\"']/g, (char) => HTML_ESCAPES[char]),\n    decode: decodeHtml,\n  },\n  json: {\n    encode: (value) => JSON.stringify(value).slice(1, -1),\n    decode: decodeJson,\n  },\n  regex: {\n    encode: (value) => value.replace(REGEX_SPECIALS, '\\\\$&'),\n    decode: (value) => value.replace(/\\\\([.*+?^${}()|[\\]\\\\\\/-])/g, '$1'),\n  },\n  url: { encode: encodeURIComponent, decode: decodeUrl },\n};\n\nreturn handlers[syntax][direction](source);",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "8ccf29dd-6b27-4658-965f-eed2cd90d914",
+    "name": "htmlToMarkdown",
+    "description": "Converts an HTML string to Markdown (GitHub style) with the bundled jsoup parser: headings, paragraphs, line breaks, bold, italic, strikethrough, inline code, fenced code blocks (language-* class), nested lists, links, images, blockquotes, tables and horizontal rules. Scripts, styles, the head and form controls are dropped, and text is not Markdown-escaped. Relative link and image URLs are resolved against baseUrl when it is given. Returns: { title, markdown }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "html",
+        "description": "HTML document or fragment",
+        "required": true,
+        "type": "STRING",
+        "testValue": "<h1>Release notes</h1><p>See <a href=\"/docs\">the docs</a> for <strong>details</strong>.</p><ul><li>Faster</li><li>Safer</li></ul>"
+      },
+      {
+        "name": "baseUrl",
+        "description": "Absolute http(s) URL used to resolve relative links and images (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "https://example.com"
+      }
+    ],
+    "code": "/**\n * HTML to GitHub-flavoured Markdown over the jsoup tree from safety.parser.html.\n *\n * Pure ES2024.\n */\n\nif (html == null || String(html).trim() === '')\n  throw new Error('html required');\nif (baseUrl && !/^https?:\\/\\/[^\\s/]+/i.test(String(baseUrl))) {\n  throw new Error('baseUrl must be an absolute http(s) URL');\n}\n\nconst SKIPPED = new Set([\n  'script',\n  'style',\n  'noscript',\n  'template',\n  'head',\n  'iframe',\n  'svg',\n  'canvas',\n  'object',\n  'embed',\n  'select',\n  'textarea',\n  'input',\n  'button',\n]);\nconst BLOCKS = new Set([\n  'address',\n  'article',\n  'aside',\n  'blockquote',\n  'body',\n  'center',\n  'details',\n  'dialog',\n  'dd',\n  'div',\n  'dl',\n  'dt',\n  'fieldset',\n  'figcaption',\n  'figure',\n  'footer',\n  'form',\n  'h1',\n  'h2',\n  'h3',\n  'h4',\n  'h5',\n  'h6',\n  'header',\n  'hr',\n  'html',\n  'li',\n  'main',\n  'nav',\n  'ol',\n  'p',\n  'pre',\n  'section',\n  'summary',\n  'table',\n  'ul',\n]);\nconst HARD_BREAK = '\\\\\\n';\n\nconst nodesOf = (element) => {\n  const list = element.childNodes();\n  const nodes = [];\n  for (let i = 0; i < list.size(); i++) nodes.push(list.get(i));\n  return nodes;\n};\nconst tagOf = (node) => String(node.nodeName()).toLowerCase();\nconst resolve = (raw) => {\n  if (!raw || !baseUrl) return raw || '';\n  try {\n    return String(new URL(raw, String(baseUrl)).href);\n  } catch (e) {\n    return raw;\n  }\n};\nconst target = (url) => (/[\\s()]/.test(url) ? '<' + url + '>' : url);\nconst titlePart = (node) =>\n  node.attr('title')\n    ? ' \"' + node.attr('title').replace(/\"/g, '\\\\\"') + '\"'\n    : '';\nconst longestBacktickRun = (content) =>\n  Math.max(0, ...(content.match(/`+/g) || []).map((run) => run.length));\n\nfunction wrap(inner, marker) {\n  const trimmed = inner.trim();\n  if (!trimmed) return inner;\n  return (\n    inner.match(/^\\s*/)[0] + marker + trimmed + marker + inner.match(/\\s*$/)[0]\n  );\n}\n\nfunction codeSpan(content) {\n  const ticks = '`'.repeat(longestBacktickRun(content) + 1);\n  const pad = content.startsWith('`') || content.endsWith('`') ? ' ' : '';\n  return ticks + pad + content + pad + ticks;\n}\n\nfunction link(node, inner) {\n  const href = node.attr('href');\n  if (!href || /^javascript:/i.test(href)) return inner;\n  const url = resolve(href);\n  return (\n    '[' + (inner.trim() || url) + '](' + target(url) + titlePart(node) + ')'\n  );\n}\n\nfunction image(node) {\n  const src = node.attr('src');\n  return src\n    ? '![' +\n        node.attr('alt') +\n        '](' +\n        target(resolve(src)) +\n        titlePart(node) +\n        ')'\n    : '';\n}\n\nfunction inline(node) {\n  const tag = tagOf(node);\n  if (tag === '#text') return node.getWholeText().replace(/\\s+/g, ' ');\n  if (tag.startsWith('#') || SKIPPED.has(tag)) return '';\n  if (tag === 'br') return HARD_BREAK;\n  if (tag === 'img') return image(node);\n  if (['code', 'kbd', 'samp', 'tt'].includes(tag)) return codeSpan(node.text());\n  const inner = nodesOf(node).map(inline).join('');\n  if (tag === 'strong' || tag === 'b') return wrap(inner, '**');\n  if (tag === 'em' || tag === 'i') return wrap(inner, '*');\n  if (tag === 'del' || tag === 's' || tag === 'strike')\n    return wrap(inner, '~~');\n  if (tag === 'a') return link(node, inner);\n  return BLOCKS.has(tag) ? ' ' + inner + ' ' : inner;\n}\n\nconst inlineText = (node) =>\n  nodesOf(node)\n    .map(inline)\n    .join('')\n    .replace(/\\s*\\\\\\n\\s*/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\nfunction blocks(element) {\n  const output = [];\n  let buffer = '';\n  const flush = () => {\n    const paragraph = buffer\n      .replace(/ *\\\\\\n */g, HARD_BREAK)\n      .replace(/ {2,}/g, ' ')\n      .trim()\n      .replace(/^(\\\\\\n)+|(\\\\\\n)+$/g, '');\n    if (paragraph) output.push(paragraph);\n    buffer = '';\n  };\n  for (const node of nodesOf(element)) {\n    const tag = tagOf(node);\n    if (BLOCKS.has(tag)) {\n      flush();\n      output.push(...block(node, tag));\n    } else {\n      buffer += inline(node);\n    }\n  }\n  flush();\n  return output;\n}\n\nfunction fence(node) {\n  const code = node.selectFirst('code');\n  const language = /(?:^|\\s)(?:language|lang)-([\\w+#.-]+)/.exec(\n    code ? code.className() : node.className()\n  );\n  const content = node.wholeText().replace(/^\\n/, '').replace(/\\n$/, '');\n  const ticks = '`'.repeat(Math.max(3, longestBacktickRun(content) + 1));\n  return ticks + (language ? language[1] : '') + '\\n' + content + '\\n' + ticks;\n}\n\nfunction list(node, ordered) {\n  const start = parseInt(node.attr('start'), 10);\n  let number = Number.isNaN(start) ? 1 : start;\n  const items = [];\n  for (const child of nodesOf(node)) {\n    const tag = tagOf(child);\n    if (tag === 'li') {\n      const marker = ordered ? `${number++}. ` : '- ';\n      const lines = blocks(child).join('\\n').split('\\n');\n      const rest = lines\n        .slice(1)\n        .map((line) => '\\n' + (line ? ' '.repeat(marker.length) + line : ''));\n      items.push(marker + lines[0] + rest.join(''));\n    } else if (tag === 'ul' || tag === 'ol') {\n      const nested = list(child, tag === 'ol');\n      if (nested)\n        items.push(\n          nested\n            .split('\\n')\n            .map((line) => '  ' + line)\n            .join('\\n')\n        );\n    }\n  }\n  return items.join('\\n');\n}\n\nfunction table(node) {\n  const rows = [];\n  const rowElements = node.select('tr');\n  for (let i = 0; i < rowElements.size(); i++) {\n    const cells = nodesOf(rowElements.get(i))\n      .filter((cell) => ['th', 'td'].includes(tagOf(cell)))\n      .map((cell) => inlineText(cell).replace(/\\|/g, '\\\\|'));\n    if (cells.length) rows.push(cells);\n  }\n  if (!rows.length) return '';\n  const width = Math.max(...rows.map((cells) => cells.length));\n  const line = (cells) =>\n    '| ' +\n    Array.from({ length: width }, (unused, index) => cells[index] ?? '').join(\n      ' | '\n    ) +\n    ' |';\n  return [\n    line(rows[0]),\n    '|' + ' --- |'.repeat(width),\n    ...rows.slice(1).map(line),\n  ].join('\\n');\n}\n\nfunction block(node, tag) {\n  const heading = /^h([1-6])$/.exec(tag);\n  if (heading) {\n    const content = inlineText(node);\n    return content ? ['#'.repeat(Number(heading[1])) + ' ' + content] : [];\n  }\n  const nonEmpty = (value) => (value ? [value] : []);\n  switch (tag) {\n    case 'hr':\n      return ['---'];\n    case 'pre':\n      return [fence(node)];\n    case 'ul':\n    case 'ol':\n      return nonEmpty(list(node, tag === 'ol'));\n    case 'table':\n      return nonEmpty(table(node));\n    case 'dt':\n      return nonEmpty(inlineText(node) && '**' + inlineText(node) + '**');\n    case 'blockquote': {\n      const inner = blocks(node).join('\\n\\n');\n      return nonEmpty(\n        inner &&\n          inner\n            .split('\\n')\n            .map((line) => (line ? '> ' + line : '>'))\n            .join('\\n')\n      );\n    }\n    default:\n      return blocks(node);\n  }\n}\n\nconst doc = safety.parser.html(String(html));\nreturn {\n  title: String(doc.title() || ''),\n  markdown: blocks(doc.body()).join('\\n\\n'),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "11b404a9-c5d1-417e-8560-fbf36c29261b",
+    "name": "parseUrl",
+    "description": "Parses a URL into scheme, user info, host, port, path segments, query parameters and fragment with percent-decoding, or builds a correctly encoded URL from unencoded parts (mode build). Repeated query keys become arrays in query, queryParams keeps every pair in order, and '+' in the query decodes to a space. Scheme and host are lower-cased; relative references are parsed too. Returns: { href, scheme, username, password, hostname, port, effectivePort, origin, pathname, pathSegments, query, queryParams: [{ key, value }], fragment, isAbsolute }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "url",
+        "description": "URL to parse (mode parse)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "https://user@Example.com:8443/docs/%EA%B0%80%EC%9D%B4%EB%93%9C?q=spring+ai&tag=a&tag=b#intro"
+      },
+      {
+        "name": "mode",
+        "description": "parse (default) | build",
+        "required": false,
+        "type": "STRING",
+        "testValue": "parse"
+      },
+      {
+        "name": "parts",
+        "description": "For mode build: { scheme, hostname, port, username, password, pathname or pathSegments, query: { key: value or [values] }, fragment } with unencoded values",
+        "required": false,
+        "type": "OBJECT",
+        "testValue": "{\"scheme\":\"https\",\"hostname\":\"example.com\",\"pathSegments\":[\"docs\",\"가이드\"],\"query\":{\"q\":\"spring ai\",\"tag\":[\"a\",\"b\"]},\"fragment\":\"intro\"}"
+      }
+    ],
+    "code": "/**\n * RFC 3986 URL parsing with percent-decoding, or building an encoded URL from parts.\n *\n * Pure ES2024.\n */\n\nconst DEFAULT_PORTS = { http: 80, https: 443, ws: 80, wss: 443, ftp: 21 };\nconst action = String(mode || 'parse').toLowerCase();\nif (action !== 'parse' && action !== 'build')\n  throw new Error('mode must be parse or build');\n\nfunction decodePart(value, label) {\n  try {\n    return decodeURIComponent(value);\n  } catch (e) {\n    throw new Error(`malformed percent-encoding in ${label}: ${value}`);\n  }\n}\n\nfunction checkPort(raw) {\n  const port = Number(raw);\n  if (!/^\\d+$/.test(String(raw)) || port > 65535)\n    throw new Error('port must be an integer from 0 to 65535: ' + raw);\n  return port;\n}\n\nfunction parse(input) {\n  if (/\\s/.test(input))\n    throw new Error(\n      'url must not contain whitespace; percent-encode spaces as %20'\n    );\n  const match =\n    /^(?:([a-zA-Z][a-zA-Z0-9+.-]*):)?(?:\\/\\/([^/?#]*))?([^?#]*)(?:\\?([^#]*))?(?:#(.*))?$/s.exec(\n      input\n    );\n  const [, rawScheme, authority, pathname, rawQuery, rawFragment] = match;\n  const scheme = (rawScheme || '').toLowerCase();\n  let username = '';\n  let password = '';\n  let hostname = '';\n  let port = null;\n  let userinfo = '';\n  if (authority != null) {\n    const at = authority.lastIndexOf('@');\n    if (at >= 0) {\n      userinfo = authority.slice(0, at);\n      const colon = userinfo.indexOf(':');\n      username = decodePart(\n        colon < 0 ? userinfo : userinfo.slice(0, colon),\n        'username'\n      );\n      password =\n        colon < 0 ? '' : decodePart(userinfo.slice(colon + 1), 'password');\n    }\n    const hostMatch = /^(\\[[0-9a-fA-F:.]+\\]|[^:[\\]]*)(?::(\\d*))?$/.exec(\n      authority.slice(at + 1)\n    );\n    if (!hostMatch)\n      throw new Error('invalid host or port: ' + authority.slice(at + 1));\n    hostname = hostMatch[1].toLowerCase();\n    if (hostMatch[2]) port = checkPort(hostMatch[2]);\n  }\n  const pairs = [];\n  for (const pair of (rawQuery || '').split('&')) {\n    if (!pair) continue;\n    const eq = pair.indexOf('=');\n    const decodeQuery = (value) =>\n      decodePart(value.replace(/\\+/g, ' '), 'query');\n    pairs.push({\n      key: decodeQuery(eq < 0 ? pair : pair.slice(0, eq)),\n      value: eq < 0 ? '' : decodeQuery(pair.slice(eq + 1)),\n    });\n  }\n  const grouped = new Map();\n  for (const { key, value } of pairs) {\n    grouped.set(\n      key,\n      grouped.has(key) ? [].concat(grouped.get(key), value) : value\n    );\n  }\n  const shownPort =\n    port != null && port !== DEFAULT_PORTS[scheme] ? ':' + port : '';\n  return {\n    href:\n      (scheme ? scheme + ':' : '') +\n      (authority != null\n        ? '//' +\n          (userinfo ? userinfo + '@' : '') +\n          hostname +\n          (port != null ? ':' + port : '')\n        : '') +\n      pathname +\n      (rawQuery != null ? '?' + rawQuery : '') +\n      (rawFragment != null ? '#' + rawFragment : ''),\n    scheme,\n    username,\n    password,\n    hostname,\n    port,\n    effectivePort: port ?? DEFAULT_PORTS[scheme] ?? null,\n    origin: scheme && hostname ? `${scheme}://${hostname}${shownPort}` : null,\n    pathname,\n    pathSegments: pathname\n      .split('/')\n      .filter(Boolean)\n      .map((segment) => decodePart(segment, 'path')),\n    query: Object.fromEntries(grouped),\n    queryParams: pairs,\n    fragment: rawFragment == null ? '' : decodePart(rawFragment, 'fragment'),\n    isAbsolute: Boolean(scheme),\n  };\n}\n\nfunction build(rawParts) {\n  const parts = rawParts == null ? {} : JSON.parse(JSON.stringify(rawParts));\n  if (typeof parts !== 'object' || Array.isArray(parts))\n    throw new Error('parts must be an object');\n  const scheme = String(parts.scheme || '')\n    .replace(/:$/, '')\n    .toLowerCase();\n  if (!/^[a-z][a-z0-9+.-]*$/.test(scheme))\n    throw new Error('parts.scheme required, for example https');\n  const hostname = String(parts.hostname || '');\n  if (!/^(?:[\\p{L}\\p{N}.-]+|\\[[0-9a-fA-F:.]+\\])$/u.test(hostname))\n    throw new Error('parts.hostname required, for example example.com');\n  const encode = (value) => encodeURIComponent(String(value));\n  const userinfo = parts.username\n    ? encode(parts.username) +\n      (parts.password ? ':' + encode(parts.password) : '') +\n      '@'\n    : '';\n  const port =\n    parts.port == null || parts.port === '' ? '' : ':' + checkPort(parts.port);\n  const pathname = typeof parts.pathname === 'string' ? parts.pathname : '';\n  const segments = Array.isArray(parts.pathSegments)\n    ? parts.pathSegments\n    : pathname.split('/').filter(Boolean);\n  const trailingSlash =\n    segments.length && pathname.length > 1 && pathname.endsWith('/') ? '/' : '';\n  const path = '/' + segments.map(encode).join('/') + trailingSlash;\n  const query = [];\n  for (const [key, value] of Object.entries(parts.query || {})) {\n    for (const item of [].concat(value))\n      if (item != null) query.push(encode(key) + '=' + encode(item));\n  }\n  const fragment = parts.fragment ? '#' + encode(parts.fragment) : '';\n  return parse(\n    `${scheme}://${userinfo}${hostname}${port}${path}${query.length ? '?' + query.join('&') : ''}${fragment}`\n  );\n}\n\nif (action === 'build') return build(parts);\nif (url == null || String(url).trim() === '')\n  throw new Error('url required for mode=parse');\nreturn parse(String(url).trim());",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "df6891ef-dee0-44f5-b7a1-c31f287ba67c",
+    "name": "semverCompare",
+    "description": "Compares, sorts, range-checks and bumps Semantic Versioning 2.0.0 versions with npm-style ranges. Actions: compare (version vs other), sort (versions), satisfies (version and/or versions against range), and bump (version by release: major, minor, patch or prerelease, optional preid). Ranges support < <= > >= =, ^, ~, x-ranges (1.x, 1.2.*, *), space for AND and || for OR; a prerelease matches only a comparator with a prerelease on the same major.minor.patch unless includePrerelease. Returns per action: compare { version, other, result: -1|0|1, relation, difference }, sort { sorted }, satisfies { range, satisfies?, matching?, minSatisfying?, maxSatisfying? }, bump { version, release, next }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "action",
+        "description": "compare | sort | satisfies | bump",
+        "required": true,
+        "type": "STRING",
+        "testValue": "compare"
+      },
+      {
+        "name": "version",
+        "description": "Version for compare, satisfies and bump",
+        "required": false,
+        "type": "STRING",
+        "testValue": "1.2.3"
+      },
+      {
+        "name": "other",
+        "description": "Second version for compare",
+        "required": false,
+        "type": "STRING",
+        "testValue": "1.10.0"
+      },
+      {
+        "name": "versions",
+        "description": "Version list for sort and satisfies",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[\"1.10.0\", \"1.2.3\", \"2.0.0-rc.1\", \"1.2.10\"]"
+      },
+      {
+        "name": "range",
+        "description": "Range for satisfies, for example '^1.2.0 || >=2.0.0-rc.0'",
+        "required": false,
+        "type": "STRING",
+        "testValue": "^1.2.0"
+      },
+      {
+        "name": "release",
+        "description": "major | minor | patch | prerelease, for bump",
+        "required": false,
+        "type": "STRING",
+        "testValue": "minor"
+      },
+      {
+        "name": "preid",
+        "description": "Prerelease identifier for bump, for example beta",
+        "required": false,
+        "type": "STRING",
+        "testValue": "beta"
+      },
+      {
+        "name": "includePrerelease",
+        "description": "Let prereleases satisfy ranges without a matching prerelease comparator (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      },
+      {
+        "name": "descending",
+        "description": "Sort newest first (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "false"
+      }
+    ],
+    "code": "/**\n * Semantic Versioning 2.0.0 compare, sort, satisfies and bump with npm-style ranges.\n *\n * Pure ES2024.\n */\n\nconst SEMVER =\n  /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$/;\nconst PARTIAL =\n  /^v?(\\*|x|X|\\d+)?(?:\\.(\\*|x|X|\\d+))?(?:\\.(\\*|x|X|\\d+))?(?:-([0-9A-Za-z.-]+))?(?:\\+[0-9A-Za-z.-]+)?$/;\nconst RELEASES = ['major', 'minor', 'patch', 'prerelease'];\nconst LOWEST = ['0'];\nconst verb = String(action || '').toLowerCase();\nconst make = (major, minor, patch, prerelease = []) => ({\n  major,\n  minor,\n  patch,\n  prerelease,\n});\nconst format = (version) =>\n  `${version.major}.${version.minor}.${version.patch}` +\n  (version.prerelease.length ? '-' + version.prerelease.join('.') : '');\n\nfunction parse(raw, label) {\n  const match = SEMVER.exec(\n    String(raw ?? '')\n      .trim()\n      .replace(/^[=v]+/i, '')\n  );\n  if (!match)\n    throw new Error(`${label} is not a valid semantic version: ${raw}`);\n  const numbers = match.slice(1, 4).map(Number);\n  if (!numbers.every(Number.isSafeInteger))\n    throw new Error(`${label} has a component above 2^53: ${raw}`);\n  return {\n    ...make(...numbers, match[4] ? match[4].split('.') : []),\n    build: match[5] ? match[5].split('.') : [],\n  };\n}\n\nfunction compareIdentifiers(left, right) {\n  const leftNumeric = /^\\d+$/.test(left);\n  const rightNumeric = /^\\d+$/.test(right);\n  if (leftNumeric && rightNumeric)\n    return Math.sign(Number(left) - Number(right));\n  if (leftNumeric !== rightNumeric) return leftNumeric ? -1 : 1;\n  return left < right ? -1 : left > right ? 1 : 0;\n}\n\nfunction compare(left, right) {\n  for (const key of ['major', 'minor', 'patch']) {\n    if (left[key] !== right[key]) return left[key] < right[key] ? -1 : 1;\n  }\n  const [leftPre, rightPre] = [left.prerelease, right.prerelease];\n  if (!leftPre.length || !rightPre.length)\n    return Math.sign(rightPre.length - leftPre.length) || 0;\n  for (let i = 0; i < Math.min(leftPre.length, rightPre.length); i++) {\n    const result = compareIdentifiers(leftPre[i], rightPre[i]);\n    if (result) return result;\n  }\n  return Math.sign(leftPre.length - rightPre.length);\n}\n\nfunction partial(text) {\n  const match = PARTIAL.exec(text);\n  if (!match) throw new Error('invalid version in range: ' + text);\n  const parts = match.slice(1, 4);\n  const wildcard = parts.findIndex(\n    (part) => part === undefined || /^[*xX]$/.test(part)\n  );\n  const specified = wildcard < 0 ? 3 : wildcard;\n  const numbers = parts.map((part, index) =>\n    index < specified ? Number(part) : 0\n  );\n  return {\n    ...make(...numbers, specified === 3 && match[4] ? match[4].split('.') : []),\n    specified,\n  };\n}\n\nconst nextUp = (target) =>\n  target.specified === 1\n    ? make(target.major + 1, 0, 0, LOWEST)\n    : make(target.major, target.minor + 1, 0, LOWEST);\n\nfunction caret(target) {\n  if (target.specified === 0) return [];\n  let upper = make(0, 0, target.patch + 1, LOWEST);\n  if (target.major > 0 || target.specified === 1)\n    upper = make(target.major + 1, 0, 0, LOWEST);\n  else if (target.minor > 0 || target.specified === 2)\n    upper = make(0, target.minor + 1, 0, LOWEST);\n  return [\n    { op: '>=', version: target },\n    { op: '<', version: upper },\n  ];\n}\n\nfunction tilde(target) {\n  if (target.specified === 0) return [];\n  const upper =\n    target.specified === 1\n      ? nextUp(target)\n      : make(target.major, target.minor + 1, 0, LOWEST);\n  return [\n    { op: '>=', version: target },\n    { op: '<', version: upper },\n  ];\n}\n\nfunction primitive(op, target) {\n  if (target.specified === 0)\n    return op === '<' || op === '>'\n      ? [{ op: '<', version: make(0, 0, 0, LOWEST) }]\n      : [];\n  if (target.specified === 3) return [{ op: op || '=', version: target }];\n  const floor = make(target.major, target.minor, 0);\n  switch (op) {\n    case '>':\n      return [{ op: '>=', version: { ...nextUp(target), prerelease: [] } }];\n    case '>=':\n      return [{ op: '>=', version: floor }];\n    case '<':\n      return [{ op: '<', version: { ...floor, prerelease: LOWEST } }];\n    case '<=':\n      return [{ op: '<', version: nextUp(target) }];\n    default:\n      return [\n        { op: '>=', version: floor },\n        { op: '<', version: nextUp(target) },\n      ];\n  }\n}\n\nfunction parseRange(text) {\n  return String(text)\n    .split('||')\n    .map((setText) => {\n      const normalized = setText\n        .trim()\n        .replace(/(<=|>=|<|>|=|\\^|~>?)\\s+/g, '$1');\n      return normalized\n        .split(/\\s+/)\n        .filter(Boolean)\n        .flatMap((token) => {\n          const [, op = '', rest] = /^(<=|>=|<|>|=|\\^|~>?)?(.*)$/.exec(token);\n          if (op === '^') return caret(partial(rest));\n          if (op.startsWith('~')) return tilde(partial(rest));\n          return primitive(op, partial(rest));\n        });\n    });\n}\n\nfunction satisfies(candidate, sets) {\n  const passes = ({ op, version }) => {\n    const result = compare(candidate, version);\n    return {\n      '<': result < 0,\n      '<=': result <= 0,\n      '>': result > 0,\n      '>=': result >= 0,\n      '=': result === 0,\n    }[op];\n  };\n  const sameTuplePrerelease = ({ version }) =>\n    version.prerelease.length > 0 &&\n    version.major === candidate.major &&\n    version.minor === candidate.minor &&\n    version.patch === candidate.patch;\n  return sets.some(\n    (comparators) =>\n      comparators.every(passes) &&\n      (!candidate.prerelease.length ||\n        includePrerelease === true ||\n        comparators.some(sameTuplePrerelease))\n  );\n}\n\nfunction bump(current, release, identifier) {\n  if (!RELEASES.includes(release))\n    throw new Error('release must be one of: ' + RELEASES.join(', '));\n  if (identifier && !/^[0-9A-Za-z-]+$/.test(identifier))\n    throw new Error('preid must contain only [0-9A-Za-z-]');\n  const next = make(current.major, current.minor, current.patch, []);\n  const pre = current.prerelease;\n  if (release === 'major') {\n    if (!(pre.length && current.minor === 0 && current.patch === 0))\n      next.major += 1;\n    [next.minor, next.patch] = [0, 0];\n  } else if (release === 'minor') {\n    if (!(pre.length && current.patch === 0)) next.minor += 1;\n    next.patch = 0;\n  } else if (release === 'patch') {\n    if (!pre.length) next.patch += 1;\n  } else if (!pre.length || (identifier && pre[0] !== identifier)) {\n    if (!pre.length) next.patch += 1;\n    next.prerelease = identifier ? [identifier, '0'] : ['0'];\n  } else {\n    const lastNumeric = pre.findLastIndex((part) => /^\\d+$/.test(part));\n    next.prerelease =\n      lastNumeric < 0\n        ? [...pre, '0']\n        : pre.map((part, index) =>\n            index === lastNumeric ? String(Number(part) + 1) : part\n          );\n  }\n  return format(next);\n}\n\nconst required = (value, name) => {\n  if (value == null || String(value).trim() === '')\n    throw new Error(`${name} required for action=${verb}`);\n  return value;\n};\nconst versionList = () => {\n  if (!Array.isArray(versions))\n    throw new Error(\n      `versions must be an array of version strings for action=${verb}`\n    );\n  return versions.map((raw) => ({\n    raw: String(raw).trim(),\n    version: parse(raw, 'versions entry'),\n  }));\n};\nconst ascending = (left, right) => compare(left.version, right.version);\n\nswitch (verb) {\n  case 'compare': {\n    const left = parse(required(version, 'version'), 'version');\n    const right = parse(required(other, 'other'), 'other');\n    const result = compare(left, right);\n    const difference =\n      result === 0\n        ? null\n        : (['major', 'minor', 'patch'].find(\n            (key) => left[key] !== right[key]\n          ) ?? 'prerelease');\n    return {\n      version: format(left),\n      other: format(right),\n      result,\n      relation: ['less', 'equal', 'greater'][result + 1],\n      difference,\n    };\n  }\n  case 'sort': {\n    const sorted = versionList().sort(\n      descending === true ? (left, right) => ascending(right, left) : ascending\n    );\n    return { sorted: sorted.map((entry) => entry.raw) };\n  }\n  case 'satisfies': {\n    const sets = parseRange(required(range, 'range'));\n    const result = { range: String(range).trim() };\n    if (version != null && String(version).trim() !== '')\n      result.satisfies = satisfies(parse(version, 'version'), sets);\n    if (Array.isArray(versions) && versions.length) {\n      const matching = versionList()\n        .filter((entry) => satisfies(entry.version, sets))\n        .sort(ascending);\n      result.matching = matching.map((entry) => entry.raw);\n      result.minSatisfying = matching.length ? matching[0].raw : null;\n      result.maxSatisfying = matching.length\n        ? matching[matching.length - 1].raw\n        : null;\n    }\n    if (!('satisfies' in result) && !('matching' in result))\n      throw new Error('version or versions required for action=satisfies');\n    return result;\n  }\n  case 'bump': {\n    const current = parse(required(version, 'version'), 'version');\n    const kind = String(required(release, 'release')).toLowerCase();\n    return {\n      version: format(current),\n      release: kind,\n      next: bump(current, kind, preid ? String(preid) : null),\n    };\n  }\n  default:\n    throw new Error('action must be compare, sort, satisfies or bump');\n}",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "TEXT",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "TEXT"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "7180551f-4f5f-458e-a02e-02a0ec6d2941",
+    "name": "aggregateRows",
+    "description": "Groups an array of objects by one or more fields and computes sum, avg, count, min, max or distinctCount per group, with an optional pivot (one column per distinct value of a field), sort and limit. Aggregations are \"op:field[:alias]\" strings or { op, field, as } objects; the default is a row count, and the default alias is op_field. Blank values are skipped, numeric strings count as numbers, and sum or avg fail on other values. Returns: { columns, rowCount, groupCount, rows: [{ <groupBy fields>, <aggregates or pivot columns> }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "rows",
+        "description": "Array of objects (or a JSON array string)",
+        "required": true,
+        "type": "ARRAY",
+        "testValue": "[{\"region\":\"Seoul\",\"product\":\"A\",\"amount\":120},{\"region\":\"Seoul\",\"product\":\"B\",\"amount\":80},{\"region\":\"Busan\",\"product\":\"A\",\"amount\":50},{\"region\":\"Seoul\",\"product\":\"A\",\"amount\":30}]"
+      },
+      {
+        "name": "groupBy",
+        "description": "Field names to group by (dot paths allowed); empty means one group",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[\"region\"]"
+      },
+      {
+        "name": "aggregations",
+        "description": "Aggregations such as [\"sum:amount\", \"count\", \"avg:price:avgPrice\"]",
+        "required": false,
+        "type": "ARRAY",
+        "testValue": "[\"sum:amount\"]"
+      },
+      {
+        "name": "pivot",
+        "description": "Field whose distinct values become columns (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "product"
+      },
+      {
+        "name": "sortBy",
+        "description": "Result column to sort by (optional)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "region"
+      },
+      {
+        "name": "sortOrder",
+        "description": "asc (default) | desc",
+        "required": false,
+        "type": "STRING",
+        "testValue": "asc"
+      },
+      {
+        "name": "limit",
+        "description": "Maximum number of result rows (optional)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "10"
+      }
+    ],
+    "code": "/**\n * GROUP BY with sum, avg, count, min, max and distinctCount, optional pivot, sort and limit.\n *\n * Pure ES2024.\n */\n\nconst OPS = {\n  sum: 'sum',\n  avg: 'avg',\n  count: 'count',\n  min: 'min',\n  max: 'max',\n  distinctcount: 'distinctCount',\n};\n\nfunction plain(value, label) {\n  if (typeof value !== 'string')\n    return JSON.parse(JSON.stringify(value ?? null));\n  try {\n    return JSON.parse(value);\n  } catch (e) {\n    throw new Error(`${label} is not valid JSON: ${e.message}`);\n  }\n}\n\nconst data = plain(rows, 'rows');\nif (!Array.isArray(data)) throw new Error('rows must be an array of objects');\ndata.forEach((row, index) => {\n  if (row === null || typeof row !== 'object' || Array.isArray(row))\n    throw new Error(`rows[${index}] is not an object`);\n});\n\nconst keys =\n  groupBy == null || groupBy === ''\n    ? []\n    : Array.isArray(groupBy)\n      ? groupBy.map(String)\n      : String(groupBy)\n          .split(',')\n          .map((key) => key.trim())\n          .filter(Boolean);\nconst pivotField = pivot == null || pivot === '' ? null : String(pivot);\nif (pivotField && keys.includes(pivotField))\n  throw new Error('pivot field must not also be a groupBy field');\n\nfunction parseAggregation(spec) {\n  const parts =\n    typeof spec === 'string'\n      ? spec.split(':').map((part) => part.trim())\n      : [spec?.op, spec?.field, spec?.as];\n  const op = OPS[String(parts[0] ?? '').toLowerCase()];\n  if (!op)\n    throw new Error(\n      `unknown aggregation op '${parts[0]}'; use sum, avg, count, min, max, distinctCount`\n    );\n  const field = parts[1] ? String(parts[1]) : null;\n  if (op !== 'count' && !field)\n    throw new Error(`${op} needs a field, for example \"${op}:amount\"`);\n  return {\n    op,\n    field,\n    as: parts[2] ? String(parts[2]) : field ? `${op}_${field}` : 'count',\n  };\n}\n\nconst requested =\n  typeof aggregations === 'string' && !/^\\s*[[{]/.test(aggregations)\n    ? aggregations\n        .split(',')\n        .map((spec) => spec.trim())\n        .filter(Boolean)\n    : plain(aggregations, 'aggregations');\nconst aggregationList =\n  requested == null || (Array.isArray(requested) && requested.length === 0)\n    ? [parseAggregation('count')]\n    : [].concat(requested).map(parseAggregation);\nconst aliases = aggregationList.map((aggregation) => aggregation.as);\nif (new Set(aliases).size !== aliases.length)\n  throw new Error('aggregation aliases must be unique: ' + aliases.join(', '));\n\nconst read = (row, field) =>\n  Object.hasOwn(row, field)\n    ? row[field]\n    : field\n        .split('.')\n        .reduce(\n          (value, part) =>\n            value !== null && typeof value === 'object'\n              ? value[part]\n              : undefined,\n          row\n        );\nconst isBlank = (value) =>\n  value === null || value === undefined || value === '';\nconst tidy = (value) => Number(value.toPrecision(15));\n\nfunction toNumber(value, aggregation) {\n  const number =\n    typeof value === 'number'\n      ? value\n      : typeof value === 'string'\n        ? Number(value.trim())\n        : NaN;\n  if (!Number.isFinite(number)) {\n    throw new Error(\n      `${aggregation.op} on '${aggregation.field}' found a non-numeric value: ${JSON.stringify(value)}`\n    );\n  }\n  return number;\n}\n\nfunction compute(aggregation, groupRows) {\n  if (aggregation.op === 'count' && !aggregation.field) return groupRows.length;\n  const values = groupRows\n    .map((row) => read(row, aggregation.field))\n    .filter((value) => !isBlank(value));\n  switch (aggregation.op) {\n    case 'count':\n      return values.length;\n    case 'distinctCount':\n      return new Set(\n        values.map((value) =>\n          typeof value === 'object' ? JSON.stringify(value) : value\n        )\n      ).size;\n    case 'sum':\n      return tidy(\n        values.reduce((total, value) => total + toNumber(value, aggregation), 0)\n      );\n    case 'avg':\n      return values.length\n        ? tidy(\n            values.reduce(\n              (total, value) => total + toNumber(value, aggregation),\n              0\n            ) / values.length\n          )\n        : null;\n    default: {\n      if (!values.length) return null;\n      const numeric = values.every(\n        (value) =>\n          typeof value === 'number' ||\n          (typeof value === 'string' &&\n            value.trim() !== '' &&\n            Number.isFinite(Number(value)))\n      );\n      const comparable = values.map((value) =>\n        numeric ? Number(value) : String(value)\n      );\n      return comparable.reduce((best, value) =>\n        (aggregation.op === 'min' ? value < best : value > best) ? value : best\n      );\n    }\n  }\n}\n\nconst groups = new Map();\nconst pivotValues = [];\nfor (const row of data) {\n  const keyValues = keys.map((key) => read(row, key) ?? null);\n  const groupKey = JSON.stringify(keyValues);\n  if (!groups.has(groupKey)) groups.set(groupKey, { keyValues, rows: [] });\n  groups.get(groupKey).rows.push(row);\n  if (pivotField) {\n    const pivotValue = String(read(row, pivotField) ?? 'null');\n    if (!pivotValues.includes(pivotValue)) pivotValues.push(pivotValue);\n  }\n}\n\nconst pivotColumn = (pivotValue, aggregation) =>\n  aggregationList.length === 1 ? pivotValue : `${aggregation.as}_${pivotValue}`;\nconst columns = [\n  ...keys,\n  ...(pivotField\n    ? pivotValues.flatMap((pivotValue) =>\n        aggregationList.map((aggregation) =>\n          pivotColumn(pivotValue, aggregation)\n        )\n      )\n    : aliases),\n];\n\nlet output = [...groups.values()].map(({ keyValues, rows: groupRows }) => {\n  const entries = keys.map((key, index) => [key, keyValues[index]]);\n  if (!pivotField) {\n    aggregationList.forEach((aggregation) =>\n      entries.push([aggregation.as, compute(aggregation, groupRows)])\n    );\n  } else {\n    for (const pivotValue of pivotValues) {\n      const slice = groupRows.filter(\n        (row) => String(read(row, pivotField) ?? 'null') === pivotValue\n      );\n      aggregationList.forEach((aggregation) =>\n        entries.push([\n          pivotColumn(pivotValue, aggregation),\n          compute(aggregation, slice),\n        ])\n      );\n    }\n  }\n  return Object.fromEntries(entries);\n});\n\nif (sortBy != null && sortBy !== '') {\n  const column = String(sortBy);\n  const order = String(sortOrder || 'asc').toLowerCase();\n  if (!columns.includes(column))\n    throw new Error(\n      `sortBy '${column}' is not a result column: ${columns.join(', ')}`\n    );\n  if (order !== 'asc' && order !== 'desc')\n    throw new Error('sortOrder must be asc or desc');\n  const direction = order === 'desc' ? -1 : 1;\n  output.sort((left, right) => {\n    const [first, second] = [left[column], right[column]];\n    if (first === null || second === null)\n      return (first === null) - (second === null);\n    return direction * (first < second ? -1 : first > second ? 1 : 0);\n  });\n}\n\nconst groupCount = output.length;\nif (limit != null) {\n  if (!Number.isInteger(Number(limit)) || Number(limit) < 1)\n    throw new Error('limit must be a positive integer');\n  output = output.slice(0, Number(limit));\n}\n\nreturn { columns, rowCount: data.length, groupCount, rows: output };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATA",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATA"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "7395c81e-318d-4536-8479-8ba864577753",
+    "name": "queryJson",
+    "description": "Selects values from a JSON document with a JSON Pointer ('/items/0/name') or a JSONPath subset: $.a.b, $['key'], [n], [-n], [n,m], [*], .*, ..key, ..* and filters [?(@.field op value)] with == != < <= > >=, existence [?(@.field)] or [?(!@.field)], combined with && or || (no parentheses). Filter literals are numbers, quoted strings, true, false and null. Returns: { syntax: pointer|jsonpath, count, paths, values }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "json",
+        "description": "JSON document as text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "{\"store\":{\"books\":[{\"title\":\"Spring in Action\",\"price\":45},{\"title\":\"자바의 정석\",\"price\":30}]}}"
+      },
+      {
+        "name": "path",
+        "description": "JSON Pointer ('/store/books/0') or JSONPath ('$.store.books[*].title')",
+        "required": true,
+        "type": "STRING",
+        "testValue": "$.store.books[?(@.price < 40)].title"
+      }
+    ],
+    "code": "/**\n * JSON Pointer (RFC 6901) or JSONPath-subset query over a JSON document.\n *\n * Pure ES2024.\n */\n\nif (path == null) throw new Error('path required');\nlet document;\nif (typeof json === 'string') {\n  try {\n    document = JSON.parse(json);\n  } catch (e) {\n    throw new Error('json is not valid JSON: ' + e.message);\n  }\n} else {\n  document = JSON.parse(JSON.stringify(json ?? null));\n}\nconst expression = String(path).trim();\n\nconst isObject = (value) =>\n  value !== null && typeof value === 'object' && !Array.isArray(value);\nconst memberPath = (base, key) =>\n  /^[A-Za-z_$][\\w$]*$/.test(key)\n    ? `${base}.${key}`\n    : `${base}['${key.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"\\\\'\")}']`;\n\nfunction byPointer(pointer) {\n  if (pointer === '') return [{ path: '', value: document }];\n  if (!pointer.startsWith('/'))\n    throw new Error(\"JSON Pointer must be empty or start with '/'\");\n  if (/~[^01]|~$/.test(pointer))\n    throw new Error(\n      \"invalid JSON Pointer escape; use ~0 for '~' and ~1 for '/'\"\n    );\n  let value = document;\n  for (const token of pointer\n    .slice(1)\n    .split('/')\n    .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'))) {\n    if (\n      Array.isArray(value) &&\n      /^(0|[1-9]\\d*)$/.test(token) &&\n      Number(token) < value.length\n    )\n      value = value[Number(token)];\n    else if (isObject(value) && Object.hasOwn(value, token))\n      value = value[token];\n    else return [];\n  }\n  return [{ path: pointer, value }];\n}\n\nfunction splitOutside(text, separator) {\n  const parts = [];\n  let quote = null;\n  let start = 0;\n  for (let i = 0; i < text.length; i++) {\n    if (quote) {\n      if (text[i] === '\\\\') i += 1;\n      else if (text[i] === quote) quote = null;\n    } else if (text[i] === \"'\" || text[i] === '\"') {\n      quote = text[i];\n    } else if (text.startsWith(separator, i)) {\n      parts.push(text.slice(start, i));\n      start = i + separator.length;\n      i += separator.length - 1;\n    }\n  }\n  return [...parts, text.slice(start)];\n}\n\nconst unquote = (text) => text.slice(1, -1).replace(/\\\\(.)/g, '$1');\n\nfunction literal(text) {\n  if (/^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$/.test(text)) return Number(text);\n  if (/^'(?:[^'\\\\]|\\\\.)*'$|^\"(?:[^\"\\\\]|\\\\.)*\"$/.test(text))\n    return unquote(text);\n  if (text in { true: 1, false: 1, null: 1 }) return JSON.parse(text);\n  throw new Error('unsupported filter literal: ' + text);\n}\n\nfunction condition(text) {\n  const match =\n    /^(!?)\\s*@((?:\\.[A-Za-z_$][\\w$-]*|\\[(?:'[^']*'|\"[^\"]*\"|\\d+)\\])*)\\s*(?:(==|!=|<=|>=|<|>)\\s*(.+))?$/s.exec(\n      text.trim()\n    );\n  if (!match || (match[1] && match[3]))\n    throw new Error('unsupported filter condition: ' + text.trim());\n  const fields = [\n    ...match[2].matchAll(/\\.([A-Za-z_$][\\w$-]*)|\\[('[^']*'|\"[^\"]*\"|\\d+)\\]/g),\n  ].map(\n    (part) => part[1] ?? (/^\\d+$/.test(part[2]) ? part[2] : unquote(part[2]))\n  );\n  return {\n    negate: Boolean(match[1]),\n    fields,\n    op: match[3] ?? null,\n    expected: match[3] ? literal(match[4].trim()) : undefined,\n  };\n}\n\nfunction bracket(content) {\n  if (content === '*') return { type: 'wildcard' };\n  const filter = /^\\?\\s*\\((.*)\\)$/s.exec(content);\n  if (filter)\n    return {\n      type: 'filter',\n      any: splitOutside(filter[1], '||').map((part) =>\n        splitOutside(part, '&&').map(condition)\n      ),\n    };\n  if (/^-?\\d+(\\s*,\\s*-?\\d+)*$/.test(content))\n    return { type: 'index', indices: content.split(',').map(Number) };\n  const names = splitOutside(content, ',').map((part) => part.trim());\n  if (\n    names.every((name) => /^'(?:[^'\\\\]|\\\\.)*'$|^\"(?:[^\"\\\\]|\\\\.)*\"$/.test(name))\n  )\n    return { type: 'name', names: names.map(unquote) };\n  throw new Error(`unsupported JSONPath selector [${content}]`);\n}\n\nfunction closingBracket(text, open) {\n  let depth = 0;\n  let quote = null;\n  for (let i = open; i < text.length; i++) {\n    const char = text[i];\n    if (quote) {\n      if (char === '\\\\') i += 1;\n      else if (char === quote) quote = null;\n    } else if (char === \"'\" || char === '\"') {\n      quote = char;\n    } else if (char === '[') {\n      depth += 1;\n    } else if (char === ']' && --depth === 0) {\n      return i;\n    }\n  }\n  throw new Error(`invalid JSONPath at position ${open}: missing ']'`);\n}\n\nfunction parsePath(text) {\n  const segments = [];\n  let position = 1;\n  while (position < text.length) {\n    const recursive = text.startsWith('..', position);\n    if (recursive) position += 2;\n    else if (text[position] === '.') position += 1;\n    else if (text[position] !== '[')\n      throw new Error(\n        `invalid JSONPath at position ${position}: expected '.' or '['`\n      );\n    if (text[position] === '[') {\n      const close = closingBracket(text, position);\n      segments.push({\n        recursive,\n        selector: bracket(text.slice(position + 1, close).trim()),\n      });\n      position = close + 1;\n    } else {\n      const name = /^(\\*|[^.[\\]\\s]+)/.exec(text.slice(position));\n      if (!name)\n        throw new Error(\n          `invalid JSONPath at position ${position}: expected a member name`\n        );\n      segments.push({\n        recursive,\n        selector:\n          name[1] === '*'\n            ? { type: 'wildcard' }\n            : { type: 'name', names: [name[1]] },\n      });\n      position += name[1].length;\n    }\n  }\n  return segments;\n}\n\nfunction children(node) {\n  if (Array.isArray(node.value))\n    return node.value.map((value, index) => ({\n      path: `${node.path}[${index}]`,\n      value,\n    }));\n  if (isObject(node.value))\n    return Object.entries(node.value).map(([key, value]) => ({\n      path: memberPath(node.path, key),\n      value,\n    }));\n  return [];\n}\n\nconst descendantsOrSelf = (node) => [\n  node,\n  ...children(node).flatMap(descendantsOrSelf),\n];\n\nfunction field(value, fields) {\n  for (const key of fields) {\n    if (Array.isArray(value) && /^\\d+$/.test(key)) value = value[Number(key)];\n    else if (isObject(value) && Object.hasOwn(value, key)) value = value[key];\n    else return undefined;\n  }\n  return value;\n}\n\nfunction holds(test, value) {\n  const actual = field(value, test.fields);\n  if (!test.op)\n    return test.negate ? actual === undefined : actual !== undefined;\n  if (test.op === '==') return actual === test.expected;\n  if (test.op === '!=') return actual !== undefined && actual !== test.expected;\n  if (\n    typeof actual !== typeof test.expected ||\n    !['number', 'string'].includes(typeof actual)\n  )\n    return false;\n  return {\n    '<': actual < test.expected,\n    '<=': actual <= test.expected,\n    '>': actual > test.expected,\n    '>=': actual >= test.expected,\n  }[test.op];\n}\n\nfunction select(node, selector) {\n  const { value } = node;\n  switch (selector.type) {\n    case 'wildcard':\n      return children(node);\n    case 'name':\n      return isObject(value)\n        ? selector.names\n            .filter((name) => Object.hasOwn(value, name))\n            .map((name) => ({\n              path: memberPath(node.path, name),\n              value: value[name],\n            }))\n        : [];\n    case 'index':\n      return Array.isArray(value)\n        ? selector.indices\n            .map((index) => (index < 0 ? value.length + index : index))\n            .filter((index) => index >= 0 && index < value.length)\n            .map((index) => ({\n              path: `${node.path}[${index}]`,\n              value: value[index],\n            }))\n        : [];\n    default:\n      return children(node).filter((child) =>\n        selector.any.some((all) =>\n          all.every((test) => holds(test, child.value))\n        )\n      );\n  }\n}\n\nlet matches;\nif (expression === '' || expression.startsWith('/')) {\n  matches = byPointer(expression);\n} else if (expression.startsWith('$')) {\n  matches = [{ path: '$', value: document }];\n  for (const segment of parsePath(expression)) {\n    matches = matches.flatMap((node) =>\n      (segment.recursive ? descendantsOrSelf(node) : [node]).flatMap(\n        (candidate) => select(candidate, segment.selector)\n      )\n    );\n  }\n} else {\n  throw new Error(\n    \"path must be a JSON Pointer ('/a/0') or a JSONPath starting with '$'\"\n  );\n}\n\nreturn {\n  syntax: expression.startsWith('$') ? 'jsonpath' : 'pointer',\n  count: matches.length,\n  paths: matches.map((match) => match.path),\n  values: matches.map((match) => match.value),\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATA",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATA"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "63bfe032-0223-405b-bac4-e89f30612385",
+    "name": "formatJson",
+    "description": "Validates JSON text and pretty-prints or minifies it, optionally sorting object keys. Numbers and string escapes are copied verbatim, so big integers keep every digit, and duplicate keys are kept. On a syntax error it reports the message with 1-based line and column instead of output. Returns: { valid: true, output } or { valid: false, error, line, column, position }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "json",
+        "description": "JSON text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "{\"b\":1,\"a\":[1,2,{\"c\":null}]}"
+      },
+      {
+        "name": "mode",
+        "description": "pretty (default) | minify",
+        "required": false,
+        "type": "STRING",
+        "testValue": "pretty"
+      },
+      {
+        "name": "indent",
+        "description": "Spaces per level for pretty, 1 to 8 (default 2)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2"
+      },
+      {
+        "name": "sortKeys",
+        "description": "Sort object keys (default false)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      }
+    ],
+    "code": "/**\n * Validates and re-formats JSON text. Numbers and string escapes are copied verbatim,\n * so big integers and unicode escapes survive unchanged; duplicate keys are kept.\n * On a syntax error returns { valid: false, error, line, column, position } instead of output.\n *\n * Pure ES2024.\n */\n\nif (json == null) throw new Error('json required');\nconst style = String(mode || 'pretty').toLowerCase();\nif (style !== 'pretty' && style !== 'minify')\n  throw new Error('mode must be pretty or minify');\nconst width = indent == null ? 2 : Number(indent);\nif (!Number.isInteger(width) || width < 1 || width > 8)\n  throw new Error('indent must be an integer from 1 to 8');\n\nconst source = String(json).replace(/^\\uFEFF/, '');\nconst SPACE = /[ \\t\\n\\r]*/y;\nconst STRING = /\"(?:[^\"\\\\\\u0000-\\u001F]|\\\\(?:[\"\\\\/bfnrt]|u[0-9a-fA-F]{4}))*\"/y;\nconst NUMBER = /-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?/y;\nconst MAX_DEPTH = 512;\nlet position = 0;\n\nclass JsonSyntaxError extends Error {\n  constructor(message, at) {\n    super(message);\n    this.at = at;\n  }\n}\nconst fail = (message, at = position) => {\n  throw new JsonSyntaxError(\n    position >= source.length && at === position\n      ? 'unexpected end of input'\n      : message,\n    at\n  );\n};\n\nfunction token(pattern) {\n  pattern.lastIndex = position;\n  const match = pattern.exec(source);\n  if (!match) return null;\n  position = pattern.lastIndex;\n  return match[0];\n}\n\nfunction string() {\n  const raw = token(STRING);\n  if (raw !== null) return raw;\n  for (let cursor = position + 1; cursor < source.length; cursor++) {\n    const char = source[cursor];\n    if (char === '\\\\') {\n      if (\n        !/^(?:[\"\\\\/bfnrt]|u[0-9a-fA-F]{4})/.test(\n          source.slice(cursor + 1, cursor + 6)\n        )\n      )\n        fail('invalid escape sequence in string', cursor);\n      cursor += 1;\n    } else if (char < ' ') {\n      fail(\n        'control character in string; escape it as \\\\n, \\\\t or \\\\u00XX',\n        cursor\n      );\n    }\n  }\n  return fail('unterminated string');\n}\n\nfunction value(depth) {\n  if (depth > MAX_DEPTH) fail(`nesting deeper than ${MAX_DEPTH} levels`);\n  token(SPACE);\n  const char = source[position];\n  if (char === '{') return members(depth, '}');\n  if (char === '[') return members(depth, ']');\n  if (char === '\"') return { raw: string() };\n  if (char === '-' || (char >= '0' && char <= '9')) {\n    const number = token(NUMBER);\n    if (number === null || /[0-9.eE+-]/.test(source[position] ?? ''))\n      fail('invalid number');\n    return { raw: number };\n  }\n  for (const word of ['true', 'false', 'null']) {\n    if (source.startsWith(word, position)) {\n      position += word.length;\n      return { raw: word };\n    }\n  }\n  return fail(`unexpected character '${char}'`);\n}\n\nfunction members(depth, close) {\n  const isObject = close === '}';\n  const entries = [];\n  position += 1;\n  token(SPACE);\n  if (source[position] === close) {\n    position += 1;\n    return isObject ? { entries } : { items: entries };\n  }\n  for (;;) {\n    token(SPACE);\n    let key = null;\n    if (isObject) {\n      if (source[position] !== '\"')\n        fail(\n          source[position] === '}'\n            ? 'trailing comma in object'\n            : 'expected a double-quoted property name'\n        );\n      key = string();\n      token(SPACE);\n      if (source[position] !== ':') fail(\"expected ':' after property name\");\n      position += 1;\n    } else if (source[position] === ']') {\n      fail('trailing comma in array');\n    }\n    entries.push(isObject ? [key, value(depth + 1)] : value(depth + 1));\n    token(SPACE);\n    if (source[position] === ',') {\n      position += 1;\n    } else if (source[position] === close) {\n      position += 1;\n      return isObject ? { entries } : { items: entries };\n    } else {\n      fail(`expected ',' or '${close}'`);\n    }\n  }\n}\n\nfunction emit(node, level) {\n  if (node.raw !== undefined) return node.raw;\n  const pretty = style === 'pretty';\n  const inner = pretty ? '\\n' + ' '.repeat(width * (level + 1)) : '';\n  const outer = pretty ? '\\n' + ' '.repeat(width * level) : '';\n  if (node.items) {\n    return node.items.length\n      ? '[' +\n          node.items.map((item) => inner + emit(item, level + 1)).join(',') +\n          outer +\n          ']'\n      : '[]';\n  }\n  const entries =\n    sortKeys === true\n      ? [...node.entries].sort(([left], [right]) =>\n          JSON.parse(left) < JSON.parse(right)\n            ? -1\n            : JSON.parse(left) > JSON.parse(right)\n              ? 1\n              : 0\n        )\n      : node.entries;\n  if (!entries.length) return '{}';\n  return (\n    '{' +\n    entries\n      .map(\n        ([key, child]) =>\n          inner + key + (pretty ? ': ' : ':') + emit(child, level + 1)\n      )\n      .join(',') +\n    outer +\n    '}'\n  );\n}\n\ntry {\n  const root = value(0);\n  token(SPACE);\n  if (position < source.length) fail('unexpected data after the JSON value');\n  return { valid: true, output: emit(root, 0) };\n} catch (e) {\n  if (!(e instanceof JsonSyntaxError)) throw e;\n  const before = source.slice(0, e.at);\n  return {\n    valid: false,\n    error: e.message,\n    line: before.split('\\n').length,\n    column: e.at - before.lastIndexOf('\\n'),\n    position: e.at,\n  };\n}",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATA",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATA"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "7775dbbb-222f-4de3-b615-043a9e25efc0",
+    "name": "diffJson",
+    "description": "Compares two JSON documents structurally and lists every added, removed and changed value with its JSON Pointer path. Objects are compared by key, arrays by index, and a type change counts as one change. Returns: { equal, summary: { added, removed, changed }, truncated, changes: [{ op, path, oldValue?, newValue? }] }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "left",
+        "description": "Original JSON text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "{\"name\":\"saip\",\"version\":\"1.0.0\",\"tags\":[\"ai\",\"tools\"]}"
+      },
+      {
+        "name": "right",
+        "description": "Changed JSON text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "{\"name\":\"saip\",\"version\":\"1.1.0\",\"tags\":[\"ai\"],\"license\":\"Apache-2.0\"}"
+      },
+      {
+        "name": "maxChanges",
+        "description": "Maximum changes listed, 1 to 10000 (default 1000); summary counts all",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "1000"
+      }
+    ],
+    "code": "/**\n * Structural diff of two JSON documents. Objects are compared by key, arrays by index\n * (extra trailing elements are added/removed), and a type change is one 'changed' entry.\n * Paths are JSON Pointers ('' is the whole document).\n *\n * Pure ES2024.\n */\n\nconst limit = maxChanges == null ? 1000 : Number(maxChanges);\nif (!Number.isInteger(limit) || limit < 1 || limit > 10000)\n  throw new Error('maxChanges must be an integer from 1 to 10000');\n\nfunction parseSide(raw, label) {\n  if (raw == null) throw new Error(`${label} required`);\n  if (typeof raw !== 'string') return JSON.parse(JSON.stringify(raw));\n  try {\n    return JSON.parse(raw);\n  } catch (e) {\n    throw new Error(`${label} is not valid JSON: ${e.message}`);\n  }\n}\n\nconst before = parseSide(left, 'left');\nconst after = parseSide(right, 'right');\nconst changes = [];\nconst summary = { added: 0, removed: 0, changed: 0 };\nconst kind = (value) =>\n  value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;\nconst child = (path, key) =>\n  `${path}/${String(key).replace(/~/g, '~0').replace(/\\//g, '~1')}`;\n\nfunction record(op, path, oldValue, newValue) {\n  summary[op] += 1;\n  if (changes.length >= limit) return;\n  const change = { op, path };\n  if (op !== 'added') change.oldValue = oldValue;\n  if (op !== 'removed') change.newValue = newValue;\n  changes.push(change);\n}\n\nfunction walk(oldValue, newValue, path) {\n  const type = kind(oldValue);\n  if (type !== kind(newValue)) {\n    record('changed', path, oldValue, newValue);\n  } else if (type === 'array') {\n    const shared = Math.min(oldValue.length, newValue.length);\n    for (let i = 0; i < shared; i++)\n      walk(oldValue[i], newValue[i], child(path, i));\n    for (let i = shared; i < oldValue.length; i++)\n      record('removed', child(path, i), oldValue[i]);\n    for (let i = shared; i < newValue.length; i++)\n      record('added', child(path, i), undefined, newValue[i]);\n  } else if (type === 'object') {\n    for (const key of Object.keys(oldValue)) {\n      if (Object.hasOwn(newValue, key))\n        walk(oldValue[key], newValue[key], child(path, key));\n      else record('removed', child(path, key), oldValue[key]);\n    }\n    for (const key of Object.keys(newValue)) {\n      if (!Object.hasOwn(oldValue, key))\n        record('added', child(path, key), undefined, newValue[key]);\n    }\n  } else if (oldValue !== newValue) {\n    record('changed', path, oldValue, newValue);\n  }\n}\n\nwalk(before, after, '');\nconst total = summary.added + summary.removed + summary.changed;\nreturn {\n  equal: total === 0,\n  summary,\n  truncated: total > changes.length,\n  changes,\n};",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATA",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATA"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  },
+  {
+    "toolId": "009dbcce-84da-43c8-81ba-c97fd47ba5ae",
+    "name": "convertDataFormat",
+    "description": "Converts structured text between JSON, YAML, CSV and XML in any direction. XML attributes map to \"@name\" keys, text beside child elements to \"#text\", repeated elements to arrays and leaf elements to their text. CSV input reads the first row as the header (csvHeader); with inferTypes, numeric, true, false and null values from CSV and XML become typed. CSV output needs an array of objects or arrays (a wrapper object holding one array is unwrapped). Returns: { from, to, output }.",
+    "staticVariables": [],
+    "params": [
+      {
+        "name": "input",
+        "description": "Source text",
+        "required": true,
+        "type": "STRING",
+        "testValue": "name,score\nalice,87\nbob,93"
+      },
+      {
+        "name": "from",
+        "description": "json | yaml | csv | xml",
+        "required": true,
+        "type": "STRING",
+        "testValue": "csv"
+      },
+      {
+        "name": "to",
+        "description": "json | yaml | csv | xml",
+        "required": true,
+        "type": "STRING",
+        "testValue": "yaml"
+      },
+      {
+        "name": "csvDelimiter",
+        "description": "CSV delimiter character (default ,); write tab for a tab, and tab-separated input with no commas in its first line is read as such",
+        "required": false,
+        "type": "STRING",
+        "testValue": ","
+      },
+      {
+        "name": "csvHeader",
+        "description": "CSV has (or gets) a header row (default true)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      },
+      {
+        "name": "inferTypes",
+        "description": "Turn numeric, true, false and null CSV/XML values into typed values (default true)",
+        "required": false,
+        "type": "BOOLEAN",
+        "testValue": "true"
+      },
+      {
+        "name": "indent",
+        "description": "Indent width for JSON and XML output, 1 to 8 (default 2)",
+        "required": false,
+        "type": "INTEGER",
+        "testValue": "2"
+      },
+      {
+        "name": "rootName",
+        "description": "XML root element name when the data has no single top-level key (default root)",
+        "required": false,
+        "type": "STRING",
+        "testValue": "root"
+      }
+    ],
+    "code": "/**\n * JSON / YAML / CSV / XML conversion: safety.parser readers, plain JS writers.\n *\n * Pure ES2024.\n */\n\nconst FORMATS = ['json', 'yaml', 'csv', 'xml'];\nconst source = String(from || '').toLowerCase();\nconst target = String(to || '').toLowerCase();\nif (!FORMATS.includes(source) || !FORMATS.includes(target))\n  throw new Error('from and to must each be json, yaml, csv or xml');\nif (input == null || String(input).trim() === '')\n  throw new Error('input required');\nconst namedDelimiter =\n  csvDelimiter === 'tab' || csvDelimiter === '\\\\t' ? '\\t' : csvDelimiter;\nconst firstLine = String(input).split(/\\r?\\n/, 1)[0];\nconst tabSeparated =\n  source === 'csv' && firstLine.includes('\\t') && !firstLine.includes(',');\nconst delimiter =\n  namedDelimiter == null || namedDelimiter === ''\n    ? tabSeparated\n      ? '\\t'\n      : ','\n    : String(namedDelimiter);\nif (delimiter.length !== 1 || /[\"\\r\\n]/.test(delimiter))\n  throw new Error(\n    'csvDelimiter must be one character other than a quote or newline'\n  );\nconst width = indent == null ? 2 : Number(indent);\nif (!Number.isInteger(width) || width < 1 || width > 8)\n  throw new Error('indent must be an integer from 1 to 8');\nconst rootTag = rootName == null || rootName === '' ? 'root' : String(rootName);\nif (!/^[\\p{L}_][\\p{L}\\p{N}_.-]*$/u.test(rootTag))\n  throw new Error('rootName must be a valid XML element name');\nconst withHeader = csvHeader !== false;\n\nconst isContainer = (value) => value !== null && typeof value === 'object';\nconst isEmpty = (value) =>\n  Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0;\nconst put = (object, key, value) =>\n  Object.defineProperty(object, key, {\n    value,\n    enumerable: true,\n    writable: true,\n    configurable: true,\n  });\n\nconst LITERALS = new Map([\n  ['true', true],\n  ['false', false],\n  ['null', null],\n]);\n\nfunction scalar(text) {\n  if (inferTypes === false) return text;\n  if (\n    /^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$/.test(text) &&\n    (/[.eE]/.test(text) || Number.isSafeInteger(Number(text)))\n  )\n    return Number(text);\n  return LITERALS.has(text) ? LITERALS.get(text) : text;\n}\n\nfunction fromXml(element) {\n  const attributes = Object.entries(element.attrs);\n  if (!attributes.length && !element.children.length)\n    return scalar(element.text);\n  const result = {};\n  const repeated = new Set();\n  for (const [name, value] of attributes)\n    put(result, '@' + name, scalar(value));\n  for (const child of element.children) {\n    const value = fromXml(child);\n    if (!Object.hasOwn(result, child.tag)) put(result, child.tag, value);\n    else if (repeated.has(child.tag)) result[child.tag].push(value);\n    else {\n      result[child.tag] = [result[child.tag], value];\n      repeated.add(child.tag);\n    }\n  }\n  if (element.text) put(result, '#text', scalar(element.text));\n  return result;\n}\n\nfunction read(text) {\n  const plain = (value) => JSON.parse(JSON.stringify(value));\n  if (source === 'json') {\n    try {\n      return JSON.parse(text);\n    } catch (e) {\n      throw new Error('input is not valid JSON: ' + e.message);\n    }\n  }\n  if (source === 'yaml') return plain(safety.parser.yaml(text));\n  if (source === 'xml') {\n    const element = plain(safety.parser.xml(text));\n    return put({}, element.tag, fromXml(element));\n  }\n  const rows = plain(\n    safety.parser.csv(text, { header: withHeader, delimiter })\n  );\n  return rows.map((row) =>\n    Array.isArray(row)\n      ? row.map(scalar)\n      : Object.entries(row).reduce(\n          (record, [key, value]) => put(record, key, scalar(value)),\n          {}\n        )\n  );\n}\n\nfunction yamlString(text) {\n  const ambiguous =\n    text === '' ||\n    /^\\s|\\s$/.test(text) ||\n    /^[-+.]?\\d/.test(text) ||\n    /^(?:true|false|yes|no|on|off|y|n|null|~|=)$/i.test(text) ||\n    /^[-+]?\\.(?:inf|nan)$/i.test(text) ||\n    /:\\s|\\s#|:$/.test(text) ||\n    /^(?:<<|[-?:,[\\]{}#&*!|>'\"%@`])/.test(text) ||\n    /[\\u0000-\\u001F\\u007F]/.test(text);\n  return ambiguous ? JSON.stringify(text) : text;\n}\n\nfunction yamlInline(value) {\n  if (isContainer(value)) return Array.isArray(value) ? '[]' : '{}';\n  return value === null\n    ? 'null'\n    : typeof value === 'string'\n      ? yamlString(value)\n      : String(value);\n}\n\nfunction yamlLines(value, level) {\n  const pad = '  '.repeat(level);\n  const lines = [];\n  const entries = Array.isArray(value)\n    ? value.map((item) => [null, item])\n    : Object.entries(value);\n  for (const [key, item] of entries) {\n    const lead = key === null ? `${pad}- ` : `${pad}${yamlString(key)}:`;\n    if (!isContainer(item) || isEmpty(item)) {\n      lines.push(\n        key === null ? lead + yamlInline(item) : `${lead} ${yamlInline(item)}`\n      );\n    } else if (key === null) {\n      const nested = yamlLines(item, level + 1);\n      lines.push(lead + nested[0].slice(pad.length + 2), ...nested.slice(1));\n    } else {\n      lines.push(lead, ...yamlLines(item, level + 1));\n    }\n  }\n  return lines;\n}\n\nfunction writeCsv(data) {\n  let rows = data;\n  while (isContainer(rows) && !Array.isArray(rows)) {\n    const values = Object.values(rows);\n    const arrays = values.filter(Array.isArray);\n    if (values.length === 1 && isContainer(values[0])) rows = values[0];\n    else if (arrays.length === 1) rows = arrays[0];\n    else rows = [rows];\n  }\n  if (!Array.isArray(rows))\n    throw new Error(\n      'CSV output needs an array of objects or an array of arrays'\n    );\n  const cell = (value) => {\n    const text =\n      value == null\n        ? ''\n        : isContainer(value)\n          ? JSON.stringify(value)\n          : String(value);\n    return /[\"\\r\\n]|^\\s|\\s$/.test(text) || text.includes(delimiter)\n      ? '\"' + text.replace(/\"/g, '\"\"') + '\"'\n      : text;\n  };\n  if (rows.every(Array.isArray))\n    return rows.map((row) => row.map(cell).join(delimiter)).join('\\n');\n  if (!rows.every((row) => isContainer(row) && !Array.isArray(row)))\n    throw new Error(\n      'CSV output needs an array of objects or an array of arrays'\n    );\n  const columns = [...new Set(rows.flatMap(Object.keys))];\n  const lines = rows.map((row) =>\n    columns.map((column) => cell(row[column])).join(delimiter)\n  );\n  return (\n    withHeader ? [columns.map(cell).join(delimiter), ...lines] : lines\n  ).join('\\n');\n}\n\nconst xmlEscape = (text) =>\n  String(text)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\nconst xmlName = (name) => {\n  const cleaned = String(name).replace(/[^\\p{L}\\p{N}_.-]/gu, '_');\n  return /^[\\p{L}_]/u.test(cleaned) ? cleaned : '_' + cleaned;\n};\n\nfunction xmlLines(name, value, level) {\n  const pad = ' '.repeat(width * level);\n  const tag = xmlName(name);\n  if (Array.isArray(value))\n    return value.flatMap((item) => xmlLines(name, item, level));\n  if (!isContainer(value))\n    return [\n      value === null\n        ? `${pad}<${tag}/>`\n        : `${pad}<${tag}>${xmlEscape(value)}</${tag}>`,\n    ];\n  const entries = Object.entries(value);\n  const attributes = entries\n    .filter(([key]) => key.startsWith('@'))\n    .map(\n      ([key, item]) =>\n        ` ${xmlName(key.slice(1))}=\"${xmlEscape(isContainer(item) ? JSON.stringify(item) : (item ?? ''))}\"`\n    )\n    .join('');\n  const text = Object.hasOwn(value, '#text') ? value['#text'] : null;\n  const children = entries.filter(\n    ([key]) => !key.startsWith('@') && key !== '#text'\n  );\n  if (!children.length)\n    return [\n      text === null\n        ? `${pad}<${tag}${attributes}/>`\n        : `${pad}<${tag}${attributes}>${xmlEscape(text)}</${tag}>`,\n    ];\n  const inner = children.flatMap(([key, item]) =>\n    xmlLines(key, item, level + 1)\n  );\n  if (text !== null)\n    inner.unshift(' '.repeat(width * (level + 1)) + xmlEscape(text));\n  return [`${pad}<${tag}${attributes}>`, ...inner, `${pad}</${tag}>`];\n}\n\nfunction writeXml(data) {\n  let [name, value] = [rootTag, data];\n  const keys =\n    isContainer(data) && !Array.isArray(data) ? Object.keys(data) : [];\n  if (\n    keys.length === 1 &&\n    !/^[@#]/.test(keys[0]) &&\n    !Array.isArray(data[keys[0]])\n  )\n    [name, value] = [keys[0], data[keys[0]]];\n  if (Array.isArray(value)) value = { item: value };\n  return (\n    '<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n' +\n    xmlLines(name, value, 0).join('\\n')\n  );\n}\n\nconst data = read(String(input));\nconst writers = {\n  json: (value) => JSON.stringify(value, null, width),\n  yaml: (value) =>\n    isContainer(value) && !isEmpty(value)\n      ? yamlLines(value, 0).join('\\n')\n      : yamlInline(value),\n  csv: writeCsv,\n  xml: writeXml,\n};\nreturn { from: source, to: target, output: writers[target](data) };",
+    "codeType": "Javascript",
+    "createTimestamp": 1794700800000,
+    "updateTimestamp": 1794700800000,
+    "category": "DATA",
+    "tags": [
+      "util"
+    ],
+    "sandboxOverrides": {
+      "addAllowClasses": [],
+      "removeAllowClasses": [],
+      "addDenyClasses": [],
+      "removeDenyClasses": [],
+      "networkMode": "blocked",
+      "hostsAllow": [],
+      "fileRead": null,
+      "fileWrite": null,
+      "fsBasePath": null
+    },
+    "toolSafety": {
+      "version": "1.0",
+      "runtime": {
+        "id": "spring-ai-playground/polyglot-js",
+        "minVersion": "0.2.0",
+        "ecmaVersion": "2024",
+        "javaInterop": false,
+        "helpers": [
+          "safety.parser/v1"
+        ],
+        "console": true
+      },
+      "category": {
+        "source": "builtin",
+        "id": "DATA"
+      },
+      "capabilities": {
+        "network": {
+          "mode": "blocked",
+          "hosts": []
+        },
+        "fileRead": false,
+        "fileWrite": false
+      }
+    },
+    "humanInTheLoop": null,
+    "draft": true
+  }
+]

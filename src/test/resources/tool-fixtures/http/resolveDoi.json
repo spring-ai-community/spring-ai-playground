@@ -1,0 +1,84 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.crossref\\.org/works/10\\.1038%2Fnature14539$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "status": "ok",
+        "message-type": "work",
+        "message-version": "1.0.0",
+        "message": {
+          "DOI": "10.1038/nature14539",
+          "title": [
+            "Deep learning"
+          ],
+          "subtitle": [],
+          "author": [
+            {
+              "given": "Yann",
+              "family": "LeCun",
+              "sequence": "first",
+              "affiliation": []
+            },
+            {
+              "given": "Yoshua",
+              "family": "Bengio",
+              "sequence": "additional",
+              "affiliation": []
+            },
+            {
+              "given": "Geoffrey",
+              "family": "Hinton",
+              "sequence": "additional",
+              "affiliation": []
+            }
+          ],
+          "container-title": [
+            "Nature"
+          ],
+          "publisher": "Springer Science and Business Media LLC",
+          "type": "journal-article",
+          "published": {
+            "date-parts": [
+              [
+                2015,
+                5,
+                27
+              ]
+            ]
+          },
+          "issued": {
+            "date-parts": [
+              [
+                2015,
+                5,
+                27
+              ]
+            ]
+          },
+          "volume": "521",
+          "issue": "7553",
+          "page": "436-444",
+          "is-referenced-by-count": 78012,
+          "references-count": 103,
+          "ISSN": [
+            "0028-0836",
+            "1476-4687"
+          ],
+          "subject": [
+            "Multidisciplinary"
+          ],
+          "license": [
+            {
+              "URL": "https://www.springernature.com/gp/researchers/text-and-data-mining",
+              "content-version": "tdm"
+            }
+          ],
+          "URL": "https://doi.org/10.1038/nature14539",
+          "abstract": "<jats:p>Deep learning allows computational models that are composed of multiple processing layers to learn representations of data with multiple levels of abstraction.</jats:p>"
+        }
+      }
+    }
+  ]
+}

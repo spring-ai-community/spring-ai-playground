@@ -1,0 +1,178 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://services\\.swpc\\.noaa\\.gov/products/noaa-scales\\.json$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "-1": {
+          "DateStamp": "2026-11-14",
+          "TimeStamp": "00:00:00",
+          "R": {
+            "Scale": "1",
+            "Text": "minor",
+            "MinorProb": null,
+            "MajorProb": null
+          },
+          "S": {
+            "Scale": "0",
+            "Text": "none",
+            "Prob": null
+          },
+          "G": {
+            "Scale": "0",
+            "Text": "none"
+          }
+        },
+        "0": {
+          "DateStamp": "2026-11-15",
+          "TimeStamp": "02:10:00",
+          "R": {
+            "Scale": "0",
+            "Text": "none",
+            "MinorProb": null,
+            "MajorProb": null
+          },
+          "S": {
+            "Scale": "0",
+            "Text": "none",
+            "Prob": null
+          },
+          "G": {
+            "Scale": "1",
+            "Text": "minor"
+          }
+        },
+        "1": {
+          "DateStamp": "2026-11-15",
+          "TimeStamp": "00:00:00",
+          "R": {
+            "Scale": null,
+            "Text": null,
+            "MinorProb": "35",
+            "MajorProb": "10"
+          },
+          "S": {
+            "Scale": null,
+            "Text": null,
+            "Prob": "5"
+          },
+          "G": {
+            "Scale": "1",
+            "Text": "minor"
+          }
+        },
+        "2": {
+          "DateStamp": "2026-11-16",
+          "TimeStamp": "00:00:00",
+          "R": {
+            "Scale": null,
+            "Text": null,
+            "MinorProb": "35",
+            "MajorProb": "10"
+          },
+          "S": {
+            "Scale": null,
+            "Text": null,
+            "Prob": "5"
+          },
+          "G": {
+            "Scale": "0",
+            "Text": "none"
+          }
+        },
+        "3": {
+          "DateStamp": "2026-11-17",
+          "TimeStamp": "00:00:00",
+          "R": {
+            "Scale": null,
+            "Text": null,
+            "MinorProb": "30",
+            "MajorProb": "5"
+          },
+          "S": {
+            "Scale": null,
+            "Text": null,
+            "Prob": "5"
+          },
+          "G": {
+            "Scale": "0",
+            "Text": "none"
+          }
+        }
+      }
+    },
+    {
+      "pattern": "^https://services\\.swpc\\.noaa\\.gov/products/noaa-planetary-k-index\\.json$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "time_tag": "2026-11-14T03:00:00",
+          "Kp": 2.33,
+          "a_running": 9,
+          "station_count": 8
+        },
+        {
+          "time_tag": "2026-11-14T06:00:00",
+          "Kp": 3.0,
+          "a_running": 15,
+          "station_count": 8
+        },
+        {
+          "time_tag": "2026-11-14T09:00:00",
+          "Kp": 3.67,
+          "a_running": 22,
+          "station_count": 8
+        },
+        {
+          "time_tag": "2026-11-14T12:00:00",
+          "Kp": 4.33,
+          "a_running": 32,
+          "station_count": 8
+        },
+        {
+          "time_tag": "2026-11-14T15:00:00",
+          "Kp": 5.0,
+          "a_running": 48,
+          "station_count": 8
+        },
+        {
+          "time_tag": "2026-11-14T18:00:00",
+          "Kp": 4.0,
+          "a_running": 27,
+          "station_count": 8
+        },
+        {
+          "time_tag": "2026-11-14T21:00:00",
+          "Kp": 3.33,
+          "a_running": 18,
+          "station_count": 8
+        },
+        {
+          "time_tag": "2026-11-15T00:00:00",
+          "Kp": 2.67,
+          "a_running": 12,
+          "station_count": 7
+        }
+      ]
+    },
+    {
+      "pattern": "^https://services\\.swpc\\.noaa\\.gov/products/alerts\\.json$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": [
+        {
+          "product_id": "K05W",
+          "issue_datetime": "2026-11-14 14:49:10.893",
+          "message": "Space Weather Message Code: WARK05\r\nSerial Number: 1234\r\nIssue Time: 2026 Nov 14 1449 UTC\r\n\r\nWARNING: Geomagnetic K-index of 5 expected\r\nValid From: 2026 Nov 14 1450 UTC\r\nValid To: 2026 Nov 14 2100 UTC"
+        },
+        {
+          "product_id": "A20F",
+          "issue_datetime": "2026-11-14 08:12:45.120",
+          "message": "Space Weather Message Code: ALTEF3\r\nSerial Number: 3456\r\nIssue Time: 2026 Nov 14 0812 UTC\r\n\r\nCONTINUED ALERT: Electron 2MeV Integral Flux exceeded 1000pfu\r\nBegin Time: 2026 Nov 12 1505 UTC"
+        }
+      ]
+    }
+  ]
+}

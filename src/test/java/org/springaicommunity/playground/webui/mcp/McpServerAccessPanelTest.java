@@ -22,18 +22,26 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.textfield.PasswordField;
+import com.vaadin.flow.internal.CurrentInstance;
+import com.vaadin.flow.server.VaadinRequest;
+import com.vaadin.flow.server.VaadinServletRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.playground.SpringAiPlaygroundOptions;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessMode;
-import org.springaicommunity.playground.service.oauth.OAuthTokenEncryptor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 class McpServerAccessPanelTest extends SpringBrowserlessTest {
@@ -43,8 +51,8 @@ class McpServerAccessPanelTest extends SpringBrowserlessTest {
 
     private McpServerAuthTokenService newService(String configuredToken) throws IOException {
         return new McpServerAuthTokenService(new SpringAiPlaygroundOptions(null, false, null, null, null,
-                new SpringAiPlaygroundOptions.McpServer(null, null, configuredToken), null, null, null, null), this.homeDir,
-                new OAuthTokenEncryptor(this.homeDir), event -> { });
+                new SpringAiPlaygroundOptions.McpServer(null, null, configuredToken, null), null, null, null, null), this.homeDir,
+                new SecretEncryptor(this.homeDir), event -> { });
     }
 
     private Component attach(McpServerAccessPanel accessPanel) {
@@ -104,5 +112,49 @@ class McpServerAccessPanelTest extends SpringBrowserlessTest {
                 .allMatch(button -> !button.isEnabled());
         assertThat($(Span.class, panelRoot).all()).anyMatch(span -> span.getText().startsWith("Set by configuration"));
         assertThat(accessPanel.apply()).isTrue();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aBrowserBehindAProxyOnThisMachineNeitherSeesNorChangesTheToken() throws IOException {
+        McpServerAuthTokenService authTokenService = newService(null);
+        authTokenService.requireToken("proxied-panel-token");
+        VaadinServletRequest proxied = mock(VaadinServletRequest.class);
+        when(proxied.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(proxied.getScheme()).thenReturn("http");
+        when(proxied.getHeader("Host")).thenReturn("localhost:8282");
+        when(proxied.getHeader("X-Forwarded-For")).thenReturn("203.0.113.7");
+        Map<Class<?>, CurrentInstance> previous = CurrentInstance.getInstances();
+        CurrentInstance.set(VaadinRequest.class, proxied);
+        Component panelRoot;
+        try {
+            panelRoot = attach(new McpServerAccessPanel(authTokenService));
+        } finally {
+            CurrentInstance.restoreInstances(previous);
+        }
+
+        PasswordField tokenField = $(PasswordField.class, panelRoot).single();
+        assertThat(tokenField.getValue()).isEmpty();
+        assertThat(tokenField.isReadOnly()).isTrue();
+        assertThat($(RadioButtonGroup.class, panelRoot).single().isReadOnly()).isTrue();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void requiringATokenAndOpeningTheServerAreEachReportedOnce() throws IOException {
+        McpServerAuthTokenService authTokenService = newService(null);
+        List<String> changes = new ArrayList<>();
+        McpServerAccessPanel accessPanel = new McpServerAccessPanel(authTokenService).onChanged(changes::add);
+        RadioButtonGroup<AccessMode> modeGroup = $(RadioButtonGroup.class, attach(accessPanel)).single();
+
+        modeGroup.setValue(AccessMode.BEARER_TOKEN);
+        assertThat(accessPanel.apply()).isTrue();
+        assertThat(accessPanel.apply()).isTrue();
+        assertThat(changes).containsExactly("Built-in MCP server now requires a bearer token on /mcp.");
+
+        modeGroup.setValue(AccessMode.NONE);
+        assertThat(accessPanel.apply()).isTrue();
+        assertThat(changes).containsExactly("Built-in MCP server now requires a bearer token on /mcp.",
+                "Built-in MCP server opened: no token required on /mcp.");
     }
 }

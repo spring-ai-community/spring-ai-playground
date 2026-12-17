@@ -17,6 +17,7 @@ package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.ollama.OllamaMetricsTimeSeries;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
@@ -84,13 +85,13 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
         pressureCard.setLabel(platform.unifiedMemory() ? "Unified memory used" : "VRAM loaded");
 
         Div intro = buildIntro(
-                "Local Ollama runtime — reachability, models loaded into memory with their VRAM "
+                "Local Ollama runtime: reachability, models loaded into memory with their VRAM "
                         + "footprint, GPU/CPU offload, idle-unload countdown (Ollama /api/ps), and the "
                         + "installed-model inventory (Ollama /api/tags). Shown when Ollama is the active "
                         + "chat provider. Detected platform: " + platform.label()
                         + (platform.unifiedMemory()
-                                ? " — VRAM is a slice of unified system memory."
-                                : " — VRAM is dedicated GPU memory, separate from system RAM."));
+                                ? ". VRAM is a slice of unified system memory."
+                                : ". VRAM is dedicated GPU memory, separate from system RAM."));
 
         Div cardRow = DashboardLayout.kpiGrid(platformCard, statusCard, runningCard, vramCard,
                 pressureCard, installedCard, diskCard);
@@ -98,22 +99,22 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
         Div runtimeCharts = DashboardLayout.chartGrid();
         runtimeCharts.add(
                 DashboardLayout.chartCard("Reachability over time",
-                        "% — Ollama server responding",
+                        "% of samples with the Ollama server responding",
                         "% of samples where the Ollama server answered /api/version while it was the "
-                                + "active provider — dips mark outages or restarts.",
+                                + "active provider; dips mark outages or restarts.",
                         reachabilityChart),
                 DashboardLayout.chartCard("VRAM in use over time",
-                        "MB — Σ VRAM across loaded models",
+                        "MB, Σ VRAM across loaded models",
                         "Time-series from OllamaMetricsTimeSeries: Σ size_vram across models in Ollama "
                                 + "/api/ps, sampled while Ollama is the active provider.",
                         vramTrendChart),
                 DashboardLayout.chartCard("Models loaded over time",
-                        "count — loaded in memory vs installed on disk",
+                        "count, loaded in memory vs installed on disk",
                         "Loaded = models in Ollama /api/ps (rises on first use, falls on idle-unload); "
                                 + "Installed = models pulled locally via /api/tags.",
                         modelsTrendChart),
                 DashboardLayout.chartCard("GPU / CPU offload (loaded now)",
-                        "MB — VRAM on GPU vs spilled to CPU/RAM",
+                        "MB, VRAM on GPU vs spilled to CPU/RAM",
                         "Per loaded model: size_vram on GPU vs (size − size_vram) offloaded to CPU. "
                                 + "Any CPU portion means the model did not fully fit in VRAM and runs slower.",
                         offloadChart));
@@ -121,7 +122,7 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
         Div inventoryCharts = DashboardLayout.chartGrid();
         inventoryCharts.add(
                 DashboardLayout.chartCard("Installed models by size",
-                        "MB on disk — largest first",
+                        "MB on disk, largest first",
                         "Per installed model size from Ollama /api/tags, top 10 by disk footprint.",
                         installedSizeChart),
                 DashboardLayout.chartCard("Installed by quantization",
@@ -134,7 +135,7 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
                         familyChart),
                 DashboardLayout.chartCard("Installed by capability",
                         "model count per capability",
-                        "capabilities from /api/tags — completion, tools, thinking, vision, embedding.",
+                        "capabilities from /api/tags: completion, tools, thinking, vision, embedding.",
                         capabilityChart));
 
         content.add(intro, cardRow,
@@ -146,11 +147,14 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
     private Div buildRunningSection() {
         Div title = new Div();
         title.setText("Loaded models");
-        title.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-m)")
+        title.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+        title.getStyle().set("font-size", "var(--lumo-font-size-m)")
                 .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
-        runningList.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "4px")
+        runningList.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.BorderRadius.MEDIUM);
+        runningList.getStyle().set("gap", "4px")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-m)")
                 .set("padding", "var(--lumo-space-s)");
         Div section = new Div(title, runningList);
         section.setWidthFull();
@@ -167,13 +171,13 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
 
         if (!status.active()) {
             setUnavailableKpis("Inactive", "Ollama is not the active chat provider");
-            renderEmpty("Ollama is not the active chat provider — switch the chat model to Ollama to monitor it.");
+            renderEmpty("Ollama is not the active chat provider; switch the chat model to Ollama to monitor it.");
             setStatus("Ollama inactive");
             return;
         }
         if (!status.reachable()) {
             setUnavailableKpis("Unreachable", "No response from the Ollama server");
-            renderEmpty("Ollama server is not reachable — is `ollama serve` running?");
+            renderEmpty("Ollama server is not reachable. Is `ollama serve` running?");
             setStatus("Ollama unreachable");
             return;
         }
@@ -212,7 +216,7 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
         String value = pressureValue(platform.unifiedMemory(), vram, hostTotal, PRESSURE_WARN_PCT);
         if (!platform.unifiedMemory()) {
             pressureCard.setValue(value,
-                    "Dedicated GPU VRAM loaded — Ollama doesn't report total VRAM capacity, so no % is "
+                    "Dedicated GPU VRAM loaded. Ollama doesn't report total VRAM capacity, so no % is "
                             + "shown. System RAM (separate pool): " + FormatUtils.formatBytes(hostTotal));
         } else if (hostTotal <= 0) {
             pressureCard.setValue(value, "Host memory size unavailable");
@@ -267,10 +271,10 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
 
         quantizationChart.donutChart(
                 countBy(models, m -> m.quantization() == null ? "(unknown)" : m.quantization()),
-                ChartCanvas.DEFAULT_PALETTE);
+                DashboardPalette.SERIES);
         familyChart.donutChart(
                 countBy(models, m -> m.family() == null ? "(unknown)" : m.family()),
-                ChartCanvas.DEFAULT_PALETTE);
+                DashboardPalette.SERIES);
 
         Map<String, Long> byCapability = new LinkedHashMap<>();
         for (InstalledModel model : models) {
@@ -299,7 +303,7 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
     private void renderRunning(OllamaStatus status) {
         runningList.removeAll();
         if (status.runningModels().isEmpty()) {
-            renderEmpty("No models loaded in memory right now — they load on first use and unload when idle.");
+            renderEmpty("No models loaded in memory right now; they load on first use and unload when idle.");
             return;
         }
         Map<String, InstalledModel> byName = new LinkedHashMap<>();
@@ -314,25 +318,29 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
 
     private Div buildRunningRow(RunningModel model, InstalledModel info, Instant now) {
         Div row = new Div();
-        row.getStyle().set("display", "flex").set("align-items", "baseline").set("gap", "10px")
-                .set("padding", "2px 4px").set("font-size", "var(--lumo-font-size-s)");
+        row.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FontSize.SMALL);
+        row.getStyle().set("align-items", "baseline")
+                .set("gap", "10px")
+                .set("padding", "2px 4px");
 
         Span name = new Span(model.name());
-        name.getStyle().set("font-weight", "600").set("flex", "1 1 auto")
-                .set("font-family", "var(--lumo-font-family-monospace, monospace)");
+        name.addClassNames(LumoUtility.FontWeight.SEMIBOLD, LumoUtility.Flex.AUTO);
+        name.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)");
 
         Span vram = new Span(FormatUtils.formatBytes(model.sizeVram()) + " VRAM");
-        vram.getStyle().set("flex", "0 0 auto").set("color", "var(--lumo-primary-text-color)");
+        vram.addClassNames(LumoUtility.TextColor.PRIMARY);
+        vram.getStyle().set("flex", "0 0 auto");
 
         Span expiry = new Span(unloadCountdown(model.expiresAt(), now));
-        expiry.getStyle().set("flex", "0 0 auto").set("color", "var(--lumo-secondary-text-color)");
+        expiry.addClassNames(LumoUtility.TextColor.SECONDARY);
+        expiry.getStyle().set("flex", "0 0 auto");
 
         row.add(name, vram);
         String specs = modelSpecs(info);
         if (!specs.isEmpty()) {
             Span specsSpan = new Span(specs);
-            specsSpan.getStyle().set("flex", "0 0 auto").set("font-size", "var(--lumo-font-size-xs)")
-                    .set("color", "var(--lumo-secondary-text-color)");
+            specsSpan.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+            specsSpan.getStyle().set("flex", "0 0 auto");
             row.add(specsSpan);
         }
         row.add(expiry);
@@ -369,8 +377,9 @@ public class OllamaRuntimeTab extends BaseDashboardTab {
     private void renderEmpty(String message) {
         runningList.removeAll();
         Span empty = new Span(message);
-        empty.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-style", "italic").set("padding", "var(--lumo-space-s)");
+        empty.addClassNames(LumoUtility.TextColor.SECONDARY);
+        empty.getStyle().set("font-style", "italic")
+                .set("padding", "var(--lumo-space-s)");
         runningList.add(empty);
     }
 }

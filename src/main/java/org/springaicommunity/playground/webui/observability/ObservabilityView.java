@@ -30,22 +30,22 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
-import org.springaicommunity.playground.observability.ObservabilityProperties;
+import com.vaadin.flow.theme.lumo.LumoUtility;
+import org.springaicommunity.playground.management.ManagementToolRegistrar;
 import org.springaicommunity.playground.observability.McpRiskEventRingBuffer;
+import org.springaicommunity.playground.observability.ObservabilityProperties;
 import org.springaicommunity.playground.observability.ObservabilityRingBuffer;
-import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
 import org.springaicommunity.playground.observability.ObservabilityTimeSeries;
 import org.springaicommunity.playground.observability.Window;
 import org.springaicommunity.playground.observability.logs.LogQueryService;
 import org.springaicommunity.playground.observability.ollama.OllamaMetricsTimeSeries;
+import org.springaicommunity.playground.observability.pricing.CurrencyService;
+import org.springaicommunity.playground.observability.pricing.ModelPricingService;
+import org.springaicommunity.playground.observability.query.ObservabilityQueryService;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 import org.springaicommunity.playground.observability.system.SystemMetricsTimeSeries;
-import org.springaicommunity.playground.observability.pricing.CurrencyService;
-import org.springaicommunity.playground.webui.observability.components.CurrencyFlags;
-import org.springaicommunity.playground.observability.pricing.ModelPricingService;
+import org.springaicommunity.playground.service.audit.ManagementAuditLog;
 import org.springaicommunity.playground.service.chat.OllamaMonitorService;
-import org.springaicommunity.playground.service.management.ManagementAuditLog;
-import org.springaicommunity.playground.service.management.ManagementToolRegistrar;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.webui.PersistentUiDataStorage;
 import org.springaicommunity.playground.webui.SpringAiPlaygroundAppLayout;
@@ -54,6 +54,7 @@ import org.springaicommunity.playground.webui.common.WorkspaceSettingsDrawer;
 import org.springaicommunity.playground.webui.observability.ObservabilityDashboardSidebar.DashboardEntry;
 import org.springaicommunity.playground.webui.observability.ObservabilityDashboardSidebar.Section;
 import org.springaicommunity.playground.webui.observability.components.BaseDashboardTab;
+import org.springaicommunity.playground.webui.observability.components.CurrencyFlags;
 import org.springaicommunity.playground.webui.observability.components.ObservabilityGlobalSettings;
 import org.springaicommunity.playground.webui.observability.components.ObservabilitySettingsPanel;
 import org.springaicommunity.playground.webui.observability.components.ObservabilitySettingsPanel.RefreshIntervalPicker;
@@ -197,9 +198,8 @@ public class ObservabilityView extends ContentWorkspaceView {
                 timeWindowPicker, toolbarSeparator, refreshIntervalPicker);
         toolbar.setSpacing(false);
         toolbar.setPadding(false);
-        toolbar.getStyle().set("align-items", "center")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("margin-right", "var(--lumo-space-m)");
+        toolbar.addClassNames(LumoUtility.AlignItems.CENTER, LumoUtility.Gap.XSMALL);
+        toolbar.getStyle().set("margin-right", "var(--lumo-space-m)");
         getHeaderEndMenuBar().addItem(toolbar);
 
         this.settingsDrawer = installSettingsDrawer(VaadinIcon.COG_O, "Observability settings",

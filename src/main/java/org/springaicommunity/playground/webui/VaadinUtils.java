@@ -30,12 +30,33 @@ import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.popover.Popover;
+import com.vaadin.flow.server.VaadinRequest;
+import com.vaadin.flow.server.VaadinServletRequest;
+import org.springaicommunity.playground.config.ConsolePages;
 
 import java.time.ZoneId;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public interface VaadinUtils {
+
+    static boolean isDirectLocalBrowser() {
+        return VaadinRequest.getCurrent() instanceof VaadinServletRequest request && directLocal(request);
+    }
+
+    private static boolean directLocal(VaadinServletRequest request) {
+        try {
+            return ConsolePages.directLocal(request);
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    static Optional<String> browserOrigin() {
+        return VaadinRequest.getCurrent() instanceof VaadinServletRequest request
+                ? Optional.of(ConsolePages.origin(request)) : Optional.empty();
+    }
 
     static UI getUi(Component component) {
         return component.getUI().orElseGet(UI::getCurrent);

@@ -21,14 +21,14 @@ In **MCP Server**, open the sidebar's **Inactive MCP** section and activate the 
 
 ## Step 2 - Open the Composed Tools drawer
 
-Click the **gear icon** at the top-right of the *MCP Server Info* header. The **Built-in MCP Server** drawer opens; below its **Authentication** section, **Composed Tools** lists every active server.
+Click the **gear icon** at the top-right of the *MCP Server Info* header. The **Built-in MCP Server** drawer opens. It starts with **Connect an AI app** and its **Add to AI** button, then **Authentication** and **AI management**; the last section, **Composed Tools**, lists every active server.
 
-![Built-in MCP Server drawer - the Authentication section, then Composed Tools with the exposure-mode selector, the max-risk cap, the HITL-all toggle, and MCP-Everything and DeepWiki each listed under Connected MCP servers with a Server risk chip and a tool count](../assets/images/mcp-server/expose-tools-drawer.png){ loading=lazy }
+![Built-in MCP Server drawer - Connect an AI app with the Add to AI button, the Authentication and AI management sections, then Composed Tools with the exposure-mode selector, the max-risk cap, the HITL-all toggle, and MCP-Everything and DeepWiki each listed under Connected MCP servers with a Server risk chip and a tool count](../assets/images/mcp-server/expose-tools-drawer.png){ loading=lazy }
 *Each connected server gets a collapsed row under **Connected MCP servers**: its `Server:` risk chip, its transport, how many tools it publishes, and how many of them you have exposed so far (`STREAMABLE_HTTP · 3 tools · 0 exposed`).*
 
 ## Step 3 - Set the proxy-wide options
 
-The top of the drawer governs what the whole built-in server publishes:
+The top of the **Composed Tools** section governs what the whole built-in server publishes:
 
 ![Composed Tools drawer controls, numbered: 1 the COMPOSED TOOLS summary chips, 2 the 'What the built-in server exposes' selector, 3 the Max risk to expose cap, 4 the Mark all selected tools for human review HITL-for-all toggle](../assets/images/mcp-server/proxy-drawer-controls.png){ loading=lazy }
 
@@ -64,7 +64,7 @@ Click **Apply**. The selected tools join the built-in server immediately - no re
 
 ## Step 8 - Name the proxy endpoint (what clients see)
 
-External `/mcp` clients see your built-in server's **name** and **description** in their server list. These come from **configuration**, not the connection form - the built-in identity is sourced from your settings so it stays stable (and keeps the built-in server's own `L0 - Verified` chip). The sidebar shows the current values:
+External `/mcp` clients see your built-in server's **name** and **description** in their server list. These come from **configuration**, not the connection form - the built-in identity is sourced from your settings so it stays stable (and keeps the built-in server's own `L0 - Verified` chip). The **MCP Server Info** pane shows the current values:
 
 ![Built-in server identity on the MCP Server Info pane - the Server name 'spring-ai-playground-built-in-mcp' and the Description that external MCP clients see, both sourced from configuration](../assets/images/mcp-server/proxy-builtin-identity.png){ loading=lazy }
 
@@ -88,7 +88,7 @@ Defaults are `spring-ai-playground-built-in-mcp` and a generated description. Yo
 - **Any external MCP client** pointed at the playground's `/mcp` endpoint sees the proxied tools in `tools/list` under their exposed aliases - your built-in server has become a governed front for several upstreams at once.
 
 !!! info "What the proxy guarantees"
-    Each proxied tool is wrapped, not copied: it carries a composed risk level, emits `mcp.tool.start` / `done` / `crash` spans tagged with the upstream origin and risk, masks upstream secrets in errors, and (when marked HITL) persists the approval flag. Before it's published it also passes a description **poisoning scan**, a **fingerprint ledger** (a silently-redefined upstream tool shows **Definition changed** in the drawer and stays withheld until you tick **Accept new definition**; **Reconnect** on the server form re-syncs its tools), and **shadowing rules**. See [MCP Server Safety → The safe-wrapping contract](../mcp-server-safety.md#wrapping-contract).
+    Each proxied tool is wrapped, not copied: it carries a composed risk level, writes `mcp.tool.start` / `done` / `crash` log lines tagged with the upstream origin and risk, masks upstream secrets in errors, and (when marked HITL) persists the approval flag. Before it's published it also passes a description **poisoning scan**, a **fingerprint ledger** (a silently-redefined upstream tool shows **Definition changed** in the drawer and stays withheld until you tick **Accept new definition**; **Reconnect** on the server form re-syncs its tools), and **shadowing rules**. See [MCP Server Safety → The safe-wrapping contract](../mcp-server-safety.md#wrapping-contract).
 
 ## Step 10 - (Optional) Ship the proxy as its own server
 

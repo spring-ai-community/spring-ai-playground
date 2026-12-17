@@ -33,14 +33,14 @@ Tool Studio lets you:
 
 Spring AI Playground treats the local test-run as a gate, not a polish step. This is the rule surfaced on the Home screen as **No pass, no run.**
 
-- every tool has at least one sample input (the static variables you define) used for its test-run
+- every tool has a test value for each parameter, used for its test run
 - the tool must **pass its test locally** before Tool Studio publishes it
 - when the test passes, the tool earns a **Local Pass** and is **added live to the built-in MCP server** the same moment - no restart, no redeploy
 - a tool that has not passed is **not added to the built-in MCP server** and is **not callable from Agentic Chat**
 
 In practice this means the act of publishing is the act of testing. You never produce a tool whose first execution happens in front of an agent.
 
-Every one of the 116 bundled [Default Tools](../default-tools/index.md) crossed this same gate before being shipped - they live as ready-to-fork reference for the workflow above.
+Every one of the 247 bundled [Default Tools](../default-tools/index.md) crossed this same gate before being shipped - they live as ready-to-fork reference for the workflow above.
 
 ## Built-in MCP Server
 
@@ -59,7 +59,13 @@ To run published tools outside the playground, **Ship MCP Server** in the header
 The lower half of the authoring page is the Tool Action area: the JavaScript code that actually runs when the tool is invoked, plus the controls and panels that surround it.
 
 ![Tool Action - Sandbox collapsed, JS Code Editor with helper-rich sample](../../assets/images/tool-studio-action.png)
-*Tool Action area top-to-bottom: **Sandbox & Capabilities** stays collapsed by default with a **Locked L0** badge so authoring focuses on the JS action itself; **Static Variables** sit just above the code, available to the action as globals and masked from logs if env-backed; the **JS Code Editor** ships with a sample that lists the cross-bridged globals (`fetch`, `URL`, `URLSearchParams`, `atob`/`btoa`, `crypto`, the `safety.*` helpers) so the author has a working reference without leaving the page; **Test Run / Clear / Format** drive execution; **Debug Console** captures `console.log` output with env-var masking; the bottom action bar - **Save Draft** / Local Pass badge / **Test & Publish** - closes the loop. The only way to expose a tool through MCP is to make its sandboxed test run pass.*
+*Tool Action area, top to bottom:*
+
+- **Sandbox & Capabilities** stays collapsed by default with a **Locked L0** badge, so authoring focuses on the JS action itself.
+- **Static Variables** sit just above the code, available to the action as globals and masked from logs if env-backed.
+- The **JS Code Editor** ships with a sample that lists the cross-bridged globals (`fetch`, `URL`, `URLSearchParams`, `atob`/`btoa`, `crypto`, the `safety.*` helpers), so the author has a working reference without leaving the page.
+- **Test Run / Clear / Format** drive execution, and the **Debug Console** captures `console.log` output with env-var masking.
+- The bottom action bar (**Save Draft** / Local Pass badge / **Test & Publish**) closes the loop: the only way to expose a tool through MCP is to make its sandboxed test run pass.
 
 ### JavaScript Runtime
 
@@ -81,12 +87,13 @@ The JS-on-JVM design is what lets every tool in this app - both the bundled defa
 Concretely:
 
 - One artifact runs on all three OSes - the same JAR is repackaged into the Docker image and the Electron-packaged desktop launcher, all from one `pom.xml`. See [Getting Started](../../getting-started/index.md) for the platform-specific launchers.
-- All 116 default tools are pure JavaScript executed through GraalVM Polyglot. No native dependencies, no per-OS build step, no install-time compile.
+- All 247 default tools are pure JavaScript executed through GraalVM Polyglot. No native dependencies, no per-OS build step, no install-time compile.
 - Every cross-bridged helper resolves to a Java standard library or well-known JVM library, so platform quirks are handled at the JVM layer:
     - `safety.fs` rides on `java.nio.file.Path` / `Files` - `/` vs `\` and case folding are normalized before any I/O.
     - `fetch` uses the JDK `HttpClient` - same TLS stack, same redirect handling, same connection pool everywhere.
     - `safety.parser.html` / `xml` / `yaml` / `csv` go through jsoup / `javax.xml.parsers` (XXE-hardened) / SnakeYAML / Apache Commons CSV.
     - `crypto.subtle` goes through JCE - algorithms and key formats are JVM-controlled, not OS-controlled.
+    - `safety.doc`, `safety.image`, `safety.archive`, `safety.text`, `safety.json`, `safety.jwt`, `safety.math` and `safety.crypto` go through Apache Tika / PDFBox / POI, `javax.imageio`, Commons Compress, jtokkit and CommonMark, json-schema-validator, nimbus-jose-jwt, commons-math3 and bcrypt / argon2.
 - Authoring a new tool needs nothing installed locally beyond the running app. No `cargo build`, no `npm install`, no platform-specific shell scripts. Tool Studio's editor + Local Pass is the entire build pipeline.
 
 A pure-runtime caveat: a tool whose JS hard-codes platform-specific paths or external services (`/etc/...`, `C:\Program Files\...`, OS-only binaries) is still platform-coupled at the user-data level. The runtime is OS-agnostic; whether a specific tool you author is portable depends on what it does.
@@ -99,19 +106,25 @@ Tools call a small set of capability-scoped helpers instead of raw Java. These a
 
     | Helper | What it does |
     |---|---|
-    | `fetch(url, init?)` | HTTPS/HTTP request with the [SSRF four-layer guard](#ssrf-four-layer-guard). 5 redirect cap, 10 MB body cap, 30 s request timeout, 5 s connect timeout. Restricted hop-by-hop headers (`Host`, `Connection`, `Content-Length`, `Expect`, `Upgrade`) are stripped before sending. 303 redirects downgrade `POST` → `GET`. `init` accepts `method`, `headers`, `body` plus **`maxLength` / `startIndex`** for response pagination. Returns `{status, ok, statusText, url, contentType, truncated, nextStartIndex, headers: {get(name)}, text(), json(), arrayBuffer()}`. Only installed when the effective egress level is not `blocked`. |
+    | `fetch(url, init?)` | HTTPS/HTTP request with the [SSRF four-layer guard](#ssrf-four-layer-guard). 5 redirect cap, 10 MB body cap, 30 s request timeout, 5 s connect timeout. Restricted hop-by-hop headers (`Host`, `Connection`, `Content-Length`, `Expect`, `Upgrade`) are stripped before sending. 303 redirects downgrade `POST` → `GET`, and a redirect to another origin drops headers that carry credentials (`Authorization`, `Cookie`, API keys, tokens). `init` accepts `method`, `headers`, `body` plus **`maxLength` / `startIndex`** for response pagination. Returns `{status, ok, statusText, url, contentType, truncated, nextStartIndex, headers: {get(name)}, text(), json(), arrayBuffer()}`. Only installed when the effective egress level is not `blocked`. |
     | `URL`, `URLSearchParams` | WHATWG URL parsing / building. |
     | `atob`, `btoa` | Base64 encode / decode of strings. |
-    | `crypto.subtle` | `digest` (SHA-256 / SHA-384 / SHA-512 only), `importKey` + `sign` / `verify` for HMAC, and `getRandomValues` - backed by JCE. |
+    | `crypto.subtle` | `digest` (SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-512, plus SHA-1 and MD5 for compatibility only) and `importKey` + `sign` for HMAC (SHA-256 / 384 / 512, SHA-1 for TOTP) - backed by JCE. There is no `verify`; compare the signature yourself. |
+    | `crypto.getRandomValues(typedArray)` | Fills a typed array with secure random bytes. |
     | `crypto.randomUUID()` | UUID v4. |
-    | `safety.fs` | `readText`, `writeText` (auto-creates parent directories), `list`, `stat`, `exists`, `grep`, `lineCount`, `slice`, `cut`, `sort`, `find` (depth-limited walk, **does not follow symlinks**), plus `workspace()` / `readRoots()` that report the boundaries. A relative path resolves under the **working directory**; **reads** are allowed anywhere under a **readable root** (the home directory by default), while **writes** are confined to the working directory. Per-tool override `fsBasePath` confines that one tool to a single base instead. |
-    | `safety.parser.html` | jsoup-backed cleaner. Returns a `org.jsoup.nodes.Document` host object - methods are callable from JS, but the class itself is not in the allow-list, so user code cannot construct new jsoup instances via `Java.type(...)`. |
+    | `safety.fs` | Reads: `readText` (optional encoding), `readBytes`, `list`, `stat`, `exists`, `grep`, `searchInFiles`, `lineCount`, `slice`, `cut`, `sort`, `find` (depth-limited walk, **does not follow symlinks**), `hash`, `detectEncoding`. Writes: `writeText` (auto-creates parent directories), `appendText`, `editText`, `writeBytes`, `mkdirs`, `copy`, `move`, `delete`, `deleteDir`; plus `workspace()` / `readRoots()` that report the boundaries. A relative path resolves under the **working directory**; **reads** are allowed anywhere under a **readable root** (the home directory by default), while **writes** are confined to the working directory. Per-tool override `fsBasePath` confines that one tool to a single base instead. |
+    | `safety.parser.html` | jsoup-backed cleaner. Returns a `org.jsoup.nodes.Document` host object - its ordinary methods (`select`, `title`, `text`, ...) are callable from JS, but the class itself is not in the allow-list, so user code cannot construct new jsoup instances via `Java.type(...)`. Two paths out of that object are closed: `connection()` (jsoup's own HTTP client, which would skip the `fetch` guard) and `getClass()` reflection both return objects whose members cannot be called. |
     | `safety.parser.xml` | XXE-hardened DOM parser: `disallow-doctype-decl=true`, external general + parameter entities disabled, `XIncludeAware=false`, `expandEntityReferences=false`. Returns a plain `{tag, attrs, text, children}` proxy tree - no host nodes leak. |
-    | `safety.parser.yaml` | SnakeYAML `Yaml().load()`. **Caveat:** this is the regular constructor (not `SafeConstructor`), so YAML tags such as `!!class.name` will trigger class instantiation during `load`. Treat YAML input as trusted-source-only; do not parse user-supplied YAML with this helper. |
+    | `safety.parser.yaml` | SnakeYAML `Yaml().load()`. Global tags such as `!!class.name` are refused (`Global tag is not allowed`), so parsing never instantiates a class; the result is a plain tree of maps, lists and scalars. |
     | `safety.parser.csv` | Apache Commons CSV - optional `header` and `delimiter` opts. |
-    | `console.log` | Captured into the Tool Studio debug pane and into the chat's tool-call trace. Environment-backed static variables are masked by substring replacement when their full resolved value appears in output. Only anchored full-string `$ENV_VAR` references are auto-collected as secrets - substring-inlined env vars are not. Log entries are capped at 1000 per execution. `console.error` is **not** installed in the current build. |
+    | `safety.parser.feed` | RSS and Atom feeds into plain items. |
+    | `safety.doc`, `safety.image`, `safety.archive` | Document text, metadata, PDF pages, spreadsheets and .xlsx / .docx writing; image metadata and resizing; zip / tar / 7z / RAR listing, extraction and zipping. External programs such as OCR never run, and extraction is bounded against zip-slip and zip bombs. |
+    | `safety.text`, `safety.json`, `safety.jwt`, `safety.math`, `safety.crypto` | Token counting and Markdown to HTML; JSON Schema validation; JWT signing and verification; regression, correlation, percentiles and t-tests; bcrypt / argon2id password hashing. |
+    | `console.log` | Captured into the Tool Studio debug pane and into the chat's tool-call trace. Environment-backed static variables are masked by substring replacement when their full resolved value appears in output. Only anchored full-string `${ENV_VAR}` references are auto-collected as secrets - substring-inlined env vars are not. Log entries are capped at 1000 per execution. `console.error` is **not** installed in the current build. |
 
-    Every helper above is exercised by one or more of the 116 [Default Tools](../default-tools/index.md) - open one in Tool Studio to see the helper in working code, then use **Copy And New Tool** to fork it.
+    Each helper's arguments, limits and required capabilities are in [Safe Tool Specification, section 8.3](../../safe-tool-specification.md#83-the-safety-helper-surface).
+
+    Every helper above is exercised by one or more of the 247 [Default Tools](../default-tools/index.md) - open one in Tool Studio to see the helper in working code, then use **Copy And New Tool** to fork it.
 
 ## Sandbox & Capabilities
 
@@ -120,11 +133,15 @@ Tools call a small set of capability-scoped helpers instead of raw Java. These a
 ![Sandbox & Capabilities pane - expanded](../../assets/images/tool-studio-sandbox.png)
 *Sandbox & Capabilities expanded: **Deny Classes** chips list packages user JS can never touch (removing chips lowers safety - removing reflection denies → L4, removing `System` / `Runtime` / `Process` → L5); **Allow Classes** chips list packages user JS can use (adding new chips can raise risk to L3+); **Network mode** radio chooses `blocked` (default) / `allowlist` / `strict` (L3, with the SSRF four-layer guard) / `open`; **Filesystem mode** chooses `off` (hidden) / `read` (L3) / `read+write` (L4); **Base path** sets the per-tool `safety.fs` root, default `${user.home}/spring-ai-playground/workspace`.*
 
-The Sandbox & Capabilities pane reads and writes a `SandboxOverrides` block on the tool's spec. None of the bundled defaults touch the class lists - they only set network mode and host list - but the full surface is available. The five subsections below document the baseline, the override shape, and the per-control semantics in detail. For the normative JSON contract of the spec this pane writes - every field, JSON Schema, resolution algorithm, and Risk Level rules - see **[Safe Tool Specification 1.0](../../safe-tool-specification.md)**.
+The Sandbox & Capabilities pane reads and writes a `SandboxOverrides` block on the tool's spec. None of the bundled defaults touch the class lists - they only set network mode, host list, and file access - but the full surface is available. The subsections below document the baseline, the override shape, and the per-control semantics in detail. For the normative JSON contract of the spec this pane writes - every field, JSON Schema, resolution algorithm, and Risk Level rules - see **[Safe Tool Specification 1.0](../../safe-tool-specification.md)**.
 
 ### Default sandbox baseline (application.yaml)
 
 The Sandbox & Capabilities pane modifies a global baseline defined in `application.yaml`. The defaults are deliberately restrictive: no I/O of any kind, only pure-compute Java packages reachable through `Java.type(...)`, and an explicit deny-list that beats any allow match.
+
+The deny-list also names the classes inside those packages that do more than compute (`java.util.Formatter` and `java.util.logging.*` write files, `java.lang.ProcessHandle` reaches other processes, `java.lang.management.*` reads JVM arguments, `Integer.getInteger` reads a system property, `Locale.setDefault` changes the whole JVM, and so on). A class nested in a denied class is denied with it.
+
+The same list is enforced a second time on objects: a denied class cannot be used even when a tool reaches an instance of it through another object, for example `someObject.getClass().getClassLoader()`. A caught Java exception is such an object: a tool reads `error.message`, and the exception's Java methods (`getCause()`, `getMessage()`) are not available.
 
 ??? note "The baseline values"
 
@@ -153,8 +170,59 @@ The Sandbox & Capabilities pane modifies a global baseline defined in `applicati
                 - java.lang.Thread
                 - java.lang.ThreadGroup
                 - java.lang.ClassLoader
+                - java.lang.Throwable          # a caught Java exception leads to the objects that raised it
                 - java.util.ServiceLoader
                 - java.util.spi.*
+                - java.lang.ProcessHandle
+                - java.lang.Module
+                - java.lang.ModuleLayer
+                - java.lang.management.*
+                - java.lang.foreign.*
+                - java.lang.instrument.*
+                - java.lang.module.*
+                - java.lang.ref.*
+                - java.util.Formatter
+                - java.util.Timer
+                - java.util.ResourceBundle
+                - java.util.PropertyResourceBundle
+                - java.util.ListResourceBundle
+                - java.util.logging.*
+                - java.util.prefs.*
+                - java.util.jar.*
+                - java.util.zip.ZipFile
+                - java.util.concurrent.Executors
+                - java.util.concurrent.ForkJoinPool
+                - java.util.concurrent.ThreadPoolExecutor
+                - java.util.concurrent.ScheduledThreadPoolExecutor
+                - java.lang.Integer            # Integer.getInteger reads system properties
+                - java.lang.Long
+                - java.lang.Boolean
+                - java.lang.IO
+                - java.lang.Package
+                - java.lang.SecurityManager
+                - java.lang.StackWalker
+                - java.lang.annotation.*
+                - java.lang.constant.*
+                - java.lang.runtime.*
+                - java.lang.classfile.*
+                - java.text.spi.*
+                - java.time.zone.ZoneRulesProvider
+                - java.util.Locale             # Locale.setDefault changes the whole JVM
+                - java.util.TimeZone
+                - java.util.SimpleTimeZone
+                - java.util.Scanner            # Scanner(File) reads files
+                - java.util.concurrent.Executor
+                - java.util.concurrent.CompletableFuture
+                - java.util.concurrent.ForkJoinTask
+                - java.util.concurrent.RecursiveAction
+                - java.util.concurrent.RecursiveTask
+                - java.util.concurrent.CountedCompleter
+                - java.util.concurrent.ForkJoinWorkerThread
+                - java.util.concurrent.SubmissionPublisher
+                - java.util.concurrent.StructuredTaskScope
+                - java.util.concurrent.atomic.AtomicIntegerFieldUpdater
+                - java.util.concurrent.atomic.AtomicLongFieldUpdater
+                - java.util.concurrent.atomic.AtomicReferenceFieldUpdater
               allow-classes:                 # pure-compute only
                 - java.lang.*
                 - java.math.*
@@ -163,13 +231,15 @@ The Sandbox & Capabilities pane modifies a global baseline defined in `applicati
                 - java.text.*
     ```
 
-    **Pattern semantics for `deny-classes` / `allow-classes`**: an entry is either the exact class name (`java.lang.Class`) or a package prefix ending in `.*` (`java.lang.reflect.*` matches `java.lang.reflect.Method` but not bare `java.lang.reflect`). Deny is evaluated first; if a class matches both lists, the deny wins.
+    **Pattern semantics for `deny-classes` / `allow-classes`**: an entry is either the exact class name (`java.lang.Class`) or a package prefix ending in `.*` (`java.lang.reflect.*` matches `java.lang.reflect.Method` but not bare `java.lang.reflect`). Deny is evaluated first; if a class matches both lists, the deny wins. Denying a class also denies the classes nested in it (`java.lang.ProcessBuilder` covers `java.lang.ProcessBuilder$Redirect`).
+
+    **Numbers, booleans, locales and time zones**: `java.lang.Integer`, `java.lang.Long`, `java.lang.Boolean`, `java.util.Locale` and `java.util.TimeZone` are denied because each carries a static method that reads or changes JVM-wide state. Tool code does not need them: use `parseInt`, `Number`, `BigInt` and `Intl.NumberFormat` / `Intl.DateTimeFormat`, or `java.math.BigDecimal` and `java.time.ZoneId`, which stay available.
 
     A tool that legitimately needs raw Java network/filesystem access or relaxed network egress **opts in per tool** via Sandbox Capabilities - the per-tool override surface documented in the next subsection. If you need an even stricter deployment than this baseline, GraalVM sandbox policies can be layered on top in a custom source build; see the [GraalVM Security Guide](https://www.graalvm.org/latest/security-guide/sandboxing/).
 
 ### `SandboxOverrides` JSON shape
 
-`SandboxOverrides` is the per-tool block that the Sandbox & Capabilities pane edits and the resolver applies. None of the bundled defaults touch the class lists - they only set network mode and host list - but the full shape is:
+`SandboxOverrides` is the per-tool block that the Sandbox & Capabilities pane edits and the resolver applies. None of the bundled defaults touch the class lists - they only set network mode, host list, and file access - but the full shape is:
 
 ??? note "The JSON shape"
 
@@ -201,7 +271,7 @@ The Tool Studio override form exposes four user-facing modes. A fifth (`permissi
     | Mode | What it does | SSRF guard |
     |---|---|---|
     | `blocked` | `fetch` is **not installed** at all - calling it from JS throws `ReferenceError`. | n/a |
-    | `strict` (default) | Public hosts only. Both the literal host and every DNS-resolved address must not be private/reserved. | ✅ runs |
+    | `strict` (default once network is on) | Public hosts only. Both the literal host and every DNS-resolved address must not be private/reserved. | ✅ runs |
     | `allowlist` | Host must match an entry in `hostsAllow` (exact match or `*.suffix`). | not run |
     | `open` (= `permissive`) | No host check. Use only when the tool genuinely needs open egress. | not run |
     | `custom` (internal) | Allowed unless the host matches `hostsDeny`. Reachable from yaml profiles only. | not run |
@@ -212,16 +282,40 @@ The Tool Studio override form exposes four user-facing modes. A fifth (`permissi
 
 The Filesystem radio chooses how `safety.fs` behaves for the tool. The baseline is `off` (no read, no write); per-tool overrides widen the surface.
 
+```mermaid
+flowchart LR
+    OFF["off<br/>safety.fs is not defined"]
+    READ["read<br/>readText · list · stat · find"]
+    RW["read+write<br/>also writeText · editText · ..."]
+    OUT["Anywhere else<br/>e.g. ../../etc/passwd<br/>rejected"]
+
+    subgraph ROOTS["Readable roots: your home directory"]
+        ANY["any file under a root<br/>can be read"]
+        W["Working directory<br/>~/spring-ai-playground/workspace<br/>(a per-conversation subfolder in chat)<br/>the only writable place,<br/>relative paths start here"]
+    end
+
+    READ -->|"reads"| ANY
+    RW -->|"reads"| ANY
+    RW -->|"writes"| W
+    READ -.->|"outside every root"| OUT
+```
+
+- **Working directory** (`tool-studio.fs.base-path`): the only writable location, and the base that **relative** paths resolve against. Inside a chat, writes go to that conversation's own subfolder.
+- **Readable roots** (your home directory by default): a read is accepted only under a root, a write only under the working directory. So an absolute path under your home reads fine, while `../../etc/passwd` and any write outside the working directory are rejected.
+- **Symbolic links**: both checks resolve links (`toRealPath`) first, so a link whose real target escapes is rejected even when its path looks contained. A write that targets a link is refused outright, and `safety.fs.find` does not follow links.
+
+Call `listAllowedDirectories` to see the live roots and working directory.
+
 ??? note "Every filesystem mode"
 
     | Mode | `fileRead` | `fileWrite` | Risk impact |
     |---|---|---|---|
-    | `off` (default) | false | false | Hidden - `safety.fs` calls reject with policy error. |
-    | `read` | true | false | L3 - tool can `readText` / `list` / `stat` / `find` anywhere under a readable root. |
+    | `off` (default) | false | false | Hidden - `safety.fs` is not defined, so tool code that calls it fails. |
+    | `read` | true | false | L3 - tool can `readText` / `list` / `stat` / `find` anywhere under a readable root; the write helpers are not defined. |
     | `read+write` | true | true | L4 - tool can also `writeText`, which auto-creates parent directories. |
     | `readwrite` | true | true | L4 (same posture as `read+write`; alternate label). |
 
-    Two boundaries govern access. The **working directory** (default `${user.home}/spring-ai-playground/workspace`, set per-app under `tool-studio.fs.base-path`) is the only writable location and the base that **relative** paths resolve against. One or more **readable roots** - the user's home directory by default - bound what **reads** can reach: `SafeFs.resolveRead` accepts a path only if it sits under a readable root, while `SafeFs.resolveWrite` accepts it only if it sits under the working directory. Both resolve symbolic links (`toRealPath`) before the boundary check, so a link whose real target escapes the boundary is rejected even when its lexical path looks contained; writes additionally refuse a symlink target outright. So an absolute path under your home reads fine, but `../../etc/passwd` (outside every root) and any write outside the working directory are rejected. `safety.fs.find` walks without following symbolic links, so a link inside a readable root cannot be used to traverse out of it. Call `listAllowedDirectories` to see the live roots and working directory.
+    The read check is `SafeFs.resolveRead` and the write check is `SafeFs.resolveWrite`.
 
 ### SSRF four-layer guard
 
@@ -269,10 +363,10 @@ Computed by `SandboxPostureCalculator.compute` from the tool's effective policy.
 
     Practical interpretation:
 
-    - **L0** = baseline defaults. Every starter tool runs here.
+    - **L0** = baseline defaults. Pure-compute tools such as `getCurrentTime` and `evalExpression` run here.
     - **L3** = narrowed network access or file-read; reviewable.
     - **L4** = broad network, file-write, or substantial deny-list relaxation - review carefully before exposing through MCP.
-    - **L5** = critical class re-enabled (process spawn, reflection escape, raw file write) or a `destructive: true` filesystem tool. Treat as effectively unsandboxed or irreversible, and reserve for trusted authors only. `destructive` is declared in the spec JSON, not editable in this pane - the badge reads it and the value survives an edit-and-save round trip.
+    - **L5** = critical class re-enabled (process spawn, raw file write) or a `destructive: true` filesystem tool. Treat as effectively unsandboxed or irreversible, and reserve for trusted authors only. `destructive` is declared in the spec JSON, not editable in this pane - the badge reads it and the value survives an edit-and-save round trip.
 
 ### Human-in-the-loop approval
 
@@ -285,10 +379,10 @@ The terminology matters: this is *safety* in the GraalVM sandbox sense - keeping
 The three layers:
 
 1. **Java-level sandbox (always on)** - what every tool runs inside, no matter who authored it. Deny-first class allowlist, network/file I/O blocked at the JVM (helpers are the only paths), statement-budget + wall-clock timeout, secret masking on `console.log` output. Not bypassable from JS. Configured by [Default sandbox baseline](#default-sandbox-baseline-applicationyaml) above.
-2. **Per-tool overrides (visible risk)** - the [Sandbox & Capabilities](#sandbox-capabilities) pane *widens* the sandbox in declared, badge-visible ways. Each widening surfaces as a Risk Level (L0-L5) before publish, so the gate is review rather than runtime. Layer 1 still holds: the deny-list and SSRF guard cannot be turned off here, only the allow-side and network mode can be widened.
+2. **Per-tool overrides (visible risk)** - the [Sandbox & Capabilities](#sandbox-capabilities) pane *widens* the sandbox in declared, badge-visible ways. Each widening surfaces as a Risk Level (L0-L5) before publish, so the gate is review rather than runtime. Nothing is relaxed silently: every widening, including a removed deny entry or a network mode that skips the SSRF guard, raises the Risk Level badge.
 3. **MCP endpoint security (bearer token)** - the layer in front of the MCP transport that decides who may call it. Off by default for the local single-user case; set `spring.ai.playground.mcp-server.auth-token` to require `Authorization: Bearer <token>` on `/mcp` and `/sse` - see [Require a bearer token](../../getting-started/external-connections.md#bearer-token).
 
-The first two are about safety of execution. The third is about who can talk to the MCP server. Both matter; they fail to different threats.
+The first two are about safety of execution. The third is about who can talk to the MCP server. Both matter; they guard against different threats.
 
 For the system-level reference - three-layer diagram, policy resolution flow, per-execution enforcement points, threat-to-layer mapping, and known limitations - see [AI Agent Tool Safety Architecture](../../safety-architecture.md).
 
@@ -301,7 +395,7 @@ Once Spring AI Playground is running, the built-in MCP server can be consumed di
 Recent Claude Code versions support Streamable HTTP directly.
 
 ```bash
-claude mcp add spring-ai-playground http://localhost:8282/mcp
+claude mcp add --transport http spring-ai-playground http://localhost:8282/mcp
 ```
 
 Restart Claude Code if needed so the new server is picked up.
@@ -355,14 +449,14 @@ When a tool is created or updated in Tool Studio, it is dynamically discovered a
 
 ## Key Tool Studio Capabilities
 
-- **Built-in MCP Server Native Tools drawer** (gear icon in the Tool Studio header): the single surface controlling **which Local-Passed tools the built-in MCP server exposes**. Three sections - **Tools exposed** chip summary for the confirmed setting; **Custom tools** selector for tools you authored; **Built-in tools** selector listing the **Local-Passed** built-in tools so you can tick which to expose. The **Auto-expose newly published tools** toggle controls whether newly published (Local-Passed) tools join the server automatically. Which built-in tools are Local-Passed in the first place is decided at **setup** (desktop launcher / CLI) and per-tool via **Publish** in the tool list - not here.
+- **Built-in MCP Server Native Tools drawer** (gear icon in the Tool Studio header): the single surface controlling **which Local-Passed tools the built-in MCP server exposes**. Three sections - **Tools exposed** chip summary for the confirmed setting; **Custom tools** selector for tools you authored; **Built-in tools** selector listing the **Local-Passed** built-in tools so you can tick which to expose. The **Auto-expose newly published tools** toggle controls whether newly published (Local-Passed) tools join the server automatically. Which built-in tools are Local-Passed in the first place is decided by their environment variables and per-tool via **Publish** in the tool list, and which of them the server exposes at boot is decided at **setup** (desktop launcher / CLI) - not here.
 - **Draft state + MCP exposure gate**: a tool that has not earned a Local Pass stays in the **Drafts** section, is **not** exposed through the built-in MCP server, and is **not** callable from Agentic Chat. Only published (Local-Passed) tools cross the gate.
-- <a id="tool-list-sidebar"></a>**Tool list sidebar**: tools group under a fixed taxonomy (Text, Data, Date/Time, Math, Encoding, Crypto, Security, Files, Web, Productivity, Messaging, AI APIs, Custom) with chip-based filters. The sidebar uses the **same `SidebarFilterBar` + `CategoryGroupDetails` + `SidebarItemLayout` widgets the MCP Server view uses** (search + Categories MultiSelect + Tags MultiSelect + collapsible per-category groups + status dot · name · pills row). Filters compose identically on both screens - see [MCP Server → Filter bar](../mcp-server/index.md#filter-bar) for the same widget in the catalog context.
+- <a id="tool-list-sidebar"></a>**Tool list sidebar**: tools group under a fixed taxonomy (Text, Data, Date/Time, Math, Encoding, Crypto, Security, Files, Web, Visualization, Productivity, Messaging, AI APIs, Agent Support, Custom) with chip-based filters. The sidebar uses the **same `SidebarFilterBar` + `CategoryGroupDetails` + `SidebarItemLayout` widgets the MCP Server view uses** (search + Categories MultiSelect + Tags MultiSelect + collapsible per-category groups + status dot · name · pills row). Filters compose identically on both screens - see [MCP Server → Filter bar](../mcp-server/index.md#filter-bar) for the same widget in the catalog context.
 - **Sandbox Capabilities view**: per-tool overrides for `addAllowClasses` / `removeAllowClasses` / `addDenyClasses` / `removeDenyClasses`, `hostsAllow`, `fileRead` / `fileWrite`, `fsBasePath`, and `networkMode` - with a live risk-level badge (L0-L5). The spec-declared `destructive` flag is read-only here: it feeds the badge (L5, labeled *Destructive*) and is preserved on save. See [Sandbox & Capabilities](#sandbox-capabilities).
 - **Tool Specification View**: inspect the generated JSON schema, metadata, parameter contract, and the resulting `McpToolDefinition` envelope (manifest hash, code hash, audit timestamps).
 - **Copy And New Tool**: clone an existing tool as a template instead of starting from scratch.
 - **Structured Parameters**: define required inputs, descriptions, and test values for model-side tool calling.
-- **Static Variables**: inject configuration values and environment-backed secrets - masked in logs.
+- **Static Variables**: inject configuration values and environment-backed secrets - masked in logs. An `${ENV_NAME}` reference is resolved only in a static variable; the same text in a parameter value or a test value reaches the code unchanged, so a caller cannot read an environment variable by naming it.
 - **Test Run and Debug Console**: validate console output, status, elapsed time, and result before publishing.
 
 In the UI these capabilities show up as the practical authoring workflow:
@@ -378,7 +472,13 @@ You can keep many tools in your workspace, expose only a controlled subset, vali
 ## Low-code Tool Development Workflow
 
 1. Open Tool Studio.
-2. Define the tool name and description. The name takes letters, numbers and `_` only, must start with a letter, and must not start with `saip_`, which is reserved for the app's own management tools. It must be unique: a name another tool already uses is refused with `A tool with this name already exists.` (also when you rename), and a custom tool may not take the name of a built-in default tool - if that default was removed, the message is `'<name>' is the name of a built-in default tool. Choose a different name.` **Copy And New Tool** saves the copy right away as `<name>_COPY` in the `Custom` category, so rename it before you publish.
+2. Define the tool name and description. The name rules:
+    - letters, numbers and `_` only, starting with a letter, and not starting with `saip_` (reserved for the app's own management tools)
+    - unique: a name another tool already uses is refused with `A tool with this name already exists.`, also when you rename
+    - not the name of a built-in default tool; if that default was removed, the message is `'<name>' is the name of a built-in default tool. Choose a different name.`
+
+    **Copy And New Tool** opens the copy as a new, unsaved tool named `<name>_COPY`, so rename it before you save it.
+
 3. Add structured parameters with test values.
 4. Add static variables if needed.
 5. Write the JavaScript action.
@@ -388,59 +488,73 @@ You can keep many tools in your workspace, expose only a controlled subset, vali
 ## Pre-built Example Tools
 
 !!! abstract "Full inventory lives in [Default Tools](../default-tools/index.md)"
-    Per-tool reference - name, one-line description, params, env-var deps - is on the six pages under [Default Tools](../default-tools/index.md). This section describes the **preset and curation** shape - how the bundle is sliced into the Local-Passed (active) set at setup.
+    Per-tool reference - name, one-line description, params, env-var deps - is on the eight pages under [Default Tools](../default-tools/index.md). This section describes the **preset and curation** shape - how the bundle is sliced into the set the built-in server exposes at setup.
 
 <div class="grid cards" markdown>
 
--   :material-rocket-launch:{ .lg .middle } **[Examples](../default-tools/examples.md)**
+-   :material-folder-cog:{ .lg .middle } **[Files & Documents](../default-tools/files.md)**
 
     ---
 
-    **11** · starter tools - fetch a web page, look up weather, search Google, call OpenAI, post to Slack, describe an image.
+    **44** · find, read, search, edit and patch files; read and write PDF, Office, HWP, spreadsheet, image and archive files.
 
--   :material-toolbox:{ .lg .middle } **[Utilities](../default-tools/utilities.md)**
-
-    ---
-
-    **26** · pure-compute - text, datetime, math, security, encoding, crypto, CSV. No I/O.
-
--   :material-folder-cog:{ .lg .middle } **[Filesystem](../default-tools/filesystem.md)**
+-   :material-web:{ .lg .middle } **[Web & Research](../default-tools/web-research.md)**
 
     ---
 
-    **18** · `safety.fs` pipeline - list-roots, read, list, stat, grep, search, slice, sort, cut, find, write, append, edit, copy, move, delete - over readable roots and a writable working directory.
+    **46** · web pages and feeds, encyclopedias, books, papers, places, weather and money from public APIs.
 
--   :material-web:{ .lg .middle } **[Global](../default-tools/global.md)**
+-   :material-code-braces:{ .lg .middle } **[Developer](../default-tools/developer.md)**
 
     ---
 
-    **21** · public APIs - GitHub, Wikipedia, weather, finance, geo, search.
+    **28** · packages, CVEs, end-of-life dates, GitHub, Stack Overflow, DNS and sites.
+
+-   :material-calculator-variant:{ .lg .middle } **[Data, Math & Time](../default-tools/data-math-time.md)**
+
+    ---
+
+    **53** · pure-compute text, JSON and CSV, statistics, conversions and date math. No I/O.
+
+-   :material-shield-key:{ .lg .middle } **[Security & Crypto](../default-tools/security.md)**
+
+    ---
+
+    **17** · hashes, JWT, TOTP, passwords, PII and secret detection.
+
+-   :material-chart-box-outline:{ .lg .middle } **[Visualization & Cards](../default-tools/visualization.md)**
+
+    ---
+
+    **22** · charts, maps, tables, diagrams, images, QR codes, and email and calendar buttons as chat cards.
+
+-   :material-robot-outline:{ .lg .middle } **[Agent](../default-tools/agent.md)**
+
+    ---
+
+    **11** · memory, step-by-step thinking, questions and uploads in chat, hand-offs to OpenAI and Slack.
 
 -   :flag_kr:{ .lg .middle } **[Korea](../default-tools/korea.md)**
 
     ---
 
-    **22** · Korean-domain services - Upbit, Bithumb, Naver, Kakao, KMA, KOFIC, KRX, MOLIT, MFDS.
-
--   :material-chart-box-outline:{ .lg .middle } **[Visualization](../default-tools/visualization.md)**
-
-    ---
-
-    **18** · free L0 tools that render charts, maps, diagrams, tables and diffs as chat cards.
+    **26** · Upbit, Bithumb, Naver, Kakao, KMA, KOFIC, KRX, MOLIT, MFDS and Hangul helpers.
 
 </div>
 
-The app ships with a bundled catalog of **116 default tools** across six JSON source bundles. They are ready to call from chat the moment a model provider is connected, and they also serve as editable references when you start writing your own.
+The app ships with a bundled catalog of **247 default tools** on eight task pages. They are ready to call from chat the moment a model provider is connected, and they also serve as editable references when you start writing your own.
 
-**Not all of them are Local-Passed (active) by default.** A **preset** decides the starting Local-Passed subset, and **include / exclude rules** layer per-tool tweaks on top. Each preset stands on its own - `Dev Essentials`, `Korea Toolkit`, and `File Toolkit` do **not** automatically inherit Starter 5 (only `getCurrentTime` and `evalExpression` carry through deliberately).
+**Not all of them are exposed on the built-in MCP server by default.** Every default tool is Local-Passed unless an environment variable it declares is missing; a **preset** decides which of them the server exposes at boot, and **include / exclude rules** layer per-tool tweaks on top. Each preset stands on its own - `Coding Agent`, `Research`, `Dev Essentials`, `Korea Toolkit`, and `File Toolkit` do **not** automatically inherit Starter 5 (only `getCurrentTime` and `evalExpression` carry through deliberately; `Coding Agent` keeps just `getCurrentTime`, and `Research` also keeps `searchWikipedia`).
 
 | Preset | Tools exposed | Notes |
 |---|---|---|
 | `Starter 5` (default) | `getCurrentTime`, `getWeather`, `searchWikipedia`, `extractPageContent`, `evalExpression` | No setup, no API keys - works on a fresh install |
-| `Dev Essentials` | `getCurrentTime`, `evalExpression`, `uuid`, `hash`, `base64`, `jwtDecode`, `regexExtract` | Everyday local utilities |
-| `Korea Toolkit (free)` | `getCurrentTime`, `evalExpression`, `getUpbitTicker`, `getBithumbTicker`, `searchKpopOnItunes`, `searchKBeautyProducts` | Free Korean services |
-| `File Toolkit` | `getCurrentTime`, `evalExpression`, `listAllowedDirectories`, `readTextFile`, `listDir`, `grepFile`, `searchInFiles`, `findFiles`, `sliceFile`, `sortFile`, `cutFileFields` | Filesystem read pipeline - reads anywhere under home, writes to the working directory; set `spring.ai.playground.tool-studio.fs.base-path` to relocate it (default `${user.home}/spring-ai-playground/workspace`) |
-| `Everything` | All 116 default tools | Heavy MCP catalog |
+| `Coding Agent` | `getCurrentTime`, `listAllowedDirectories`, `directoryTree`, `findFiles`, `searchInFiles`, `readTextFile`, `readMultipleFiles`, `sliceFile`, `writeTextFile`, `editTextFile`, `multiEditTextFile`, `applyPatch`, `fetchAsMarkdown`, `memoryView`, `memoryWrite`, `askUserChoice`, `sequentialThinking` | The file workflow of Claude Code and Codex ([mapping](../default-tools/index.md#coming-from-claude-code-or-codex)); every change to a project file asks for approval (`memoryWrite` writes its notes to `memories/` in the working directory without asking), and writes stay in the working directory |
+| `Research` | `getCurrentTime`, `evalExpression`, `fetchAsMarkdown`, `readFeed`, `searchWikipedia`, `queryWikidata`, `searchScholarlyWorks`, `searchArxiv`, `searchPubMed`, `resolveDoi` | Keyless reference research; `fetchAsMarkdown` and `readFeed` ask before fetching |
+| `Dev Essentials` | `getCurrentTime`, `evalExpression`, `uuid`, `hash`, `base64`, `jwtDecode`, `regexExtract`, `getPackageInfo`, `checkPackageVulns`, `getCve`, `getProductEol`, `getGithubRepo`, `getGithubLatestRelease`, `searchStackOverflow` | Everyday local utilities and keyless package, CVE and GitHub lookups |
+| `Korea Toolkit (free)` | `getCurrentTime`, `evalExpression`, `getUpbitTicker`, `getUpbitCandles`, `getBithumbTicker`, `searchKpopOnItunes`, `searchKBeautyProducts`, `romanizeKorean`, `numberToKoreanWords`, `validateKrBusinessNumber` | Free Korean services and Hangul helpers |
+| `File Toolkit` | `getCurrentTime`, `evalExpression`, `listAllowedDirectories`, `listDir`, `directoryTree`, `findFiles`, `readTextFile`, `readMultipleFiles`, `grepFile`, `searchInFiles`, `sliceFile`, `sortFile`, `cutFileFields`, `extractDocumentText`, `readPdfPages`, `readSpreadsheet` | Read-only file and document pipeline - reads anywhere under your home directory; set `spring.ai.playground.tool-studio.fs.base-path` to relocate the working directory (default `${user.home}/spring-ai-playground/workspace`) |
+| `Everything` | All 247 default tools | Heavy MCP catalog |
 
 Per-tool **include / exclude rules** layer on top: name-add → tag-add → category-add → name-remove → tag-remove → category-remove. These rules are configured at setup - the desktop launcher's **Default MCP Tools** card (include-by-tag / -category / -name, exclude-by-tag / -name) or CLI / yaml; `exclude.categories` is data-supported but currently only reachable via CLI / yaml override.
 
@@ -448,14 +562,16 @@ Some default tools depend on environment-backed secrets - `OPENAI_API_KEY`, `GOO
 
 ### Where preset choices live
 
-The preset + rules shape decides which built-in tools are **Local-Passed (active)**. It is chosen at **setup** - not from inside the running app's MCP drawer:
+The preset + rules shape decides which built-in tools the server **exposes** at boot. It is chosen at **setup** - not from inside the running app's MCP drawer:
 
 ??? note "Where the choice is stored"
 
     1. **Default MCP Tools card** inside the desktop launcher's config editor - pick the preset on first launch and adjust it on any later configuration session. See [Desktop App → Default MCP Tools Curation](../../getting-started/desktop.md#default-mcp-tools-curation).
     2. **CLI / yaml override** - pin the preset and include/exclude rules at boot (below).
 
-    Both write the same `default-tools-preference.json` under the home dir (managed by the persistence layer, not a hand-edit target), which the app reads at startup to set the Local-Passed set. After startup you Local-Pass or unpublish individual built-in tools from the **Tool Studio tool list** (Publish / Draft), and choose which Local-Passed tools the MCP server **exposes** from the **Built-in MCP Server Native Tools drawer**.
+    The launcher writes `default-tools-preference.json` under the home dir (not a hand-edit target), and applying a [chat preset](../agentic-chat/prompt-presets.md#required-tools) rewrites it. The app reads the file at startup to set the exposed set, unless a CLI / yaml override is present: that wins and is never written to the file. After startup you Local-Pass or unpublish individual built-in tools from the **Tool Studio tool list** (Publish / Draft), and choose which Local-Passed tools the MCP server **exposes** from the **Built-in MCP Server Native Tools drawer**.
+
+    The exposed set of built-in tools is rebuilt from the preset and rules at every start. A built-in tool you untick in the drawer stays off, but one you tick that is outside the preset is dropped at the next start; to keep it, add it to the include rules at setup. Tools you authored keep their setting.
 
     ![Built-in MCP Server Native Tools drawer - Local-Passed exposure selection](../../assets/images/tool-studio-mcp-setting.png)
     *Built-in MCP Server Native Tools drawer, top to bottom: **Tools exposed** confirmed-summary chips; **Auto-expose newly published tools**; **Custom tools** selector for authored tools; **Built-in tools** selector listing the Local-Passed built-in tools - tick which to expose. **Confirm** writes the exposure change and updates the live MCP server without a restart.*

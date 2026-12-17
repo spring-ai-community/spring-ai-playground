@@ -111,8 +111,10 @@ public record DocumentSpec(
             @Nullable @JsonPropertyDescription("Comma separated JSON keys to read for JSON, default all.")
             String jsonKeys,
             @Nullable @JsonPropertyDescription("CSS selector for HTML, default body.") String htmlSelector,
-            @Nullable Boolean markdownIncludeCodeBlock,
-            @Nullable Boolean markdownIncludeBlockquote,
+            @Nullable @JsonPropertyDescription("Keep code blocks for MARKDOWN, default true.")
+            Boolean markdownIncludeCodeBlock,
+            @Nullable @JsonPropertyDescription("Keep blockquotes for MARKDOWN, default true.")
+            Boolean markdownIncludeBlockquote,
             @Nullable @JsonPropertyDescription("Start a new document at every horizontal rule, default false.")
             Boolean markdownHorizontalRuleCreateDocument,
             @Nullable @JsonPropertyDescription("Pages per document for PDF_PAGE, default 1.")

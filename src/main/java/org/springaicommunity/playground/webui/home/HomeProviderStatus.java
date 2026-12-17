@@ -20,10 +20,12 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.slf4j.Logger;
 import org.springaicommunity.playground.service.chat.ProviderReadinessService;
 import org.springaicommunity.playground.service.chat.ProviderReadinessService.ChatProviderStatus;
 import org.springaicommunity.playground.service.chat.ProviderReadinessService.EmbeddingStatus;
+import org.springaicommunity.playground.webui.common.ExternalLinks;
 import org.slf4j.LoggerFactory;
 
 import java.util.Optional;
@@ -32,8 +34,6 @@ import java.util.concurrent.CompletableFuture;
 class HomeProviderStatus extends Div {
 
     private static final Logger logger = LoggerFactory.getLogger(HomeProviderStatus.class);
-    private static final String CONFIGURE_URL =
-            "https://spring-ai-community.github.io/spring-ai-playground/getting-started/";
 
     private final ProviderReadinessService readinessService;
 
@@ -44,12 +44,11 @@ class HomeProviderStatus extends Div {
     HomeProviderStatus(ProviderReadinessService readinessService) {
         this.readinessService = readinessService;
 
-        getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("gap", "0.6rem")
-                .set("flex", "1 1 auto")
-                .set("min-width", "0");
+        addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexWrap.WRAP,
+                LumoUtility.Flex.AUTO,
+                LumoUtility.MinWidth.NONE);
+        getStyle().set("gap", "0.6rem");
     }
 
     @Override
@@ -77,15 +76,13 @@ class HomeProviderStatus extends Div {
         if (!status.configured()) {
             pill.add(statusDot("var(--lumo-error-color)"));
             Span warn = new Span("No model provider configured");
-            warn.getStyle().set("font-weight", "500");
+            warn.addClassNames(LumoUtility.FontWeight.MEDIUM);
             pill.add(warn);
-            Anchor configureLink = new Anchor(CONFIGURE_URL, "Set up →");
+            Anchor configureLink = new Anchor(ExternalLinks.DOCS_GETTING_STARTED, "Set up →");
             configureLink.setTarget("_blank");
             configureLink.getElement().setAttribute("rel", "noopener");
-            configureLink.getStyle()
-                    .set("color", "var(--lumo-primary-text-color)")
-                    .set("text-decoration", "none")
-                    .set("font-weight", "500");
+            configureLink.addClassNames(LumoUtility.TextColor.PRIMARY, LumoUtility.FontWeight.MEDIUM);
+            configureLink.getStyle().set("text-decoration", "none");
             HomeUi.routeToLauncherOnDesktop(configureLink, "config-card");
             pill.add(configureLink);
             this.chatReadinessDot = null;
@@ -97,7 +94,7 @@ class HomeProviderStatus extends Div {
         pill.add(this.chatReadinessDot);
 
         Span providerLabel = new Span(status.provider());
-        providerLabel.getStyle().set("font-weight", "600");
+        providerLabel.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         pill.add(providerLabel);
 
         String model = status.model();
@@ -117,7 +114,7 @@ class HomeProviderStatus extends Div {
         pill.add(statusDot("var(--lumo-primary-color)"));
 
         Span label = new Span("Embedding");
-        label.getStyle().set("font-weight", "600");
+        label.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         pill.add(label);
 
         String model = embedding.get().model();
@@ -163,17 +160,14 @@ class HomeProviderStatus extends Div {
 
     private static Div pillContainer() {
         Div pill = new Div();
-        pill.getStyle()
-                .set("display", "inline-flex")
-                .set("flex-wrap", "wrap")
+        pill.addClassNames(LumoUtility.FlexWrap.WRAP, LumoUtility.AlignItems.CENTER, LumoUtility.FontSize.SMALL);
+        pill.getStyle().set("display", "inline-flex")
                 .set("max-width", "100%")
-                .set("align-items", "center")
                 .set("gap", "0.55rem")
                 .set("padding", "0.4rem 0.9rem")
                 .set("border-radius", "999px")
                 .set("border", "1px solid var(--lumo-contrast-10pct)")
                 .set("background-color", "var(--lumo-base-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
                 .set("width", "fit-content");
         return pill;
     }

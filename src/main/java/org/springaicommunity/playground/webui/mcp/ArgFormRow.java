@@ -21,6 +21,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 import java.util.function.Consumer;
 
@@ -37,7 +38,8 @@ public class ArgFormRow extends HorizontalLayout {
         setSpacing(true);
 
         indexLabel.setWidth("30px");
-        indexLabel.getStyle().set("text-align", "right").set("font-weight", "500");
+        indexLabel.addClassNames(LumoUtility.FontWeight.MEDIUM);
+        indexLabel.getStyle().set("text-align", "right");
         updateIndex(index);
 
         valueField.setPlaceholder("e.g. --port=8080 or /path/to/file");

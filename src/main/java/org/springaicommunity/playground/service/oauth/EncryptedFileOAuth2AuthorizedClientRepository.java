@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.playground.service.PersistenceExecutor;
+import org.springaicommunity.playground.service.secret.SecretEncryptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.jackson.SecurityJacksonModules;
@@ -32,37 +33,26 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepo
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 @Component
 public class EncryptedFileOAuth2AuthorizedClientRepository
         implements OAuth2AuthorizedClientRepository, OAuth2AuthorizedClientService {
 
     private static final Logger logger = LoggerFactory.getLogger(EncryptedFileOAuth2AuthorizedClientRepository.class);
-    private static final String FILE_SUFFIX = ".enc";
-    private static final Pattern SAFE_REG_ID = Pattern.compile("[A-Za-z0-9._-]+");
 
-    private final Path tokenDir;
-    private final OAuthTokenEncryptor encryptor;
+    private final EncryptedFileDirectory tokenFiles;
     private final PersistenceExecutor persistenceExecutor;
     private final ObjectMapper objectMapper;
     @Nullable private final ApplicationEventPublisher eventPublisher;
     private final ConcurrentHashMap<String, OAuth2AuthorizedClient> cache = new ConcurrentHashMap<>();
 
     public EncryptedFileOAuth2AuthorizedClientRepository(Path springAiPlaygroundHomeDir,
-            OAuthTokenEncryptor encryptor, PersistenceExecutor persistenceExecutor,
+            SecretEncryptor encryptor, PersistenceExecutor persistenceExecutor,
             @Nullable ApplicationEventPublisher eventPublisher) throws IOException {
-        this.tokenDir = springAiPlaygroundHomeDir.resolve("mcp").resolve("oauth-tokens");
-        Files.createDirectories(this.tokenDir);
-        this.encryptor = encryptor;
+        this.tokenFiles = new EncryptedFileDirectory(springAiPlaygroundHomeDir.resolve("mcp").resolve("oauth-tokens"),
+                encryptor);
         this.persistenceExecutor = persistenceExecutor;
         this.eventPublisher = eventPublisher;
         this.objectMapper = JsonMapper.builder()
@@ -112,25 +102,9 @@ public class EncryptedFileOAuth2AuthorizedClientRepository
         removeAuthorizedClient(clientRegistrationId, null, null, null);
     }
 
-    private Path filePath(String registrationId) {
-        if (!SAFE_REG_ID.matcher(registrationId).matches()) {
-            throw new IllegalArgumentException("Unsafe registration ID for filesystem: " + registrationId);
-        }
-        return tokenDir.resolve(registrationId + FILE_SUFFIX);
-    }
-
     private void writeToDisk(String registrationId, OAuth2AuthorizedClient client) {
         try {
-            String json = objectMapper.writeValueAsString(client);
-            String encrypted = encryptor.encrypt(json);
-            Path target = filePath(registrationId);
-            Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-            Files.writeString(tmp, encrypted, StandardCharsets.UTF_8);
-            try {
-                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-            }
+            this.tokenFiles.write(registrationId, objectMapper.writeValueAsString(client));
         } catch (Exception e) {
             logger.error("Failed to write OAuth client to disk: regId={}", registrationId, e);
         }
@@ -138,30 +112,19 @@ public class EncryptedFileOAuth2AuthorizedClientRepository
 
     private void deleteFromDisk(String registrationId) {
         try {
-            Files.deleteIfExists(filePath(registrationId));
+            this.tokenFiles.delete(registrationId);
         } catch (IOException e) {
             logger.error("Failed to delete OAuth client from disk: regId={}", registrationId, e);
         }
     }
 
-    private void loadAllFromDisk() {
-        try (Stream<Path> stream = Files.list(tokenDir)) {
-            stream.filter(p -> p.getFileName().toString().endsWith(FILE_SUFFIX)).forEach(this::loadOne);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private void loadOne(Path path) {
-        String name = path.getFileName().toString();
-        String regId = name.substring(0, name.length() - FILE_SUFFIX.length());
-        try {
-            String encrypted = Files.readString(path, StandardCharsets.UTF_8);
-            String json = encryptor.decrypt(encrypted);
-            OAuth2AuthorizedClient client = objectMapper.readValue(json, OAuth2AuthorizedClient.class);
-            cache.put(regId, client);
-        } catch (Exception e) {
-            logger.warn("Failed to load OAuth client from {} — will require re-authorization", path, e);
-        }
+    private void loadAllFromDisk() throws IOException {
+        this.tokenFiles.readAll().forEach((registrationId, json) -> {
+            try {
+                cache.put(registrationId, objectMapper.readValue(json, OAuth2AuthorizedClient.class));
+            } catch (Exception e) {
+                logger.warn("Failed to load OAuth client {} - will require re-authorization", registrationId, e);
+            }
+        });
     }
 }

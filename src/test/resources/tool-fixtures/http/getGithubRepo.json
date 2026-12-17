@@ -1,0 +1,41 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://api\\.github\\.com/repos/spring-projects/spring-ai$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "id": 714013049,
+        "name": "spring-ai",
+        "full_name": "spring-projects/spring-ai",
+        "private": false,
+        "owner": {
+          "login": "spring-projects",
+          "id": 1,
+          "type": "Organization",
+          "html_url": "https://github.com/spring-projects"
+        },
+        "html_url": "https://github.com/spring-projects/spring-ai",
+        "description": "An Application Framework for AI Engineering",
+        "homepage": "https://docs.spring.io/spring-ai/reference/",
+        "stargazers_count": 7412,
+        "watchers_count": 7412,
+        "forks_count": 1843,
+        "open_issues_count": 612,
+        "language": "Java",
+        "license": {
+          "key": "apache-2.0",
+          "name": "Apache License 2.0",
+          "spdx_id": "Apache-2.0"
+        },
+        "default_branch": "main",
+        "pushed_at": "2026-11-14T21:03:11Z",
+        "topics": [
+          "artificial-intelligence",
+          "java",
+          "spring-boot"
+        ]
+      }
+    }
+  ]
+}

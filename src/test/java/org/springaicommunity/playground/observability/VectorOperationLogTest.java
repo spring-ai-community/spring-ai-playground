@@ -19,6 +19,8 @@ import io.micrometer.common.KeyValue;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.observability.VectorOperationLog.RecentQuery;
 import org.springaicommunity.playground.observability.VectorOperationLog.VectorOperation;
+import org.springaicommunity.playground.observability.semconv.PlaygroundConventions;
+import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.observation.VectorStoreObservationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,8 +76,23 @@ class VectorOperationLogTest {
                 .builder("simple", VectorStoreObservationContext.Operation.QUERY).build();
 
         assertThat(new ToolIndexVectorObservationConvention().getLowCardinalityKeyValues(context))
-                .contains(KeyValue.of(ToolIndexVectorObservationConvention.STORE_ROLE_KEY,
+                .contains(KeyValue.of(PlaygroundConventions.VECTOR_STORE_ROLE,
                         ToolIndexVectorObservationConvention.TOOL_INDEX_ROLE))
                 .anyMatch(keyValue -> "db.system".equals(keyValue.getKey()));
+    }
+
+    @Test
+    void theRawQueryTextStaysOffExportedSpansUnlessOptedIn() {
+        VectorStoreObservationContext context = VectorStoreObservationContext
+                .builder("simple", VectorStoreObservationContext.Operation.QUERY)
+                .queryRequest(SearchRequest.builder().query("my salary review").topK(3).build()).build();
+
+        assertThat(new QueryContentFreeVectorObservationConvention(false).getHighCardinalityKeyValues(context))
+                .noneMatch(keyValue -> "db.vector.query.content".equals(keyValue.getKey()))
+                .anyMatch(keyValue -> "db.vector.query.top_k".equals(keyValue.getKey()));
+        assertThat(new ToolIndexVectorObservationConvention().getHighCardinalityKeyValues(context))
+                .noneMatch(keyValue -> "db.vector.query.content".equals(keyValue.getKey()));
+        assertThat(new QueryContentFreeVectorObservationConvention(true).getHighCardinalityKeyValues(context))
+                .contains(KeyValue.of("db.vector.query.content", "my salary review"));
     }
 }

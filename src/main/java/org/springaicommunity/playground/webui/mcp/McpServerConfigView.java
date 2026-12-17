@@ -36,6 +36,7 @@ import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.McpRegistrationService;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.McpServerInfoService;
@@ -44,6 +45,7 @@ import org.springaicommunity.playground.service.mcp.catalog.CategoryDef;
 import org.springaicommunity.playground.service.mcp.catalog.McpCategoryService;
 import org.springaicommunity.playground.service.mcp.catalog.McpTagSuggestionService;
 import org.springaicommunity.playground.service.mcp.client.HttpConnectionParametersWithExtras;
+import org.springaicommunity.playground.service.oauth.McpOAuthAutomaticClient;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
 import org.springaicommunity.playground.service.mcp.client.McpConnectionSpec;
 import org.springaicommunity.playground.service.mcp.client.McpClientService.TestConnectionResult;
@@ -67,7 +69,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.Executors;
 
 import static org.springaicommunity.playground.webui.mcp.McpServerView.MCP_CONNECTION_CHANGE_EVENT;
 
@@ -121,8 +122,9 @@ public class McpServerConfigView extends VerticalLayout {
     private final VerticalLayout headersContainer = new VerticalLayout();
     private final List<StaticVariableForm> headerRows = new ArrayList<>();
     private final Select<HeaderPreset> presetInsertSelect = new Select<>();
-    private final OAuth21SubForm oauthSubForm =
-            new OAuth21SubForm(this::onOAuthChanged, this::currentRegistrationId);
+    private final OAuth21SubForm oauthSubForm = new OAuth21SubForm(this::onOAuthChanged,
+            this::currentRegistrationId, this::automaticOAuthClient, this::registerOAuthClientAgain,
+            this::oauthRedirectUris);
     private final Checkbox oauthEnabledCheckbox = new Checkbox("Use OAuth 2.1 authorization");
 
     private final VerticalLayout stdioGroup = new VerticalLayout();
@@ -303,21 +305,17 @@ public class McpServerConfigView extends VerticalLayout {
         buildOauthGroup();
         buildStdioGroup();
 
-        riskPreviewPanel.getStyle()
-                .set("display", "inline-flex")
-                .set("align-items", "center")
-                .set("gap", "var(--lumo-space-s)")
-                .set("flex-wrap", "wrap")
+        riskPreviewPanel.addClassNames(LumoUtility.AlignItems.CENTER, LumoUtility.Gap.SMALL, LumoUtility.FlexWrap.WRAP);
+        riskPreviewPanel.getStyle().set("display", "inline-flex")
                 .set("padding", "0")
                 .set("border", "none")
                 .set("background", "transparent");
 
         Span transportLabel = new Span("Transport type");
-        transportLabel.getStyle()
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("font-weight", "500")
-                .set("margin-bottom", "var(--lumo-space-xs)");
+        transportLabel.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.FontWeight.MEDIUM);
+        transportLabel.getStyle().set("margin-bottom", "var(--lumo-space-xs)");
         transportRadioButtonGroup.setLabel(null);
         transportRadioButtonGroup.getStyle().set("padding-top", "0");
 
@@ -325,7 +323,8 @@ public class McpServerConfigView extends VerticalLayout {
         transportInlineRow.setPadding(false);
         transportInlineRow.setSpacing(true);
         transportInlineRow.setAlignItems(FlexComponent.Alignment.CENTER);
-        transportInlineRow.getStyle().set("flex-wrap", "wrap").set("row-gap", "var(--lumo-space-s)");
+        transportInlineRow.addClassNames(LumoUtility.FlexWrap.WRAP);
+        transportInlineRow.getStyle().set("row-gap", "var(--lumo-space-s)");
         transportInlineRow.setWidthFull();
 
         VerticalLayout transportBlock = new VerticalLayout(transportLabel, transportInlineRow);
@@ -349,6 +348,10 @@ public class McpServerConfigView extends VerticalLayout {
         add(footer);
     }
 
+    private String endpointOf(McpTransportType transport) {
+        return transport == McpTransportType.SSE ? sseEndpointField.getValue() : endpointField.getValue();
+    }
+
     private void refreshRiskPreview() {
         if (populating) return;
         riskPreviewPanel.setVisible(true);
@@ -356,8 +359,10 @@ public class McpServerConfigView extends VerticalLayout {
         try {
             McpRegistrationRiskPreview.RegistrationPreview result = mcpRegistrationRiskPreview.preview(
                     new McpRegistrationRiskPreview.RegistrationInput(serverNameField.getValue(),
-                            transportRadioButtonGroup.getValue(), urlField.getValue(), rowHeaders(),
-                            Boolean.TRUE.equals(oauthEnabledCheckbox.getValue())));
+                            transportRadioButtonGroup.getValue(), urlField.getValue(),
+                            endpointOf(transportRadioButtonGroup.getValue()), rowHeaders(),
+                            Boolean.TRUE.equals(oauthEnabledCheckbox.getValue()), oauthSubForm.scopes(),
+                            stdioConnection()));
             lastPreview = result;
             if (result.builtIn()) {
                 riskPreviewPanel.add(new McpRiskChip(result.level(), null, "Server")
@@ -375,7 +380,7 @@ public class McpServerConfigView extends VerticalLayout {
                     .withTooltip(why.toString()));
         } catch (RuntimeException ex) {
             Span hint = new Span("Risk preview unavailable: " + ex.getMessage());
-            hint.getStyle().set("color", "var(--lumo-error-text-color)");
+            hint.addClassNames(LumoUtility.TextColor.ERROR);
             riskPreviewPanel.add(hint);
         }
     }
@@ -396,7 +401,8 @@ public class McpServerConfigView extends VerticalLayout {
 
         Span urlHelp = new Span(
                 "Use ${ENV_VAR} in URL or endpoint to source from environment or system properties.");
-        urlHelp.getStyle().set("font-size", "0.85em").set("color", "var(--lumo-secondary-text-color)");
+        urlHelp.addClassNames(LumoUtility.TextColor.SECONDARY);
+        urlHelp.getStyle().set("font-size", "0.85em");
 
         urlField.setWidthFull();
         urlField.setPlaceholder("e.g. https://mcp.example.com or ${VENDOR_BASE_URL}");
@@ -442,7 +448,8 @@ public class McpServerConfigView extends VerticalLayout {
 
         Span cmdHelp = new Span(
                 "Use ${ENV_VAR} in command, arguments, or env values to source from environment or system properties.");
-        cmdHelp.getStyle().set("font-size", "0.85em").set("color", "var(--lumo-secondary-text-color)");
+        cmdHelp.addClassNames(LumoUtility.TextColor.SECONDARY);
+        cmdHelp.getStyle().set("font-size", "0.85em");
 
         commandField.setWidthFull();
         commandField.setPlaceholder("e.g. npx, uvx, /path/to/server");
@@ -452,22 +459,20 @@ public class McpServerConfigView extends VerticalLayout {
         });
 
         Span argsHeader = new Span("Arguments");
-        argsHeader.getStyle()
-                .set("display", "block")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("margin-top", "var(--lumo-space-s)");
+        argsHeader.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Margin.Top.SMALL);
 
         argsContainer.setPadding(false);
         argsContainer.setSpacing(false);
         argsContainer.setWidthFull();
 
         Span envHeader = new Span("Environment variables");
-        envHeader.getStyle()
-                .set("display", "block")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("margin-top", "var(--lumo-space-s)");
+        envHeader.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Margin.Top.SMALL);
 
         envContainer.setPadding(false);
         envContainer.setSpacing(false);
@@ -482,7 +487,7 @@ public class McpServerConfigView extends VerticalLayout {
         envHeaderRow.setAlignItems(FlexComponent.Alignment.CENTER);
         envHeaderRow.setSpacing(false);
         envHeaderRow.setPadding(false);
-        envHeaderRow.getStyle().set("gap", "var(--lumo-space-xs)");
+        envHeaderRow.addClassNames(LumoUtility.Gap.XSMALL);
 
         stdioGroup.add(commandField, cmdHelp, argsHeader, argsContainer, envHeaderRow, envContainer);
     }
@@ -580,15 +585,15 @@ public class McpServerConfigView extends VerticalLayout {
         httpExtrasGroup.setWidthFull();
 
         Span headersHeader = new Span("Headers");
-        headersHeader.getStyle()
-                .set("display", "block")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("margin-top", "var(--lumo-space-s)");
+        headersHeader.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Margin.Top.SMALL);
 
         Span headersHelp = new Span(
                 "Use ${ENV_VAR} in any value to source from environment or system properties.");
-        headersHelp.getStyle().set("font-size", "0.85em").set("color", "var(--lumo-secondary-text-color)");
+        headersHelp.addClassNames(LumoUtility.TextColor.SECONDARY);
+        headersHelp.getStyle().set("font-size", "0.85em");
 
         headersContainer.setPadding(false);
         headersContainer.setSpacing(false);
@@ -624,7 +629,7 @@ public class McpServerConfigView extends VerticalLayout {
         HorizontalLayout headerActionsRow = new HorizontalLayout(presetInsertSelect, addCustomHeaderButton);
         headerActionsRow.setSpacing(false);
         headerActionsRow.setAlignItems(FlexComponent.Alignment.BASELINE);
-        headerActionsRow.getStyle().set("gap", "var(--lumo-space-xs)");
+        headerActionsRow.addClassNames(LumoUtility.Gap.XSMALL);
 
         httpExtrasGroup.add(headersHeader, headersHelp, headerActionsRow, headersContainer);
         if (isAppManagedBuiltIn()) {
@@ -635,8 +640,8 @@ public class McpServerConfigView extends VerticalLayout {
     }
 
     private void buildOauthGroup() {
-        oauthEnabledCheckbox.getStyle().set("margin-top", "var(--lumo-space-m)")
-                .set("font-weight", "500");
+        oauthEnabledCheckbox.addClassNames(LumoUtility.FontWeight.MEDIUM);
+        oauthEnabledCheckbox.getStyle().set("margin-top", "var(--lumo-space-m)");
         oauthEnabledCheckbox.addValueChangeListener(e -> {
             boolean enabled = Boolean.TRUE.equals(e.getValue());
             oauthSubForm.setVisible(enabled);
@@ -650,6 +655,45 @@ public class McpServerConfigView extends VerticalLayout {
     private void onOAuthChanged() {
         extrasChanged = true;
         updateSaveButtonState();
+    }
+
+    private Optional<McpOAuthAutomaticClient> automaticOAuthClient() {
+        if (this.mcpServerInfoService == null || this.mcpServerInfo == null) return Optional.empty();
+        return this.mcpServerInfoService.findByServerName(this.mcpServerInfo.serverName())
+                .flatMap(this.mcpServerInfoService::automaticOAuthClient);
+    }
+
+    private List<String> oauthRedirectUris(String registrationId) {
+        return this.mcpServerInfoService == null ? List.of()
+                : this.mcpServerInfoService.oauthRedirectUris(registrationId);
+    }
+
+    private void registerOAuthClientAgain() {
+        Optional<McpServerInfo> saved = this.mcpServerInfoService.findByServerName(this.mcpServerInfo.serverName());
+        if (saved.isEmpty()) return;
+        UI ui = UI.getCurrent();
+        Thread.ofVirtual().name("mcp-oauth-register-again").start(() -> {
+            String failure = null;
+            try {
+                if (this.mcpServerInfoService.registerOAuthClientAgain(saved.get()).isEmpty()) {
+                    failure = "no client was registered";
+                }
+            } catch (RuntimeException e) {
+                failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            }
+            String reported = failure;
+            ui.access(() -> {
+                this.oauthSubForm.refreshRedirectInfo();
+                if (reported != null) {
+                    VaadinUtils.showErrorNotification("Registering again failed: " + reported);
+                } else {
+                    VaadinUtils.showInfoNotification("Registered a new client - click Authorize to grant access.");
+                }
+                this.mcpServerInfoChangeSupport.firePropertyChange(reported == null
+                        ? McpServerView.MCP_CONNECTION_OAUTH_CLIENT_EVENT
+                        : McpServerView.MCP_CONNECTION_RECONNECT_EVENT, null, this.mcpServerInfo);
+            });
+        });
     }
 
     private String currentRegistrationId() {
@@ -736,7 +780,7 @@ public class McpServerConfigView extends VerticalLayout {
         UI ui = UI.getCurrent();
         String serverName = this.mcpServerInfo.serverName();
         this.reconnectButton.setEnabled(false);
-        Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
+        Thread.ofVirtual().name("mcp-reconnect").start(() -> {
             ServerOverview overview;
             try {
                 overview = this.mcpRegistrationService.reconnect(serverName);
@@ -930,8 +974,7 @@ public class McpServerConfigView extends VerticalLayout {
         headersContainer.removeAll();
         if (this.builtInAuthorization != null) {
             Span managedHint = new Span("Bearer token is managed in the built-in server settings (gear icon).");
-            managedHint.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)");
+            managedHint.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
             headersContainer.add(managedHint);
         }
         presetInsertSelect.setValue(HeaderPreset.NONE);
@@ -970,19 +1013,24 @@ public class McpServerConfigView extends VerticalLayout {
         return headers;
     }
 
+    private McpConnectionSpec stdioConnection() {
+        if (transportRadioButtonGroup.getValue() != McpTransportType.STDIO) return null;
+        Map<String, String> env = new LinkedHashMap<>();
+        for (StaticVariableForm row : envRows) {
+            String key = row.getKey();
+            if (key != null && !key.isBlank()) env.put(key, row.getValue() == null ? "" : row.getValue());
+        }
+        return McpConnectionSpec.stdio(commandField.getValue(), argRows.stream().map(ArgFormRow::getValue).toList(),
+                env);
+    }
+
     private String buildConnectionJson() {
         McpTransportType transport = transportRadioButtonGroup.getValue();
         McpConnectionSpec spec;
         if (transport == McpTransportType.STDIO) {
-            Map<String, String> env = new LinkedHashMap<>();
-            for (StaticVariableForm row : envRows) {
-                String key = row.getKey();
-                if (key != null && !key.isBlank()) env.put(key, row.getValue() == null ? "" : row.getValue());
-            }
-            spec = McpConnectionSpec.stdio(commandField.getValue(),
-                    argRows.stream().map(ArgFormRow::getValue).toList(), env);
+            spec = stdioConnection();
         } else {
-            String endpoint = transport == McpTransportType.SSE ? sseEndpointField.getValue() : endpointField.getValue();
+            String endpoint = endpointOf(transport);
             HttpConnectionParametersWithExtras.OAuth oauth = Boolean.TRUE.equals(oauthEnabledCheckbox.getValue())
                     ? oauthSubForm.toRecord() : null;
             spec = McpConnectionSpec.http(transport, urlField.getValue(), endpoint, rowHeaders(), oauth);

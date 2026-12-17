@@ -24,10 +24,11 @@
   <text class="layer-title" x="30" y="32">Layer 1 - Desktop Launcher (Electron)</text>
   <text class="layer-sub" x="30" y="50">Optional packaging, process lifecycle, OS-encrypted secrets</text>
   <rect class="box" x="30" y="62" width="440" height="40" rx="6" ry="6"/>
-  <text class="box-label" x="250" y="86">main.js · launcher-config.js · ollama-manager.js</text>
+  <text class="box-label" x="250" y="80">main.js · launcher-config.js · ollama-manager.js</text>
+  <text class="box-sub" x="250" y="96">console-window.js (consoles of shipped servers)</text>
   <rect class="box" x="490" y="62" width="440" height="40" rx="6" ry="6"/>
   <text class="box-label" x="710" y="80">OS secure storage</text>
-  <text class="box-sub" x="710" y="96">Keychain / DPAPI → encrypted secrets.enc (keys · env)</text>
+  <text class="box-sub" x="710" y="96">Keychain / DPAPI → encrypted secrets.store (keys · env)</text>
 
   <path class="arrow" d="M480,114 L480,134"/>
 
@@ -64,7 +65,7 @@
   <text class="box-sub" x="480" y="361">JsToolExecutor · sandbox policy · risk</text>
   <rect class="box" x="640" y="324" width="290" height="44" rx="6" ry="6"/>
   <text class="box-label" x="785" y="344">McpClientService</text>
-  <text class="box-sub" x="785" y="361">McpServerInfoService · OAuth 2.1 · catalog</text>
+  <text class="box-sub" x="785" y="361">McpServerInfoService · OAuth 2.1 · catalog · registry</text>
   <rect class="box" x="30" y="372" width="290" height="44" rx="6" ry="6"/>
   <text class="box-label" x="175" y="392">VectorStoreService</text>
   <text class="box-sub" x="175" y="409">KnowledgeIngestService · RagPipelineService</text>
@@ -92,13 +93,13 @@
   <text class="layer-sub" x="30" y="530">Thin adapters wired via Spring beans - ChatClient, advisors, MCP, vector, embedding</text>
   <rect class="box" x="30" y="542" width="290" height="58" rx="6" ry="6"/>
   <text class="box-label" x="175" y="564">ChatClient · Advisor chain</text>
-  <text class="box-sub" x="175" y="584">MessageChatMemory · RAG · Logger · HITL</text>
+  <text class="box-sub" x="175" y="584">SessionMemory · RAG · Logger · HITL</text>
   <rect class="box" x="335" y="542" width="290" height="58" rx="6" ry="6"/>
   <text class="box-label" x="480" y="564">VectorStore · EmbeddingModel</text>
   <text class="box-sub" x="480" y="584">RetrievalAugmentationAdvisor · SimpleStore</text>
   <rect class="box" x="640" y="542" width="290" height="58" rx="6" ry="6"/>
-  <text class="box-label" x="785" y="564">ChatMemory</text>
-  <text class="box-sub" x="785" y="584">MessageWindowChatMemory (last 10)</text>
+  <text class="box-label" x="785" y="564">Session memory</text>
+  <text class="box-sub" x="785" y="584">SessionMemoryAdvisor (last 10)</text>
   <rect class="box" x="30" y="608" width="290" height="58" rx="6" ry="6"/>
   <text class="box-label" x="175" y="630">AgentLoopManager</text>
   <text class="box-sub" x="175" y="650">implements Spring AI ToolCallingManager · HITL gate</text>

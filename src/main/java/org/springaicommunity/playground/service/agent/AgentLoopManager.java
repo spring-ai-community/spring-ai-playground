@@ -16,6 +16,7 @@
 package org.springaicommunity.playground.service.agent;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -66,6 +67,7 @@ public class AgentLoopManager implements ToolCallingManager {
 
     private final ToolCallingManager toolCallingManager;
     private final List<AgentRoundInterceptor> interceptors;
+    private final DeniedToolCallRecorder toolCallRecorder;
     private final int toolResultMaxChars;
 
     @Autowired
@@ -83,11 +85,13 @@ public class AgentLoopManager implements ToolCallingManager {
             int approvalWaitSeconds) {
         this.toolCallingManager = delegate;
         this.toolResultMaxChars = toolResultMaxChars;
+        this.toolCallRecorder = deniedToolCallRecorder;
         this.interceptors = List.of(
                 new LoopGuardInterceptor(meterRegistry),
                 new HitlApprovalInterceptor(toolSpecServiceProvider, meterRegistry, deniedToolCallRecorder,
                         approvalWaitSeconds),
                 new FileUploadInterceptor(meterRegistry),
+                new UserChoiceInterceptor(meterRegistry, approvalWaitSeconds),
                 new ImageReferenceInterceptor());
     }
 
@@ -113,18 +117,41 @@ public class AgentLoopManager implements ToolCallingManager {
         List<ToolCall> remaining = new ArrayList<>(toolCalls);
         for (AgentRoundInterceptor interceptor : this.interceptors) {
             if (remaining.isEmpty()) break;
-            intercepted.putAll(safeIntercept(interceptor, List.copyOf(remaining), turn, toolContext));
+            Map<String, Observation> asked = startAnswerSpans(interceptor, remaining, toolContext);
+            Map<String, Interception> claims = safeIntercept(interceptor, List.copyOf(remaining), turn, toolContext);
+            finishAnswerSpans(asked, claims);
+            intercepted.putAll(claims);
             remaining.removeIf(call -> intercepted.containsKey(call.id()));
         }
 
         ToolExecutionResult rawResult = intercepted.isEmpty()
                 ? executeAll(prompt, chatResponse, toolContext)
                 : executeWithIntercepted(prompt, chatResponse, intercepted, toolContext);
-        ToolExecutionResult result = applyActionReturnDirect(truncateOversizedResponses(rawResult));
+        List<String> imageCards = new ArrayList<>();
+        ToolExecutionResult result = applyActionReturnDirect(
+                truncateOversizedResponses(detachImageCards(rawResult, imageCards, turn)));
         if (verdict == RoundVerdict.HARD_STOP || verdict == RoundVerdict.CANCELLED)
             result = forceReturnDirect(result);
-        AgentLoopHarness.emitRoundEnd(processMessageConsumer, result.conversationHistory());
+        AgentLoopHarness.emitRoundEnd(processMessageConsumer, result.conversationHistory(), imageCards);
         return result;
+    }
+
+    private Map<String, Observation> startAnswerSpans(AgentRoundInterceptor interceptor, List<ToolCall> calls,
+            Map<String, Object> toolContext) {
+        if (this.toolCallRecorder == null || !interceptor.answersInApp()) return Map.of();
+        Map<String, Observation> spans = new LinkedHashMap<>();
+        for (ToolCall call : calls) {
+            if (interceptor.asks(call, toolContext))
+                spans.put(call.id(), this.toolCallRecorder.startChatAnswer(call.name(), call.id(), call.arguments()));
+        }
+        return spans;
+    }
+
+    private void finishAnswerSpans(Map<String, Observation> spans, Map<String, Interception> claims) {
+        spans.forEach((callId, span) -> {
+            Interception claim = claims.get(callId);
+            this.toolCallRecorder.finishChatAnswer(span, claim == null ? "unavailable" : claim.refusal());
+        });
     }
 
     private Map<String, Interception> safeIntercept(AgentRoundInterceptor interceptor, List<ToolCall> calls,
@@ -275,6 +302,33 @@ public class AgentLoopManager implements ToolCallingManager {
                 .description("Guard for a tool name that is not exposed to this chat")
                 .inputType(MAP_TYPE)
                 .build();
+    }
+
+    private static ToolExecutionResult detachImageCards(ToolExecutionResult result, List<String> imageCards,
+            AgentTurn turn) {
+        List<Message> history = result.conversationHistory();
+        int index = lastToolResponseIndex(history);
+        if (index < 0) return result;
+        boolean changed = false;
+        List<ToolResponseMessage.ToolResponse> compacted = new ArrayList<>();
+        for (ToolResponseMessage.ToolResponse response : ((ToolResponseMessage) history.get(index)).getResponses()) {
+            ImageCardPayloads.Detached detached = ImageCardPayloads.detach(response.responseData(),
+                    turn::tryShowImageCard);
+            if (detached.modelText() == null || detached.modelText().equals(response.responseData())) {
+                compacted.add(response);
+                continue;
+            }
+            changed = true;
+            imageCards.addAll(detached.cardBlocks());
+            logger.info("tool.result.image-cards tool={} shown={}", response.name(), detached.cardBlocks().size());
+            compacted.add(new ToolResponseMessage.ToolResponse(response.id(), response.name(),
+                    detached.modelText()));
+        }
+        if (!changed) return result;
+        List<Message> compactedHistory = new ArrayList<>(history);
+        compactedHistory.set(index, ToolResponseMessage.builder().responses(compacted).build());
+        return ToolExecutionResult.builder().conversationHistory(compactedHistory)
+                .returnDirect(result.returnDirect()).build();
     }
 
     private ToolExecutionResult truncateOversizedResponses(ToolExecutionResult result) {

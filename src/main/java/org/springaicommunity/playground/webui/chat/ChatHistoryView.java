@@ -60,6 +60,7 @@ public class ChatHistoryView extends WorkspaceSidebar implements BeforeEnterObse
     private final ChatHistoryService chatHistoryService;
     private final ListBox<ChatHistory> chatHistoryListBox;
     private String pinnedConversationId;
+    private boolean startFresh;
 
     @Override
     public void beforeEnter(BeforeEnterEvent beforeEnterEvent) {
@@ -74,16 +75,23 @@ public class ChatHistoryView extends WorkspaceSidebar implements BeforeEnterObse
 
     public void pinConversation(String conversationId) {
         this.pinnedConversationId = conversationId;
+        this.startFresh = false;
         if (this.chatHistoryListBox.getListDataView().getItemCount() > 0)
             selectConversation(conversationId);
     }
 
     public void unpinConversation() {
         this.pinnedConversationId = null;
+        this.startFresh = false;
+    }
+
+    public void startFresh() {
+        this.pinnedConversationId = null;
+        this.startFresh = true;
     }
 
     void applyRestoredSelection(ChatHistory restored) {
-        if (Objects.nonNull(this.pinnedConversationId) || Objects.isNull(restored))
+        if (Objects.nonNull(this.pinnedConversationId) || this.startFresh || Objects.isNull(restored))
             return;
         selectConversation(restored.conversationId());
     }

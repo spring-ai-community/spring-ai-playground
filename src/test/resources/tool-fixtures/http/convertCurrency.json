@@ -1,0 +1,25 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://open\\.er-api\\.com/v6/latest/USD$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "result": "success",
+        "provider": "https://www.exchangerate-api.com",
+        "documentation": "https://www.exchangerate-api.com/docs/free",
+        "time_last_update_unix": 1763164951,
+        "time_last_update_utc": "Sat, 15 Nov 2026 00:02:31 +0000",
+        "time_next_update_unix": 1763252081,
+        "time_next_update_utc": "Sun, 16 Nov 2026 00:14:41 +0000",
+        "base_code": "USD",
+        "rates": {
+          "USD": 1,
+          "EUR": 0.8612,
+          "JPY": 154.21,
+          "KRW": 1456.32
+        }
+      }
+    }
+  ]
+}

@@ -15,6 +15,8 @@
  */
 package org.springaicommunity.playground.service.mcp.bundle;
 
+import org.springaicommunity.playground.observability.source.OtlpCollector;
+import org.springaicommunity.playground.observability.source.SourceIdentity;
 import org.springaicommunity.playground.service.PersistenceServiceInterface;
 import org.springaicommunity.playground.service.mcp.risk.McpComposition;
 import org.springframework.stereotype.Service;
@@ -34,12 +36,25 @@ public class BundleArtifactWriter {
 
     public static final String REGISTRY_NAMESPACE_PLACEHOLDER = "io.github.OWNER";
     public static final String REGISTRY_IMAGE_PLACEHOLDER = "ghcr.io/OWNER";
+    public static final String REGISTRY_SERVER_NAME_LABEL = "io.modelcontextprotocol.server.name";
+    public static final String REGISTRY_SERVER_SCHEMA =
+            "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json";
     public static final String LOCAL_IMAGE_REPOSITORY = "saip-mcp";
     public static final String OLLAMA_BASE_URL_OVERRIDE_ENV = "SAIP_OLLAMA_BASE_URL";
     public static final String CONTAINER_OLLAMA_BASE_URL = "http://host.docker.internal:11434";
     public static final String HOST_GATEWAY = "host.docker.internal:host-gateway";
     static final String BUNDLE_ACTUATOR_ENDPOINTS = "health,info,metrics,prometheus," + BundleStatusEndpoint.ID;
     static final String UI_ENABLED_ENV = "SPRING_AI_PLAYGROUND_UI_ENABLED";
+    static final String UI_ACCESS_ENV = "SPRING_AI_PLAYGROUND_UI_ACCESS";
+    static final String SOURCE_KIND_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_KIND";
+    static final String SOURCE_NAME_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_NAME";
+    static final String SOURCE_SHIPYARD_SERVER_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_SHIPYARDSERVER";
+    static final String SOURCE_SHIPYARD_TARGET_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_SHIPYARDTARGET";
+    static final String SOURCE_INSTANCE_ID_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_INSTANCEID";
+    static final String SOURCE_ENVIRONMENT_ENV = "SPRING_AI_PLAYGROUND_OBSERVABILITY_SOURCE_ENVIRONMENT";
+    static final int REGISTRY_DESCRIPTION_LIMIT = 100;
+    private static final String DEFAULT_REGISTRY_DESCRIPTION = "MCP tool server exported from Spring AI Playground";
+    private static final String ELLIPSIS = "...";
     private static final String DOCKERIGNORE = """
             *
             !home
@@ -85,9 +100,7 @@ public class BundleArtifactWriter {
 
         Map<String, Object> ociPackage = new LinkedHashMap<>();
         ociPackage.put("registryType", "oci");
-        ociPackage.put("identifier", REGISTRY_IMAGE_PLACEHOLDER + "/"
-                + manifest.server().name().toLowerCase(Locale.ROOT));
-        ociPackage.put("version", manifest.server().version());
+        ociPackage.put("identifier", registryImage(manifest));
         ociPackage.put("runtimeHint", "docker");
         if (usesOllama(manifest.requires().models())) {
             Map<String, Object> addHost = new LinkedHashMap<>();
@@ -100,16 +113,24 @@ public class BundleArtifactWriter {
         ociPackage.put("environmentVariables", environmentVariables);
 
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put("$schema", "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.json");
-        root.put("name", REGISTRY_NAMESPACE_PLACEHOLDER + "/" + manifest.server().name());
-        root.put("description", manifest.server().description() == null
-                || manifest.server().description().isBlank()
-                ? "MCP tool server exported from Spring AI Playground"
-                : manifest.server().description());
+        root.put("$schema", REGISTRY_SERVER_SCHEMA);
+        root.put("name", registryServerName(manifest));
+        root.put("description", registryDescription(manifest.server().description()));
         root.put("version", manifest.server().version());
         root.put("packages", List.of(ociPackage));
         return PersistenceServiceInterface.OBJECT_MAPPER.writerWithDefaultPrettyPrinter()
                 .writeValueAsString(root);
+    }
+
+    static String registryDescription(String description) {
+        if (description == null || description.isBlank()) return DEFAULT_REGISTRY_DESCRIPTION;
+        if (description.length() <= REGISTRY_DESCRIPTION_LIMIT) return description;
+        int limit = REGISTRY_DESCRIPTION_LIMIT - ELLIPSIS.length();
+        if (Character.isLowSurrogate(description.charAt(limit))) limit--;
+        int wordEnd = limit;
+        while (wordEnd > 0 && !Character.isWhitespace(description.charAt(wordEnd))) wordEnd--;
+        String cut = description.substring(0, wordEnd > 0 ? wordEnd : limit).stripTrailing();
+        return cut + ELLIPSIS;
     }
 
     private static Map<String, Object> fixedEnv(String name, String description, String value) {
@@ -158,6 +179,15 @@ public class BundleArtifactWriter {
                 + manifest.server().version();
     }
 
+    public static String registryServerName(BundleManifest manifest) {
+        return REGISTRY_NAMESPACE_PLACEHOLDER + "/" + manifest.server().name();
+    }
+
+    public static String registryBuildArguments(BundleManifest manifest) {
+        return "build --label " + REGISTRY_SERVER_NAME_LABEL + "=" + registryServerName(manifest) + " -t "
+                + registryImage(manifest);
+    }
+
     public static String localImage(BundleManifest manifest) {
         return LOCAL_IMAGE_REPOSITORY + "/" + manifest.server().name().toLowerCase(Locale.ROOT) + ":"
                 + manifest.server().version();
@@ -187,6 +217,11 @@ public class BundleArtifactWriter {
         dockerfile.append("ENV SPRING_AI_MCP_SERVER_VERSION=").append(manifest.server().version()).append('\n');
         dockerfile.append("ENV MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=").append(BUNDLE_ACTUATOR_ENDPOINTS)
                 .append('\n');
+        dockerfile.append("ENV ").append(SOURCE_KIND_ENV).append('=').append(SourceIdentity.Kind.SHIPYARD.label())
+                .append('\n');
+        dockerfile.append("ENV ").append(SOURCE_NAME_ENV).append('=').append(manifest.server().name()).append('\n');
+        dockerfile.append("ENV ").append(SOURCE_SHIPYARD_SERVER_ENV).append('=').append(manifest.server().name())
+                .append('\n');
         for (String line : modelEnvLines(manifest.requires().models())) {
             dockerfile.append("ENV ").append(line).append('\n');
         }
@@ -205,7 +240,8 @@ public class BundleArtifactWriter {
         yaml.append("    image: ").append(localImage(manifest)).append('\n');
         yaml.append("    container_name: ").append(DockerCliService.containerName(manifest.server().name()))
                 .append('\n');
-        yaml.append("    ports:\n      - \"").append(request.effectiveHttpPort()).append(":8282\"\n");
+        yaml.append("    ports:\n      - \"").append(request.effectiveHttpPort()).append(':')
+                .append(BundleExportService.CONTAINER_HTTP_PORT).append("\"\n");
         yaml.append("    extra_hosts:\n      - \"").append(HOST_GATEWAY).append("\"\n");
         yaml.append("    environment:\n");
         for (BundleManifest.EnvVar envVar : manifest.requires().env()) {
@@ -217,7 +253,19 @@ public class BundleArtifactWriter {
                     .append(CONTAINER_OLLAMA_BASE_URL).append("}\"\n");
         }
         yaml.append("      SPRING_AI_PLAYGROUND_MCPSERVER_AUTHTOKEN: \"${SAIP_MCP_AUTH_TOKEN:-}\"\n");
+        SourceIdentity shipped = SourceIdentity.forShippedServer(manifest.server().name(), DeployTarget.LOCAL_NAME,
+                null);
+        composeEnv(yaml, SOURCE_SHIPYARD_TARGET_ENV, SourceIdentity.SHIPYARD_TARGET_ENV, shipped.shipyardTarget());
+        composeEnv(yaml, SOURCE_INSTANCE_ID_ENV, SourceIdentity.INSTANCE_ID_ENV, shipped.instanceId());
+        composeEnv(yaml, SOURCE_ENVIRONMENT_ENV, SourceIdentity.ENVIRONMENT_ENV, "");
+        OtlpCollector.NONE.containerEnvironment().keySet()
+                .forEach(variable -> composeEnv(yaml, variable, variable, ""));
         return yaml.toString();
+    }
+
+    private static void composeEnv(StringBuilder yaml, String containerName, String hostName, String fallback) {
+        yaml.append("      ").append(containerName).append(": \"${").append(hostName).append(":-").append(fallback)
+                .append("}\"\n");
     }
 
     private String readme(BundleManifest manifest, ShipRequest request,
@@ -264,6 +312,28 @@ public class BundleArtifactWriter {
             }
         }
 
+        md.append("\n## Telemetry (optional)\n\nThe server reports to an OpenTelemetry collector as `service.name=")
+                .append(manifest.server().name()).append("`, `saip.source.kind=shipyard`, `saip.shipyard.server=")
+                .append(manifest.server().name()).append("` and `saip.shipyard.target=<target>`, so it stays apart ")
+                .append("from the app that shipped it. Nothing is sent unless the standard OpenTelemetry variable `")
+                .append(OtlpCollector.ENDPOINT_ENV)
+                .append("` is set in the compose environment, for example ")
+                .append("`http://host.docker.internal:4318` for a collector on the Docker host; traces, metrics and ")
+                .append("logs then go to its `/v1/*` paths. `").append(OtlpCollector.HEADERS_ENV)
+                .append("` carries the collector's credentials when it needs them, and the per-signal `")
+                .append(OtlpCollector.TRACES_ENDPOINT_ENV).append("`, `").append(OtlpCollector.METRICS_ENDPOINT_ENV)
+                .append("` and `").append(OtlpCollector.LOGS_ENDPOINT_ENV).append("` send one signal elsewhere. `")
+                .append(OtlpCollector.PROTOCOL_ENV).append("=").append(OtlpCollector.GRPC_PROTOCOL)
+                .append("` (or the per-signal `").append(OtlpCollector.TRACES_PROTOCOL_ENV).append("` and `")
+                .append(OtlpCollector.LOGS_PROTOCOL_ENV)
+                .append("`) sends traces and logs over gRPC; metrics always use HTTP. `")
+                .append(SourceIdentity.SHIPYARD_TARGET_ENV)
+                .append("` (default `local`), `").append(SourceIdentity.INSTANCE_ID_ENV).append("` (default `")
+                .append(manifest.server().name()).append("@local`) and `").append(SourceIdentity.ENVIRONMENT_ENV)
+                .append("` (unset by default; it becomes `deployment.environment.name`) name the deployment; ")
+                .append("Spring AI Playground sets them when it runs ")
+                .append("the server from its Shipyard tab.\n");
+
         BundleManifest.Models models = manifest.requires().models();
         md.append("\n## Model requirement\n\n");
         if (models.modelFree()) {
@@ -303,8 +373,11 @@ public class BundleArtifactWriter {
         }
 
         md.append("\n## Web UI\n\nThe image is the full application, so the published port also serves the app's ")
-                .append("screens: open `http://<host>:<port>/` to inspect a running server in a browser. The bearer ")
-                .append("token protects `/mcp` and the bundle status, not the screens. Set `").append(UI_ENABLED_ENV)
+                .append("screens: open `http://<host>:<port>/` to inspect a running server in a browser. A server ")
+                .append("started with a bearer token locks them behind a token page at `/ui/login` that takes ")
+                .append("the same token; without a token they are open like `/mcp`. `").append(UI_ACCESS_ENV)
+                .append("=open` or `=token` overrides that choice; `=token` with no token set shows a page ")
+                .append("that says how to set one. Set `").append(UI_ENABLED_ENV)
                 .append("=false` in the container's environment to run it headless, with every path other than ")
                 .append("`/mcp` and the actuator endpoints answering `404`.\n");
 
@@ -333,7 +406,8 @@ public class BundleArtifactWriter {
         md.append("Set `SAIP_MCP_AUTH_TOKEN` in the compose environment (wired to ")
                 .append("`SPRING_AI_PLAYGROUND_MCPSERVER_AUTHTOKEN` in the container) to require a bearer ")
                 .append("token; without it the endpoint is unauthenticated, so do not expose it beyond ")
-                .append("localhost or a trusted network.\n\n");
+                .append("localhost or a trusted network. The same token locks the server's screens (see ")
+                .append("Web UI below).\n\n");
         for (ConnectionSnippetService.Snippet snippet : this.connectionSnippetService.snippetsFor(manifest,
                 DeployTarget.local(), request.effectiveHttpPort(), Optional.empty())) {
             md.append("### ").append(snippet.label()).append("\n\n```")
@@ -346,11 +420,14 @@ public class BundleArtifactWriter {
         md.append("The bundle ships a starter `server.json` for the official MCP Registry ")
                 .append("(registry.modelcontextprotocol.io). To publish:\n\n");
         String registryImage = registryImage(manifest);
-        md.append("1. Push the same image you ran locally under your registry name:\n\n```bash\n")
-                .append("docker compose build\ndocker tag ").append(localImage(manifest)).append(' ')
-                .append(registryImage).append("\ndocker push ").append(registryImage).append("\n```\n\n");
-        md.append("2. In `server.json`, replace `OWNER` with your GitHub username in both `name` ")
-                .append("(`io.github.OWNER/...`) and the package `identifier`.\n");
+        md.append("1. In this folder, build the image under your registry name with the label the registry ")
+                .append("checks for ")
+                .append("ownership, then push it. Replace `OWNER` with your GitHub username in both places:")
+                .append("\n\n```bash\ndocker ").append(registryBuildArguments(manifest)).append(" .\n")
+                .append("docker push ").append(registryImage).append("\n```\n\n");
+        md.append("2. In `server.json`, replace `OWNER` the same way in both `name` ")
+                .append("(`io.github.OWNER/...`) and the package `identifier`. The `name` must equal the `")
+                .append(REGISTRY_SERVER_NAME_LABEL).append("` label of the image you pushed.\n");
         md.append("3. Publish with the registry CLI:\n\n```bash\nmcp-publisher login github\n")
                 .append("mcp-publisher publish\n```\n");
         return md.toString();

@@ -116,8 +116,8 @@ The pipeline is what the server will ship: one search tool over exactly these tw
 ![The Ship a new server form with the Knowledge row search_cafe_kb expanded: tool name, default top_k 3, the generated description, and the Try a search result for Is the cafe open on Sunday showing three excerpts with scores; the preview card on the right reads cafe-desk v0.1.0, 1 tool, embedding qwen3-embedding:0.6b, HTTP+stdio :18282, Ready to ship](../assets/images/tutorials/tutorial-19-ship.png)
 *The ship form before shipping. Try runs the search the way the container will, and the preview lists what the server needs at run time.*
 
-![The cafe-desk server page in Shipyard: Running on :18282, 1 tool, v0.1.0, the Connect section with the endpoint http://localhost:18282/mcp, Test connection, and the Claude Code snippet claude mcp add --transport http cafe-desk http://localhost:18282/mcp](../assets/images/tutorials/tutorial-19-running.png)
-*The server is up. The Connect tabs hold the same connection for Claude Code, Claude Desktop, generic JSON and curl.*
+![The cafe-desk server page in Shipyard: Running on :18282, 1 tool, embedding qwen3-embedding:0.6b, v0.1.0, the Connect section with the endpoint http://localhost:18282/mcp, Test connection, the Console row with Open console, the Add to this app and Add to AI buttons, and the Claude Code snippet claude mcp add --transport http cafe-desk http://localhost:18282/mcp](../assets/images/tutorials/tutorial-19-running.png)
+*The server is up. The Connect tabs hold the same connection for Claude Code, Claude Desktop, generic JSON and curl, and **Open console** opens the server's own screens.*
 
 The bundle under `~/spring-ai-playground/mcp/bundles/cafe-desk/` carries the pipeline as configured, the chunks and their vectors, so the container never re-indexes. What it needs at run time is the embedding model, to embed the question. The **Connect** section lists the same connection for several clients; the next section uses the URL from its **Generic JSON** tab.
 
@@ -281,7 +281,7 @@ Count your own clicks first. You accepted three cards (publish, the first call, 
 ![Codex's report: The monitors report 3 approval requests accepted and 2 declined since the app started. The management log contains 21 calls. The only declined call was saip_tools_test, WRITE, DECLINED, codex-mcp-client](../assets/images/tutorials/tutorial-19-report.png)
 *The AI's own account of the session, read from the monitor tools.*
 
-Now open **Observability** and the **Safety** tab. **HITL decisions** reads 5, the **HITL approval rate** 60%, and **Management tool calls** lists the same rows with the same client name, levels and outcomes. **Recent risk events** has a `MANAGEMENT` entry for each call that changed something or was refused. The AI's report and your dashboard describe the same facts because they read the same counters; neither side can tell a different story.
+Now open **Observability** and the **Safety** tab. The footer status line reads `5 HITL decisions`, the **HITL approval rate** card 60%, and **Management tool calls** lists the same rows with the same client name, levels and outcomes. **Recent risk events** has a `MANAGEMENT` entry for each call that changed something or was refused. The AI's report and your dashboard describe the same facts because they read the same counters; neither side can tell a different story.
 
 ![The Safety tab: HITL approval rate 60%, and the footer 5 HITL decisions](../assets/images/tutorials/tutorial-19-safety.png)
 *The same session from the dashboard: five decisions, 60 percent approved.*
@@ -290,7 +290,7 @@ Now open **Observability** and the **Safety** tab. **HITL decisions** reads 5, t
 *Three approved, two declined, and the same calls the AI listed, with the same client name.*
 
 !!! warning "Counters live in memory"
-    The HITL decisions and the management log start empty when the app starts. Do this section before the next one, which stops the app. The tool, the server and its exposure persist; the counters do not.
+    The HITL decision counts start at zero when the app starts. Do this section before the next one, which stops the app. The management log, the tool, the server and its exposure persist; the counters do not.
 
 ## 8. The server stands on its own { #standalone }
 

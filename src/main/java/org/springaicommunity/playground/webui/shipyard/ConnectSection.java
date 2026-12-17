@@ -26,11 +26,15 @@ import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.Tabs;
 import com.vaadin.flow.component.tabs.TabsVariant;
 import com.vaadin.flow.component.textfield.TextArea;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.service.mcp.bundle.BundleArtifactWriter;
 import org.springaicommunity.playground.service.mcp.bundle.BundleRegistryService.BundleEntry;
 import org.springaicommunity.playground.service.mcp.bundle.ConnectionSnippetService;
 import org.springaicommunity.playground.service.mcp.bundle.DeployTarget;
+import org.springaicommunity.playground.service.mcp.bundle.ShipyardService.ConsoleInfo;
+import org.springaicommunity.playground.webui.ConsoleLinks;
 import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.AddToAiButton;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -38,48 +42,50 @@ import java.util.Optional;
 
 public class ConnectSection extends Div {
 
+    static final String MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+    static final String SHOW_LABEL = "Show token";
+    static final String HIDE_LABEL = "Hide token";
+    static final String COPY_TOKEN_LABEL = "Copy token";
+    static final String TOKEN_ROW_LABEL = "Bearer token";
+
     private final TextArea snippetArea = new TextArea();
     private final Map<Tab, String> snippetByTab = new LinkedHashMap<>();
+    private final Optional<String> authToken;
+    private final Button revealButton = new Button(SHOW_LABEL, VaadinIcon.EYE.create());
+    private final Span tokenValue = monospaceValue(MASK);
+    private Tab shownTab;
+    private boolean revealed;
 
     public ConnectSection(BundleEntry entry, DeployTarget target, int hostPort, Optional<String> authToken,
-            ConnectionSnippetService connectionSnippetService, Runnable onAddToThisApp,
+            ConsoleInfo console, ConnectionSnippetService connectionSnippetService, Runnable onAddToThisApp,
             Runnable onTestConnection, Span testResult) {
+        this.authToken = authToken.filter(token -> !token.isBlank());
         String url = ConnectionSnippetService.mcpUrl(target, hostPort);
 
         Span heading = new Span("Connect");
-        heading.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-m)");
+        heading.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+        heading.getStyle().set("font-size", "var(--lumo-font-size-m)");
 
-        Span endpointLabel = new Span("Endpoint");
-        endpointLabel.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
-        Span endpoint = new Span(url);
-        endpoint.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("background", "var(--lumo-contrast-5pct)")
-                .set("padding", "2px var(--lumo-space-xs)")
-                .set("border-radius", "var(--lumo-border-radius-s)");
+        Span endpointLabel = rowLabel("Endpoint");
+        Span endpoint = monospaceValue(url);
         Button testButton = new Button("Test connection", e -> onTestConnection.run());
         testButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
         HorizontalLayout endpointRow = new HorizontalLayout(endpointLabel, endpoint, testButton, testResult);
         endpointRow.setAlignItems(HorizontalLayout.Alignment.CENTER);
-        endpointRow.getStyle().set("gap", "var(--lumo-space-s)").set("flex-wrap", "wrap");
+        endpointRow.addClassNames(LumoUtility.Gap.SMALL, LumoUtility.FlexWrap.WRAP);
+        HorizontalLayout consoleRow = consoleRow(entry.name(), console);
+        HorizontalLayout tokenRow = tokenRow();
 
         HorizontalLayout oneClick = new HorizontalLayout();
-        oneClick.getStyle().set("gap", "var(--lumo-space-s)").set("flex-wrap", "wrap")
-                .set("margin", "var(--lumo-space-s) 0");
+        oneClick.addClassNames(LumoUtility.Gap.SMALL, LumoUtility.FlexWrap.WRAP);
+        oneClick.getStyle().set("margin", "var(--lumo-space-s) 0");
         Button addHere = new Button("Add to this app", VaadinIcon.BOLT.create(), e -> onAddToThisApp.run());
         addHere.addThemeVariants(ButtonVariant.LUMO_SMALL);
         oneClick.add(addHere);
-        for (ConnectionSnippetService.DeepLink link : connectionSnippetService.deepLinksFor(
-                entry.manifest(), target, hostPort, authToken)) {
-            Anchor anchor = new Anchor();
-            anchor.setUnsafeHref(link.url());
-            anchor.setText("Install in " + link.client());
-            anchor.getElement().getThemeList().add("badge");
-            anchor.getStyle().set("padding", "var(--lumo-space-xs) var(--lumo-space-s)")
-                    .set("text-decoration", "none");
-            oneClick.add(anchor);
-        }
+        AddToAiButton addToAi = new AddToAiButton(
+                () -> connectionSnippetService.addToAiTarget(entry.manifest(), target, hostPort, authToken));
+        addToAi.addThemeVariants(ButtonVariant.LUMO_SMALL);
+        oneClick.add(addToAi);
 
         Tabs clientTabs = new Tabs();
         clientTabs.addThemeVariants(TabsVariant.LUMO_SMALL);
@@ -109,25 +115,95 @@ public class ConnectSection extends Div {
         Span hint = new Span(authToken.isPresent()
                 ? "Includes the bearer token this server requires; treat it as a secret. " + restart
                 : restart);
-        hint.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("display", "block")
-                .set("margin-top", "var(--lumo-space-xs)");
+        hint.addClassNames(LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.Display.BLOCK,
+                LumoUtility.Margin.Top.XSMALL);
 
-        add(heading, endpointRow, oneClick, snippetHeader, this.snippetArea, hint);
-        getStyle().set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "var(--lumo-border-radius-l)")
-                .set("padding", "var(--lumo-space-m)").set("box-sizing", "border-box");
+        add(heading, endpointRow, consoleRow, tokenRow, oneClick, snippetHeader, this.snippetArea, hint);
+        addClassNames(LumoUtility.BorderRadius.LARGE, LumoUtility.Padding.MEDIUM, LumoUtility.BoxSizing.BORDER);
+        getStyle().set("border", "1px solid var(--lumo-contrast-10pct)");
         this.snippetByTab.keySet().stream().findFirst().ifPresent(this::showSnippet);
     }
 
+    private static Span rowLabel(String text) {
+        Span label = new Span(text);
+        label.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
+        return label;
+    }
+
+    private static Span monospaceValue(String text) {
+        Span value = new Span(text);
+        value.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.BorderRadius.SMALL);
+        value.getStyle().set("font-family", "var(--lumo-font-family-monospace, monospace)")
+                .set("background", "var(--lumo-contrast-5pct)")
+                .set("padding", "2px var(--lumo-space-xs)");
+        return value;
+    }
+
+    private HorizontalLayout tokenRow() {
+        this.revealButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
+        this.revealButton.addClickListener(e -> toggleReveal());
+        Button copyTokenButton = new Button(COPY_TOKEN_LABEL, VaadinIcon.COPY_O.create(), e -> copyToken());
+        copyTokenButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
+        this.tokenValue.getStyle().set("word-break", "break-all");
+        HorizontalLayout row = new HorizontalLayout(rowLabel(TOKEN_ROW_LABEL), this.tokenValue, this.revealButton,
+                copyTokenButton);
+        row.setAlignItems(HorizontalLayout.Alignment.CENTER);
+        row.getStyle().set("gap", "var(--lumo-space-s)").set("flex-wrap", "wrap");
+        row.setVisible(this.authToken.isPresent());
+        return row;
+    }
+
+    private static HorizontalLayout consoleRow(String serverName, ConsoleInfo console) {
+        Span consoleLabel = rowLabel("Console");
+        Span consoleUrl = monospaceValue(console.url() == null ? "no HTTP port (stdio only)" : console.url());
+        Button openButton = new Button(ConsoleLinks.OPEN_LABEL, VaadinIcon.EXTERNAL_LINK.create());
+        openButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
+        openButton.setEnabled(console.available());
+        Anchor openConsole = ConsoleLinks.launch(serverName, openButton);
+        ConsoleLinks.availability(openConsole, serverName, console);
+        Span access = new Span(switch (console.access()) {
+            case TOKEN -> "The screens are locked by the bearer token; Open console unlocks them for you";
+            case OPEN -> "The screens are open to anyone who can reach the port";
+            case LEGACY, UNKNOWN, UNAVAILABLE -> console.reasonText();
+        });
+        access.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+        HorizontalLayout row = new HorizontalLayout(consoleLabel, consoleUrl, openConsole, access);
+        row.setAlignItems(HorizontalLayout.Alignment.CENTER);
+        row.getStyle().set("gap", "var(--lumo-space-s)").set("flex-wrap", "wrap");
+        return row;
+    }
+
     private void showSnippet(Tab tab) {
-        this.snippetArea.setValue(this.snippetByTab.getOrDefault(tab, ""));
+        this.shownTab = tab;
+        String snippet = this.snippetByTab.getOrDefault(tab, "");
+        this.snippetArea.setValue(this.revealed ? snippet : masked(snippet, this.authToken));
+    }
+
+    private void toggleReveal() {
+        this.revealed = !this.revealed;
+        this.revealButton.setText(this.revealed ? HIDE_LABEL : SHOW_LABEL);
+        this.revealButton.setIcon((this.revealed ? VaadinIcon.EYE_SLASH : VaadinIcon.EYE).create());
+        this.tokenValue.setText(this.revealed ? this.authToken.orElse(MASK) : MASK);
+        showSnippet(this.shownTab);
+    }
+
+    static String masked(String snippet, Optional<String> authToken) {
+        return authToken.map(token -> snippet.replace(token, MASK)).orElse(snippet);
     }
 
     private void copySnippet() {
         this.snippetArea.getElement().executeJs("navigator.clipboard.writeText($0)",
-                this.snippetArea.getValue());
+                this.snippetByTab.getOrDefault(this.shownTab, ""));
         VaadinUtils.showInfoNotification("Copied to clipboard");
+    }
+
+    private void copyToken() {
+        this.authToken.ifPresent(token -> {
+            this.tokenValue.getElement().executeJs("navigator.clipboard.writeText($0)", token);
+            VaadinUtils.showInfoNotification("Token copied to clipboard");
+        });
     }
 
 }

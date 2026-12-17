@@ -152,6 +152,45 @@ class McpExposedToolServiceTest {
     }
 
     @Test
+    void syncKeepsARegisteredToolWhileItsConnectedUpstreamListsNothing() {
+        ToolSpecService toolSpecService = mock(ToolSpecService.class);
+        when(toolSpecService.getExternalMcpToolNames()).thenReturn(Set.of("calc_convertUnits"));
+
+        serviceWithAnUnlistedUpstream(toolSpecService, false).sync();
+
+        verify(toolSpecService, never()).removeExternalMcpTool("calc_convertUnits");
+    }
+
+    @Test
+    void syncStillRemovesAToolOfAnUnlistedUpstreamWhoseHitlFlagChanged() {
+        ToolSpecService toolSpecService = mock(ToolSpecService.class);
+        when(toolSpecService.getExternalMcpToolNames()).thenReturn(Set.of("calc_convertUnits"));
+        when(toolSpecService.humanInTheLoopFor("calc_convertUnits")).thenReturn(null);
+
+        serviceWithAnUnlistedUpstream(toolSpecService, true).sync();
+
+        verify(toolSpecService).removeExternalMcpTool("calc_convertUnits");
+    }
+
+    private McpExposedToolService serviceWithAnUnlistedUpstream(ToolSpecService toolSpecService, boolean hitl) {
+        McpServerInfo upstream = new McpServerInfo(McpTransportType.STREAMABLE_HTTP, "calc-desk", "", 0L, 0L, "{}");
+        McpComposition exposed = new McpComposition(McpCompositionService.EXPOSED_ID, "Exposed Tools", "",
+                List.of(new McpComposition.Member("calc-desk", "convertUnits", "calc_convertUnits", null, hitl, "")),
+                true, RiskLevel.L5, 0L, 0L, 0L);
+        McpCompositionService compositionService = mock(McpCompositionService.class);
+        when(compositionService.getExposed()).thenReturn(Optional.of(exposed));
+        McpCompositionToolCallbackProvider provider = mock(McpCompositionToolCallbackProvider.class);
+        when(provider.getToolCallbacksFor(exposed)).thenReturn(new ToolCallback[0]);
+        McpServerInfoService serverInfoService = mock(McpServerInfoService.class);
+        when(serverInfoService.findByServerName("calc-desk")).thenReturn(Optional.of(upstream));
+        McpClientService clientService = mock(McpClientService.class);
+        when(clientService.leavesToolsOut(upstream)).thenReturn(true);
+        when(toolSpecService.exposureMode()).thenReturn(ExposureMode.BOTH);
+        return new McpExposedToolService(compositionService, provider, toolSpecService,
+                mock(McpToolHashLedger.class), serverInfoService, clientService, mock(McpToolRiskEvaluator.class));
+    }
+
+    @Test
     void syncWithNoExposedSetRemovesAllExternalTools() {
         McpCompositionService compositionService = mock(McpCompositionService.class);
         McpCompositionToolCallbackProvider provider = mock(McpCompositionToolCallbackProvider.class);
@@ -234,6 +273,28 @@ class McpExposedToolServiceTest {
                 .hasMessageContaining("remove").hasMessageContaining("L4").hasMessageContaining("L3");
         verify(rig.toolSpecService(), never()).setExposureMode(any());
         verify(rig.compositionService(), never()).upsertExposed(any(), any());
+    }
+
+    @Test
+    void exposureRequestGoesThroughWhileAMemberServerDoesNotAnswer() {
+        Rig rig = Rig.create();
+        McpServerInfo server = rig.connectedServer("files");
+        when(rig.clientService().getToolListAsOpt(server)).thenThrow(new IllegalStateException("connection refused"));
+        when(rig.serverInfoService().read()).thenReturn(List.of(server));
+        List<McpComposition.Member> members = List.of(
+                new McpComposition.Member("files", "read", "files_read", null, false, ""));
+        McpComposition exposed = new McpComposition(McpCompositionService.EXPOSED_ID, "Exposed Tools", "",
+                members, true, RiskLevel.L3, 0L, 0L, 0L);
+        when(rig.compositionService().upsertExposed(members, RiskLevel.L3)).thenReturn(exposed);
+        when(rig.compositionService().getExposed()).thenReturn(Optional.of(exposed));
+        when(rig.toolSpecService().exposureMode()).thenReturn(ExposureMode.BOTH);
+        when(rig.provider().getToolCallbacksFor(exposed)).thenReturn(new ToolCallback[0]);
+        when(rig.toolSpecService().getExternalMcpToolNames()).thenReturn(Set.of());
+
+        McpComposition result = rig.service().apply(new ExposureRequest(ExposureMode.BOTH, members, RiskLevel.L3));
+
+        assertThat(result).isEqualTo(exposed);
+        verify(rig.compositionService()).upsertExposed(members, RiskLevel.L3);
     }
 
     @Test

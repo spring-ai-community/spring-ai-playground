@@ -42,6 +42,7 @@ import org.springaicommunity.playground.SpringAiPlaygroundOptions.NetworkPolicy;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionParams;
 import org.springaicommunity.playground.service.tool.runtime.JsToolExecutor.JsExecutionResult;
+import org.springaicommunity.playground.service.tool.runtime.ToolHttpTransport;
 import org.springaicommunity.playground.service.tool.policy.EffectivePolicyResolver;
 import org.springaicommunity.playground.service.tool.policy.EffectivePolicyResolver.EffectivePolicy;
 import org.springaicommunity.playground.service.tool.policy.EffectivePolicyResolver.Overrides;
@@ -136,6 +137,7 @@ public class ToolSpecService {
     private final DefaultIntegrityVerifier integrityVerifier;
     private final ToolCategoryCatalog categoryCatalog;
     private final ToolActivationCalculator activationCalculator;
+    private final java.nio.file.Path workspaceBase;
     private final ThreadLocal<Boolean> skipPersist = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final Map<String, ToolSpec> externalToolSpecs = new ConcurrentHashMap<>();
     private final Set<String> servedToolNames = ConcurrentHashMap.newKeySet();
@@ -154,7 +156,8 @@ public class ToolSpecService {
             SandboxPostureCalculator postureCalculator,
             ObservationRegistry observationRegistry,
             DefaultIntegrityVerifier integrityVerifier, ToolCategoryCatalog categoryCatalog,
-            ToolWorkspace toolWorkspace, ToolActivationCalculator activationCalculator)
+            ToolWorkspace toolWorkspace, ToolActivationCalculator activationCalculator,
+            ObjectProvider<ToolHttpTransport> httpTransportProvider)
             throws ClassNotFoundException {
         this.mcpSyncServer = syncServerProvider.getIfAvailable();
         this.mcpAsyncServer = asyncServerProvider.getIfAvailable();
@@ -173,8 +176,14 @@ public class ToolSpecService {
         this.integrityVerifier = integrityVerifier;
         this.categoryCatalog = categoryCatalog;
         this.activationCalculator = activationCalculator;
+        this.workspaceBase = toolWorkspace.base();
         this.jsToolExecutor = new JsToolExecutor(playgroundOptions.toolStudio().timeoutSeconds(),
-                this.sandboxBaseline, toolWorkspace.base());
+                this.sandboxBaseline, this.workspaceBase,
+                httpTransportProvider.getIfAvailable(() -> ToolHttpTransport.LIVE));
+    }
+
+    public java.nio.file.Path workspaceBase() {
+        return workspaceBase;
     }
 
     public record ToolDraftInput(
@@ -283,6 +292,9 @@ public class ToolSpecService {
     }
 
     private void validateDraft(ToolDraftInput input) {
+        if (input.toolId() != null && !this.toolIdSpecs.containsKey(input.toolId())) {
+            throw new IllegalStateException("This tool was deleted. Use Copy And New Tool to save it as a new tool.");
+        }
         toolNameError(input.name()).ifPresent(error -> {
             throw new IllegalArgumentException(error);
         });
@@ -360,17 +372,18 @@ public class ToolSpecService {
         List<ToolSpec> defaults = persistenceService == null ? List.of() : persistenceService.getDefaultToolSpecs();
         Map<String, List<String>> toolsByVar = new TreeMap<>();
         Set<String> missingVars = new LinkedHashSet<>();
+        Set<String> localPassedIds = new HashSet<>();
         long blockedTools = 0;
         for (ToolSpec spec : defaults) {
             List<String> missing = this.activationCalculator.missingEnvVars(spec);
             if (!missing.isEmpty()) blockedTools++;
+            else localPassedIds.add(spec.toolId());
             missingVars.addAll(missing);
             for (String envVar : this.activationCalculator.declaredEnvVars(spec)) {
                 toolsByVar.computeIfAbsent(envVar, key -> new ArrayList<>()).add(spec.name());
             }
         }
-        Set<String> defaultIds = defaultToolIds();
-        long exposed = getToolMcpServerSetting().exposedToolIds().stream().filter(defaultIds::contains).count();
+        long exposed = getToolMcpServerSetting().exposedToolIds().stream().filter(localPassedIds::contains).count();
         return new BuiltinEnvSnapshot(defaults.size(), blockedTools, exposed, toolsByVar, missingVars);
     }
 
@@ -792,7 +805,10 @@ public class ToolSpecService {
         staticVariables.forEach(entry -> {
             if (entry.getKey() != null && !entry.getKey().isBlank()) mergedDeclaredNames.add(entry.getKey());
         });
-        JsExecutionParams jsExecutionParams = new JsExecutionParams(mergeParams, jsCode, mergedDeclaredNames);
+        Set<String> staticVariableNames = staticVariables.stream().map(Map.Entry::getKey)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        JsExecutionParams jsExecutionParams = new JsExecutionParams(mergeParams, jsCode, mergedDeclaredNames,
+                staticVariableNames);
         EffectivePolicy policy = this.policyResolver.resolve(this.sandboxBaseline, null,
                 toResolverOverrides(sandboxOverrides));
         java.nio.file.Path overrideBase = sandboxOverrides == null
@@ -979,8 +995,20 @@ public class ToolSpecService {
     public void deleteToolSpec(String toolId) {
         logger.info("Deleting tool spec: toolId={}", toolId);
         Optional.ofNullable(toolIdSpecs.remove(toolId)).map(ToolSpec::name).ifPresent(this::removeMcpTool);
+        forgetExposure(toolId);
         persistAsync();
         refreshToolIndex();
+    }
+
+    private synchronized void forgetExposure(String toolId) {
+        ToolMcpServerSetting setting = this.toolMcpServerSetting;
+        if (setting == null || toolId == null) return;
+        if (!setting.exposedToolIds().contains(toolId) && !setting.excludedToolIds().contains(toolId)) return;
+        Set<String> exposed = new HashSet<>(setting.exposedToolIds());
+        exposed.remove(toolId);
+        Set<String> excluded = new HashSet<>(setting.excludedToolIds());
+        excluded.remove(toolId);
+        this.toolMcpServerSetting = new ToolMcpServerSetting(setting.autoAdd(), exposed, excluded);
     }
 
     public ToolMcpServerSetting getToolMcpServerSetting() {

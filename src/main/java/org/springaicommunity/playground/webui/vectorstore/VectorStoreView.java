@@ -42,8 +42,10 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.playground.service.console.ConsoleIdentity;
 import org.springaicommunity.playground.service.analytics.UsageAnalyticsService;
 import org.springaicommunity.playground.service.vectorstore.ConfiguredKnowledgeLoader;
 import org.springaicommunity.playground.service.vectorstore.DocumentSpec;
@@ -114,7 +116,7 @@ public class VectorStoreView extends ContentWorkspaceView {
             OfflineEtlPipelineService offlineEtlPipelineService, UsageAnalyticsService usageAnalyticsService,
             UsageEventTracker usageEventTracker, RagPipelineService ragPipelineService,
             RagPipelineExecutor ragPipelineExecutor, KnowledgeIngestService knowledgeIngestService,
-            ConfiguredKnowledgeLoader knowledgeLoader) {
+            ConfiguredKnowledgeLoader knowledgeLoader, ConsoleIdentity consoleIdentity) {
         this.vectorStoreService = vectorStoreService;
         this.knowledgeIngestService = knowledgeIngestService;
         this.offlineEtlPipelineService = offlineEtlPipelineService;
@@ -153,7 +155,8 @@ public class VectorStoreView extends ContentWorkspaceView {
         this.vectorStoreContentView.setMargin(false);
         this.vectorStoreContentView.setPadding(false);
 
-        this.vectorStorePipelineRunView = new VectorStorePipelineRunView(ragPipelineExecutor);
+        this.vectorStorePipelineRunView =
+                new VectorStorePipelineRunView(ragPipelineExecutor, !consoleIdentity.shipped());
         this.vectorStorePipelineRunView.setOnEditRequest(this::onEditPipelineRequested);
 
         this.mainSplitLayout = new SplitLayout(SplitLayout.Orientation.VERTICAL);
@@ -167,12 +170,11 @@ public class VectorStoreView extends ContentWorkspaceView {
 
     private VerticalLayout buildSidebar() {
         H4 sourcesHeader = new H4("Sources");
-        sourcesHeader.getStyle()
-                .set("margin", "0")
-                .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("text-transform", "uppercase")
+        sourcesHeader.addClassNames(LumoUtility.Margin.NONE,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextTransform.UPPERCASE);
+        sourcesHeader.getStyle().set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                 .set("letter-spacing", "0.05em")
                 .set("flex", "0 0 auto");
 
@@ -243,9 +245,9 @@ public class VectorStoreView extends ContentWorkspaceView {
 
         Div readerOptions = new Div(charsetField, jsonKeysField, htmlSelectorField, mdCodeBlockCheck,
                 mdBlockquoteCheck, mdHorizontalRuleCheck, pdfPagesField);
-        readerOptions.getStyle().set("display", "flex").set("flex-wrap", "wrap")
-                .set("gap", "var(--lumo-space-s) var(--lumo-space-m)")
-                .set("align-items", "baseline").set("width", "100%");
+        readerOptions.addClassNames(LumoUtility.Display.FLEX, LumoUtility.FlexWrap.WRAP, LumoUtility.Width.FULL);
+        readerOptions.getStyle().set("gap", "var(--lumo-space-s) var(--lumo-space-m)")
+                .set("align-items", "baseline");
         Runnable refreshReaderOptions = () -> {
             OfflineEtlPipelineService.ReaderType type = readerCombo.getValue();
             charsetField.setVisible(type == OfflineEtlPipelineService.ReaderType.TEXT
@@ -274,7 +276,7 @@ public class VectorStoreView extends ContentWorkspaceView {
         nameField.setWidthFull();
         nameField.setHelperText("Auto-filled from the uploaded filename. Edit to give it a friendlier title.");
         TextField docDescField = new TextField("Description");
-        docDescField.setMaxLength(200);
+        docDescField.setMaxLength(VectorStoreDocumentInfo.MAX_DESCRIPTION_LENGTH);
         docDescField.setWidthFull();
         docDescField.setHelperText("Short note shown when picking documents for a RAG pipeline.");
 
@@ -303,9 +305,9 @@ public class VectorStoreView extends ContentWorkspaceView {
 
         Checkbox keywordCheck = new Checkbox("Keyword metadata (LLM)");
         IntegerField keywordCountField = new IntegerField("Keywords");
-        keywordCountField.setValue(5);
+        keywordCountField.setValue(OfflineEtlPipelineService.EnrichOptions.DEFAULT_KEYWORD_COUNT);
         keywordCountField.setMin(1);
-        keywordCountField.setMax(20);
+        keywordCountField.setMax(OfflineEtlPipelineService.EnrichOptions.MAX_KEYWORD_COUNT);
         keywordCountField.setWidth("7em");
         keywordCountField.setEnabled(false);
         keywordCheck.addValueChangeListener(e -> keywordCountField.setEnabled(Boolean.TRUE.equals(e.getValue())));
@@ -323,8 +325,9 @@ public class VectorStoreView extends ContentWorkspaceView {
 
         Span enrichHint = new Span("Each enabled enricher costs 1 LLM call per chunk, run before embedding "
                 + "so results are reviewable in the chunk summary.");
-        enrichHint.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)").set("display", "block");
+        enrichHint.addClassNames(LumoUtility.TextColor.SECONDARY,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.Display.BLOCK);
 
         HorizontalLayout keywordRow = new HorizontalLayout(keywordCheck, keywordCountField);
         keywordRow.setAlignItems(FlexComponent.Alignment.BASELINE);
@@ -376,7 +379,9 @@ public class VectorStoreView extends ContentWorkspaceView {
                     pdfPagesField.getValue() == null ? 1 : pdfPagesField.getValue());
             OfflineEtlPipelineService.EnrichOptions enrichOptions = new OfflineEtlPipelineService.EnrichOptions(
                     Boolean.TRUE.equals(keywordCheck.getValue()),
-                    keywordCountField.getValue() == null ? 5 : keywordCountField.getValue(),
+                    keywordCountField.getValue() == null
+                            ? OfflineEtlPipelineService.EnrichOptions.DEFAULT_KEYWORD_COUNT
+                            : keywordCountField.getValue(),
                     Boolean.TRUE.equals(summaryCheck.getValue()),
                     Boolean.TRUE.equals(summaryPrevCheck.getValue()),
                     Boolean.TRUE.equals(summaryNextCheck.getValue()));
@@ -445,8 +450,7 @@ public class VectorStoreView extends ContentWorkspaceView {
         ProgressBar progressBar = new ProgressBar();
         progressBar.setIndeterminate(true);
         Span progressLabel = new Span("Running enrichers…");
-        progressLabel.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        progressLabel.addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY);
         VerticalLayout progressBody = new VerticalLayout(progressLabel, progressBar);
         progressBody.setPadding(true);
         progressBody.setSpacing(false);
@@ -526,8 +530,8 @@ public class VectorStoreView extends ContentWorkspaceView {
 
         Span chunksLabel = popoverSubLabel("Chunks (uncheck any to skip embedding)");
         Span selectionHint = new Span(chunks.size() + " of " + chunks.size() + " selected");
-        selectionHint.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)").set("margin-left", "auto");
+        selectionHint.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
+        selectionHint.getStyle().set("margin-left", "auto");
         HorizontalLayout chunksHeader = new HorizontalLayout(chunksLabel, selectionHint);
         chunksHeader.setWidthFull();
         chunksHeader.setAlignItems(FlexComponent.Alignment.BASELINE);
@@ -538,9 +542,10 @@ public class VectorStoreView extends ContentWorkspaceView {
 
         Div chunksScroller = new Div(documentListBox);
         chunksScroller.setWidthFull();
-        chunksScroller.getStyle().set("max-height", "calc(90vh - 320px)").set("overflow-y", "auto")
+        chunksScroller.addClassNames(LumoUtility.BorderRadius.SMALL);
+        chunksScroller.getStyle().set("max-height", "calc(90vh - 320px)")
+                .set("overflow-y", "auto")
                 .set("border", "1px solid var(--lumo-contrast-20pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("background", "var(--lumo-base-color)");
 
         VerticalLayout body = new VerticalLayout(embedSummary, chunksHeader, chunksScroller);
@@ -600,7 +605,8 @@ public class VectorStoreView extends ContentWorkspaceView {
     static Span managedBadge(String property) {
         Span badge = new Span("Config");
         badge.getElement().getThemeList().add("badge");
-        badge.getStyle().set("font-size", "var(--lumo-font-size-xxs)").set("margin-left", "auto")
+        badge.addClassNames(LumoUtility.FontSize.XXSMALL);
+        badge.getStyle().set("margin-left", "auto")
                 .set("flex", "none");
         badge.setTitle("Managed by configuration: defined under " + property
                 + "; edit the configuration and restart to change it");
@@ -612,16 +618,16 @@ public class VectorStoreView extends ContentWorkspaceView {
         Object source = document.getMetadata().get("source");
 
         Span indexBadge = new Span("#" + oneBasedIndex);
-        indexBadge.getStyle().set("font-weight", "600").set("font-family", "var(--lumo-font-family-mono)")
-                .set("font-size", "var(--lumo-font-size-xs)")
+        indexBadge.addClassNames(LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.PRIMARY,
+                LumoUtility.BorderRadius.SMALL);
+        indexBadge.getStyle().set("font-family", "var(--lumo-font-family-mono)")
                 .set("background", "var(--lumo-primary-color-10pct)")
-                .set("color", "var(--lumo-primary-text-color)")
-                .set("padding", "2px var(--lumo-space-xs)")
-                .set("border-radius", "var(--lumo-border-radius-s)");
+                .set("padding", "2px var(--lumo-space-xs)");
 
         Span charCount = new Span(String.format("%,d chars", text.length()));
-        charCount.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)");
+        charCount.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.XSMALL);
 
         HorizontalLayout meta = new HorizontalLayout(indexBadge, charCount);
         meta.setSpacing(true);
@@ -629,10 +635,13 @@ public class VectorStoreView extends ContentWorkspaceView {
         meta.setAlignItems(FlexComponent.Alignment.CENTER);
         if (source != null) {
             Span sourceTag = new Span(source.toString());
-            sourceTag.getStyle().set("color", "var(--lumo-tertiary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-xs)").set("margin-left", "auto")
-                    .set("white-space", "nowrap").set("overflow", "hidden")
-                    .set("text-overflow", "ellipsis").set("max-width", "520px");
+            sourceTag.addClassNames(LumoUtility.TextColor.TERTIARY,
+                    LumoUtility.FontSize.XSMALL,
+                    LumoUtility.Whitespace.NOWRAP,
+                    LumoUtility.Overflow.HIDDEN,
+                    LumoUtility.TextOverflow.ELLIPSIS);
+            sourceTag.getStyle().set("margin-left", "auto")
+                    .set("max-width", "520px");
             meta.add(sourceTag);
             meta.setFlexGrow(1, sourceTag);
         }
@@ -640,14 +649,16 @@ public class VectorStoreView extends ContentWorkspaceView {
 
         Div body = new Div();
         body.setText(text);
-        body.getStyle().set("white-space", "normal").set("word-break", "break-word")
+        body.addClassNames(LumoUtility.BorderRadius.SMALL, LumoUtility.FontSize.SMALL, LumoUtility.TextColor.BODY);
+        body.getStyle().set("white-space", "normal")
+                .set("word-break", "break-word")
                 .set("background", "var(--lumo-contrast-5pct)")
                 .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("font-family", "var(--lumo-font-family)")
-                .set("font-size", "var(--lumo-font-size-s)").set("line-height", "1.55")
-                .set("margin", "var(--lumo-space-xs) 0 0 0").set("max-height", "260px")
-                .set("overflow-y", "auto").set("color", "var(--lumo-body-text-color)");
+                .set("line-height", "1.55")
+                .set("margin", "var(--lumo-space-xs) 0 0 0")
+                .set("max-height", "260px")
+                .set("overflow-y", "auto");
 
         VerticalLayout card = new VerticalLayout(meta, body);
         card.setPadding(false);
@@ -670,50 +681,56 @@ public class VectorStoreView extends ContentWorkspaceView {
         if (text.toLowerCase(Locale.ROOT).startsWith(label.toLowerCase(Locale.ROOT) + ":"))
             text = text.substring(label.length() + 1).trim();
         Span line = new Span(label + ": " + text);
-        line.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)")
-                .set("background", "var(--lumo-primary-color-10pct)")
-                .set("padding", "2px var(--lumo-space-s)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
-                .set("margin-top", "var(--lumo-space-xs)");
+        line.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.BorderRadius.SMALL,
+                LumoUtility.Margin.Top.XSMALL);
+        line.getStyle().set("background", "var(--lumo-primary-color-10pct)")
+                .set("padding", "2px var(--lumo-space-s)");
         card.add(line);
     }
 
     private Div buildEmbeddingSummary(List<String> uploadedFileNames, String resolvedTitle, String resolvedDescription,
             int chunkCount, int totalChars, int avgChars) {
         Div embedSummary = new Div();
+        embedSummary.addClassNames(LumoUtility.BorderRadius.SMALL);
         embedSummary.getStyle().set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
                 .set("background", "var(--lumo-contrast-5pct)")
-                .set("border-radius", "var(--lumo-border-radius-s)")
                 .set("margin-bottom", "var(--lumo-space-s)");
 
         Span summaryHeader = new Span("Embedding as");
-        summaryHeader.getStyle().set("display", "block").set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)").set("text-transform", "uppercase")
-                .set("letter-spacing", "0.05em");
+        summaryHeader.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.TextColor.SECONDARY,
+                LumoUtility.TextTransform.UPPERCASE);
+        summaryHeader.getStyle().set("letter-spacing", "0.05em");
 
         String summaryName = resolvedTitle == null ? uploadedFileNames.get(0) : resolvedTitle;
         Span nameSummary = new Span(summaryName);
-        nameSummary.getStyle().set("display", "block").set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-m)").set("margin-top", "2px");
+        nameSummary.addClassNames(LumoUtility.Display.BLOCK, LumoUtility.FontWeight.SEMIBOLD);
+        nameSummary.getStyle().set("font-size", "var(--lumo-font-size-m)")
+                .set("margin-top", "2px");
         embedSummary.add(summaryHeader, nameSummary);
 
         if (resolvedDescription != null) {
             Span descSummary = new Span(resolvedDescription);
-            descSummary.getStyle().set("display", "block")
-                    .set("color", "var(--lumo-secondary-text-color)")
-                    .set("font-size", "var(--lumo-font-size-s)").set("margin-top", "2px");
+            descSummary.addClassNames(LumoUtility.Display.BLOCK,
+                    LumoUtility.TextColor.SECONDARY,
+                    LumoUtility.FontSize.SMALL);
+            descSummary.getStyle().set("margin-top", "2px");
             embedSummary.add(descSummary);
         }
 
         String stats = String.format("%s · %d chunks · ~%,d chars · avg %,d", uploadedFileNames.get(0), chunkCount,
                 totalChars, avgChars);
         Span statsLine = new Span(stats);
-        statsLine.getStyle().set("display", "block")
-                .set("color", "var(--lumo-tertiary-text-color)")
-                .set("font-size", "var(--lumo-font-size-xs)").set("margin-top", "var(--lumo-space-xs)")
-                .set("font-family", "var(--lumo-font-family-mono)");
+        statsLine.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.TextColor.TERTIARY,
+                LumoUtility.FontSize.XSMALL,
+                LumoUtility.Margin.Top.XSMALL);
+        statsLine.getStyle().set("font-family", "var(--lumo-font-family-mono)");
         embedSummary.add(statsLine);
         return embedSummary;
     }
@@ -730,10 +747,11 @@ public class VectorStoreView extends ContentWorkspaceView {
 
     private static Span popoverSubLabel(String text) {
         Span span = new Span(text);
-        span.getStyle().set("display", "block").set("font-weight", "600")
-                .set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-body-text-color)")
-                .set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
+        span.addClassNames(LumoUtility.Display.BLOCK,
+                LumoUtility.FontWeight.SEMIBOLD,
+                LumoUtility.FontSize.SMALL,
+                LumoUtility.TextColor.BODY);
+        span.getStyle().set("margin", "var(--lumo-space-m) 0 var(--lumo-space-xs) 0");
         return span;
     }
 
@@ -815,10 +833,11 @@ public class VectorStoreView extends ContentWorkspaceView {
 
     private Div buildEmbeddingModelServiceTextDiv() {
         H4 embeddingModelServiceText = buildEmbeddingModelServiceText();
-        embeddingModelServiceText.getStyle().set("white-space", "nowrap").set("margin", "0");
+        embeddingModelServiceText.addClassNames(LumoUtility.Whitespace.NOWRAP, LumoUtility.Margin.NONE);
         Div embeddingModelServiceTextDiv = new Div(embeddingModelServiceText);
-        embeddingModelServiceTextDiv.getStyle().set("display", "flex").set("justify-content", "center")
-                .set("align-items", "center").set("height", "100%");
+        embeddingModelServiceTextDiv.addClassNames(LumoUtility.Display.FLEX, LumoUtility.AlignItems.CENTER);
+        embeddingModelServiceTextDiv.getStyle().set("justify-content", "center")
+                .set("height", "100%");
         return embeddingModelServiceTextDiv;
     }
 

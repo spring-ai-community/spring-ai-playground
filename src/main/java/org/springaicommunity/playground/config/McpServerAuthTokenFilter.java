@@ -19,6 +19,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springaicommunity.playground.service.console.ConsoleAccessService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService;
 import org.springaicommunity.playground.service.mcp.McpServerAuthTokenService.AccessMode;
 import org.springframework.http.HttpHeaders;
@@ -35,7 +36,8 @@ public class McpServerAuthTokenFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
     private static final RequestMatcher PROTECTED_PATHS = new OrRequestMatcher(
             PathPatternRequestMatcher.pathPattern("/mcp/**"), PathPatternRequestMatcher.pathPattern("/sse/**"),
-            PathPatternRequestMatcher.pathPattern("/actuator/bundle"));
+            PathPatternRequestMatcher.pathPattern("/actuator/bundle"),
+            PathPatternRequestMatcher.pathPattern(ConsoleAccessService.HANDOFF_PATH));
 
     private final McpServerAuthTokenService authTokenService;
 

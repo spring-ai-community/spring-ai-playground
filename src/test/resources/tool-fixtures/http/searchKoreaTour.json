@@ -1,0 +1,68 @@
+{
+  "routes": [
+    {
+      "pattern": "^http://apis\\.data\\.go\\.kr/B551011/KorService2/searchKeyword2\\?serviceKey=[^&]+&keyword=%EA%B2%BD%EB%B3%B5%EA%B6%81&MobileOS=ETC&MobileApp=spring-ai-playground&_type=json&pageNo=1&numOfRows=5$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "response": {
+          "header": {
+            "resultCode": "0000",
+            "resultMsg": "OK"
+          },
+          "body": {
+            "items": {
+              "item": [
+                {
+                  "addr1": "서울특별시 종로구 사직로 161",
+                  "addr2": "",
+                  "areacode": "1",
+                  "cat1": "A02",
+                  "cat2": "A0201",
+                  "cat3": "A02010100",
+                  "contentid": "126508",
+                  "contenttypeid": "12",
+                  "createdtime": "20021008000000",
+                  "firstimage": "http://tong.visitkorea.or.kr/cms/resource/33/2678633_image2_1.jpg",
+                  "firstimage2": "http://tong.visitkorea.or.kr/cms/resource/33/2678633_image3_1.jpg",
+                  "mapx": "126.9767375783",
+                  "mapy": "37.5760836609",
+                  "mlevel": "6",
+                  "modifiedtime": "20250312141557",
+                  "sigungucode": "23",
+                  "tel": "",
+                  "title": "경복궁",
+                  "zipcode": "03045"
+                },
+                {
+                  "addr1": "서울특별시 종로구 삼청로 37",
+                  "addr2": "(세종로)",
+                  "areacode": "1",
+                  "cat1": "A02",
+                  "cat2": "A0206",
+                  "cat3": "A02060100",
+                  "contentid": "129703",
+                  "contenttypeid": "14",
+                  "createdtime": "20031215000000",
+                  "firstimage": "",
+                  "firstimage2": "",
+                  "mapx": "126.9790287212",
+                  "mapy": "37.5823853217",
+                  "mlevel": "6",
+                  "modifiedtime": "20241105103020",
+                  "sigungucode": "23",
+                  "tel": "02-3704-3114",
+                  "title": "국립민속박물관(경복궁 내)",
+                  "zipcode": "03045"
+                }
+              ]
+            },
+            "numOfRows": 5,
+            "pageNo": 1,
+            "totalCount": 2
+          }
+        }
+      }
+    }
+  ]
+}

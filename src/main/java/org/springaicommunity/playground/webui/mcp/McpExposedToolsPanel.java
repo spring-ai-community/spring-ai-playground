@@ -32,6 +32,7 @@ import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.shared.Tooltip;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springaicommunity.playground.service.mcp.McpServerInfo;
 import org.springaicommunity.playground.service.mcp.client.McpClientService;
@@ -45,6 +46,7 @@ import org.springaicommunity.playground.service.tool.ToolSpecService;
 import org.springaicommunity.playground.service.tool.ToolSpecService.ExposureMode;
 import org.springaicommunity.playground.webui.UsageEventTracker;
 import org.springaicommunity.playground.webui.VaadinUtils;
+import org.springaicommunity.playground.webui.common.UiPalette;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -52,9 +54,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 public class McpExposedToolsPanel {
+
+    static final String SERVER_NOT_ANSWERING = "This server is not answering right now. Tools already exposed "
+            + "stay selected; expand it again once the server is back.";
 
     private final McpExposedToolService exposedToolService;
     private final McpCompositionService compositionService;
@@ -67,6 +73,8 @@ public class McpExposedToolsPanel {
     private final Map<String, Checkbox> hitlChecks = new LinkedHashMap<>();
     private final Map<String, Checkbox> acceptChecks = new LinkedHashMap<>();
     private final List<Runnable> rowRefreshers = new ArrayList<>();
+    private Consumer<String> applyListener = summary -> { };
+    private ExposureState appliedState;
     private Select<ExposureMode> modeField;
     private Select<RiskLevel> capField;
     private Checkbox hitlAllField;
@@ -95,8 +103,7 @@ public class McpExposedToolsPanel {
         RiskLevel cap = existing.map(McpComposition::maxRiskLevel).orElse(RiskLevel.L3);
 
         Span intro = new Span("Pick what the built-in MCP server exposes; compose external tools below.");
-        intro.getStyle().set("color", "var(--lumo-secondary-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)");
+        intro.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
 
         this.exposedArea = new VerticalLayout();
         this.exposedArea.setPadding(false);
@@ -129,6 +136,7 @@ public class McpExposedToolsPanel {
             applyHitlToAllSelected(Boolean.TRUE.equals(event.getValue()));
         });
         this.hitlAllField = hitlAll;
+        this.appliedState = requestedState();
 
         boolean managed = this.compositionService.exposedManagedByConfiguration();
         VerticalLayout root = new VerticalLayout(intro);
@@ -150,7 +158,7 @@ public class McpExposedToolsPanel {
         List<McpServerInfo> active = activeServers();
         if (active.isEmpty()) {
             Span empty = new Span("No connected external MCP servers. Connect a server from the Active MCP list first.");
-            empty.getStyle().set("color", "var(--lumo-secondary-text-color)");
+            empty.addClassNames(LumoUtility.TextColor.SECONDARY);
             root.add(empty);
             return root;
         }
@@ -164,12 +172,22 @@ public class McpExposedToolsPanel {
         return root;
     }
 
+    public McpExposedToolsPanel onApplied(Consumer<String> listener) {
+        this.applyListener = listener;
+        return this;
+    }
+
     public boolean apply() {
         if (this.modeField == null) {
             return true;
         }
         ExposureMode mode = this.modeField.getValue();
         Set<String> acknowledged = acknowledgedChangeKeys();
+        ExposureState requested = requestedState();
+        boolean changed = !requested.equals(this.appliedState) || !acknowledged.isEmpty();
+        if (!changed) {
+            return true;
+        }
         try {
             this.exposedToolService.apply(new McpExposedToolService.ExposureRequest(mode,
                     new ArrayList<>(this.selected.values()), this.capField.getValue(), acknowledged));
@@ -179,6 +197,11 @@ public class McpExposedToolsPanel {
         }
         String composed = mode.includesComposed()
                 ? this.selected.size() + " composed tool(s) exposed" : "composed tools off";
+        this.appliedState = requested;
+        this.applyListener.accept("Built-in server exposure " + mode.name() + ", " + composed + ", max risk "
+                + this.capField.getValue().name()
+                + (acknowledged.isEmpty() ? "" : ", accepted " + acknowledged.size() + " changed definition(s)")
+                + ".");
         Notification.show("Built-in server exposure: " + modeLabel(mode) + " - " + composed, 3000,
                 Notification.Position.BOTTOM_END);
         List<String> withheld = withheldAliases();
@@ -194,6 +217,17 @@ public class McpExposedToolsPanel {
                 "composed_count", this.selected.size(),
                 "max_risk", this.capField.getValue().name()));
         return true;
+    }
+
+    private ExposureState requestedState() {
+        List<McpComposition.Member> members = this.selected.values().stream()
+                .map(member -> new McpComposition.Member(member.serverId(), member.toolName(), member.exposedAlias(),
+                        member.descriptionOverride(), member.hitl(), ""))
+                .toList();
+        return new ExposureState(this.modeField.getValue(), this.capField.getValue(), members);
+    }
+
+    private record ExposureState(ExposureMode mode, RiskLevel cap, List<McpComposition.Member> members) {
     }
 
     private static boolean everyMemberHitl(McpComposition composition) {
@@ -238,7 +272,7 @@ public class McpExposedToolsPanel {
         name.getStyle().set("font-weight", "600");
         String transport = server.mcpTransportType() == null ? "" : server.mcpTransportType().name();
         Span info = new Span(transport + " · " + exposedCountFor(server) + " exposed");
-        info.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-s)");
+        info.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
         HorizontalLayout summary = new HorizontalLayout(name,
                 new McpRiskChip(serverRisk.level(), serverRisk.floorTrigger(), "Server"), info);
         summary.setAlignItems(FlexComponent.Alignment.CENTER);
@@ -250,8 +284,15 @@ public class McpExposedToolsPanel {
         boolean[] built = {false};
         details.addOpenedChangeListener(event -> {
             if (!event.isOpened() || built[0]) return;
+            details.removeAll();
+            List<McpSchema.Tool> tools;
+            try {
+                tools = this.clientService.getToolListAsOpt(server).orElseGet(List::of);
+            } catch (RuntimeException e) {
+                details.add(new Span(SERVER_NOT_ANSWERING));
+                return;
+            }
             built[0] = true;
-            List<McpSchema.Tool> tools = this.clientService.getToolListAsOpt(server).orElseGet(List::of);
             Runnable refreshSummary = () -> info.setText(transport + " · " + tools.size() + " tools · "
                     + exposedCountFor(server) + " exposed");
             refreshSummary.run();
@@ -308,9 +349,11 @@ public class McpExposedToolsPanel {
         }
         Icon caret = VaadinIcon.ANGLE_RIGHT.create();
         caret.setVisible(false);
-        caret.getStyle().set("cursor", "pointer").set("transition", "transform 150ms ease-out")
-                .set("width", "0.9em").set("height", "0.9em")
-                .set("color", "var(--lumo-secondary-text-color)");
+        caret.addClassNames(LumoUtility.TextColor.SECONDARY);
+        caret.getStyle().set("cursor", "pointer")
+                .set("transition", "transform 150ms ease-out")
+                .set("width", "0.9em")
+                .set("height", "0.9em");
         Checkbox hitl = new Checkbox("HITL");
         hitl.setValue(existing != null && existing.hitl());
         this.hitlChecks.put(rowKey, hitl);
@@ -324,7 +367,9 @@ public class McpExposedToolsPanel {
                 + "publishes it again.");
         if (definitionChanged) this.acceptChecks.put(rowKey, accept);
         Div chipHolder = new Div();
-        chipHolder.getStyle().set("display", "inline-flex").set("align-items", "center").set("gap", "0.3em");
+        chipHolder.addClassNames(LumoUtility.AlignItems.CENTER);
+        chipHolder.getStyle().set("display", "inline-flex")
+                .set("gap", "0.3em");
 
         TextField alias = new TextField("Exposed name");
         alias.setValue(existing != null ? existing.exposedAlias()
@@ -458,9 +503,9 @@ public class McpExposedToolsPanel {
     private static Span definitionChangedBadge() {
         Span badge = new Span("Definition changed");
         badge.setTitle("Withheld from the built-in server until you accept the new definition");
+        badge.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
         badge.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-warning-text-color)")
-                .set("font-weight", "600");
+                .set("color", "var(--lumo-warning-text-color)");
         return badge;
     }
 
@@ -468,30 +513,39 @@ public class McpExposedToolsPanel {
         long selectedHere = this.selected.keySet().stream()
                 .filter(k -> k.startsWith(server.serverName() + "::")).count();
         count.setText(selectedHere + " / " + toolTotal + " selected");
-        count.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-s)");
+        count.addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL);
     }
 
     private void refreshExposedArea() {
         if (this.exposedArea == null) return;
         this.exposedArea.removeAll();
         Div box = new Div();
-        box.getStyle().set("display", "flex").set("flex-wrap", "wrap").set("align-items", "center")
-                .set("gap", "5px").set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
-                .set("background", "var(--lumo-shade-5pct)").set("border-radius", "var(--lumo-border-radius-m)")
-                .set("line-height", "1.9").set("width", "100%").set("box-sizing", "border-box");
+        box.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexWrap.WRAP,
+                LumoUtility.AlignItems.CENTER,
+                LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.Width.FULL,
+                LumoUtility.BoxSizing.BORDER);
+        box.getStyle().set("gap", "5px")
+                .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
+                .set("background", "var(--lumo-shade-5pct)")
+                .set("line-height", "1.9");
         Span label = new Span("COMPOSED TOOLS");
-        label.getStyle().set("font-size", "var(--lumo-font-size-xxs)").set("color", "var(--lumo-secondary-text-color)")
-                .set("text-transform", "uppercase").set("letter-spacing", "0.08em")
+        label.addClassNames(LumoUtility.TextTransform.UPPERCASE);
+        label.getStyle().set("font-size", "var(--lumo-font-size-xxs)")
+                .set("color", "var(--lumo-secondary-text-color)")
+                .set("letter-spacing", "0.08em")
                 .set("margin-right", "var(--lumo-space-s)");
         Span summary = new Span(this.selected.isEmpty() ? "none" : this.selected.size() + " exposed");
-        summary.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("font-weight", "var(--lumo-font-weight-semibold)").set("margin-right", "var(--lumo-space-s)");
+        summary.addClassNames(LumoUtility.FontSize.SMALL);
+        summary.getStyle().set("font-weight", "var(--lumo-font-weight-semibold)")
+                .set("margin-right", "var(--lumo-space-s)");
         box.add(label, summary);
         for (McpComposition.Member member : this.selected.values()) {
             Span chip = new Span(member.exposedAlias() + (member.hitl() ? " · HITL" : "")
                     + (awaitsAcceptance(member) ? " · changed" : ""));
             chip.getStyle().set("display", "inline-block").set("padding", "2px 9px")
-                    .set("background", "rgba(31, 122, 90, 0.10)").set("color", "var(--lumo-primary-color)")
+                    .set("background", UiPalette.TOOL_CHIP_BACKGROUND).set("color", "var(--lumo-primary-color)")
                     .set("border-radius", "999px")
                     .set("font-family", "'SF Mono', 'Monaco', 'Cascadia Code', 'Consolas', monospace")
                     .set("font-size", "var(--lumo-font-size-xxs)").set("line-height", "1.4");
@@ -502,8 +556,9 @@ public class McpExposedToolsPanel {
         if (withheld.isEmpty()) return;
         Span notice = new Span(withheld.size() + " tool(s) withheld: the definition changed upstream since you "
                 + "approved it. Expand the server, check the description, then tick Accept new definition.");
+        notice.addClassNames(LumoUtility.Margin.Top.XSMALL);
         notice.getStyle().set("color", "var(--lumo-warning-text-color)")
-                .set("font-size", "var(--lumo-font-size-s)").set("margin-top", "var(--lumo-space-xs)");
+                .set("font-size", "var(--lumo-font-size-s)");
         this.exposedArea.add(notice);
     }
 
@@ -517,8 +572,10 @@ public class McpExposedToolsPanel {
 
     static Span sectionLabel(String text) {
         Span label = new Span(text);
-        label.getStyle().set("font-weight", "600").set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)").set("margin-top", "0.5em");
+        label.addClassNames(LumoUtility.FontWeight.SEMIBOLD);
+        label.getStyle().set("font-size", "var(--lumo-font-size-s)")
+                .set("color", "var(--lumo-secondary-text-color)")
+                .set("margin-top", "0.5em");
         return label;
     }
 

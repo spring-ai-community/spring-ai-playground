@@ -39,7 +39,6 @@ import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
@@ -52,6 +51,7 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.DefaultChatOptions;
 import org.springframework.ai.content.Media;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -84,7 +84,6 @@ import static org.springaicommunity.playground.service.agent.AgentLoopHarness.TO
 import static org.springaicommunity.playground.service.agent.AgentLoopHarness.TOOL_CONTEXT_SESSION_ID;
 import static org.springaicommunity.playground.service.agent.AgentLoopHarness.TOOL_CONTEXT_USER_ID;
 import static org.springaicommunity.playground.service.agent.AgentLoopManager.DYNAMIC_TOOL_POOL;
-import static org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID;
 import static org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT;
 
 @Service
@@ -104,6 +103,8 @@ public class ChatService {
     public static final String RAG_DOCUMENT_SOURCE_PREFIX = "doc:";
     public static final String MDC_CONVERSATION_ID = "conversationId";
     public static final String MDC_USER_MESSAGE_ID = "userMessageId";
+    private static final List<String> TURN_MDC_KEYS = List.of(MDC_CONVERSATION_ID, MDC_USER_MESSAGE_ID,
+            MdcIdentityFilter.USER_ID, MdcIdentityFilter.SESSION_ID);
 
     public record ChatMeta(String model, Usage usage, List<Document> retrievedDocuments) {}
 
@@ -120,7 +121,7 @@ public class ChatService {
     private final ChatModel chatModel;
     private final ChatOptions chatOptions;
     private final ChatClient chatClient;
-    private final ChatMemory chatMemory;
+    private final ConversationMemory conversationMemory;
     private final RagPipelineService ragPipelineService;
     private final SharedDataReader<List<VectorStoreDocumentInfo>> vectorStoreDocumentsReader;
     private final SharedDataReader<List<McpServerInfo>> mcpServerInfosReader;
@@ -128,7 +129,7 @@ public class ChatService {
     private final ToolCallingAdvisor toolCallingAdvisor;
     private final ObjectProvider<ToolSearchToolCallingAdvisor> dynamicToolCallingAdvisorProvider;
 
-    public ChatService(ChatModel chatModel, ChatClient chatClient, ChatMemory chatMemory,
+    public ChatService(ChatModel chatModel, ChatClient chatClient, ConversationMemory conversationMemory,
             SpringAiPlaygroundOptions playgroundOptions,
             RagPipelineService ragPipelineService,
             SharedDataReader<List<VectorStoreDocumentInfo>> vectorStoreDocumentsReader,
@@ -146,7 +147,7 @@ public class ChatService {
                 .map(ChatService::toChatOptions)
                 .orElseGet(chatModel::getOptions);
         this.chatClient = chatClient;
-        this.chatMemory = chatMemory;
+        this.conversationMemory = conversationMemory;
         this.ragPipelineService = ragPipelineService;
         this.vectorStoreDocumentsReader = vectorStoreDocumentsReader;
         this.mcpServerInfosReader = mcpServerInfosReader;
@@ -210,7 +211,12 @@ public class ChatService {
         AtomicBoolean roundHadThinking = new AtomicBoolean();
         AtomicBoolean imageRefsApplied = new AtomicBoolean();
         AgentTurn agentTurn = new AgentTurn(this.agentLoopPolicy);
-        return getChatClientRequestSpec(chatHistory, prompt, ragSourceId, toolCallbacks,
+        Map<String, String> turnMdc = new LinkedHashMap<>();
+        turnMdc.put(MDC_CONVERSATION_ID, chatHistory.conversationId());
+        turnMdc.put(MDC_USER_MESSAGE_ID, userMessageId);
+        if (userId != null) turnMdc.put(MdcIdentityFilter.USER_ID, userId);
+        if (sessionId != null) turnMdc.put(MdcIdentityFilter.SESSION_ID, sessionId);
+        Flux<Generation> turn = getChatClientRequestSpec(chatHistory, prompt, ragSourceId, toolCallbacks,
                 mcpToolProcessMessageConsumer, ragProcessMessageConsumer, humanQuestionHandler, fileUploadHandler,
                 imageReferenceHandler, reasoning, media, agentTurn)
                 .stream().chatClientResponse()
@@ -247,13 +253,8 @@ public class ChatService {
                     if (sessionId != null) ctx = ctx.put(MdcIdentityFilter.SESSION_ID, sessionId);
                     return ctx;
                 })
-                .doFirst(() -> {
-                    MDC.put(MDC_CONVERSATION_ID, chatHistory.conversationId());
-                    MDC.put(MDC_USER_MESSAGE_ID, userMessageId);
-                    if (userId != null) MDC.put(MdcIdentityFilter.USER_ID, userId);
-                    if (sessionId != null) MDC.put(MdcIdentityFilter.SESSION_ID, sessionId);
-                })
                 .doFinally(signalType -> {
+                    Map<String, String> callerMdc = SignalType.CANCEL.equals(signalType) ? turnMdcSnapshot() : null;
                     try {
                         boolean interrupted = SignalType.CANCEL.equals(signalType)
                                 || SignalType.ON_ERROR.equals(signalType);
@@ -269,12 +270,47 @@ public class ChatService {
                         if (interrupted && accumulatedText.length() > 0)
                             commitPartialAssistantMessage(chatHistory, accumulatedText.toString());
                     } finally {
-                        MDC.remove(MDC_CONVERSATION_ID);
-                        MDC.remove(MDC_USER_MESSAGE_ID);
-                        if (userId != null) MDC.remove(MdcIdentityFilter.USER_ID);
-                        if (sessionId != null) MDC.remove(MdcIdentityFilter.SESSION_ID);
+                        releaseTurnMdc(callerMdc, userId != null, sessionId != null);
                     }
                 });
+        return withSubscriberMdc(turn, turnMdc);
+    }
+
+    static Map<String, String> turnMdcSnapshot() {
+        Map<String, String> snapshot = new LinkedHashMap<>();
+        for (String key : TURN_MDC_KEYS) {
+            String value = MDC.get(key);
+            if (value != null) snapshot.put(key, value);
+        }
+        return snapshot;
+    }
+
+    static void releaseTurnMdc(Map<String, String> callerMdc, boolean hadUser, boolean hadSession) {
+        if (callerMdc != null) {
+            for (String key : TURN_MDC_KEYS) {
+                String value = callerMdc.get(key);
+                if (value == null) MDC.remove(key);
+                else MDC.put(key, value);
+            }
+            return;
+        }
+        MDC.remove(MDC_CONVERSATION_ID);
+        MDC.remove(MDC_USER_MESSAGE_ID);
+        if (hadUser) MDC.remove(MdcIdentityFilter.USER_ID);
+        if (hadSession) MDC.remove(MdcIdentityFilter.SESSION_ID);
+    }
+
+    static <T> Flux<T> withSubscriberMdc(Flux<T> source, Map<String, String> entries) {
+        return Flux.from(subscriber -> {
+            Map<String, String> previous = MDC.getCopyOfContextMap();
+            entries.forEach(MDC::put);
+            try {
+                source.subscribe(subscriber);
+            } finally {
+                if (previous == null) MDC.clear();
+                else MDC.setContextMap(previous);
+            }
+        });
     }
 
     Duration firstSignalTimeout(String ragSourceId) {
@@ -310,7 +346,7 @@ public class ChatService {
         List<Message> messages = chatHistory.messagesSupplier().get();
         if (!messages.isEmpty() && MessageType.ASSISTANT.equals(messages.getLast().getMessageType()))
             return;
-        this.chatMemory.add(chatHistory.conversationId(), new AssistantMessage(text));
+        this.conversationMemory.append(chatHistory.conversationId(), new AssistantMessage(text));
     }
 
     private static void cancelPending(PendingInteraction interaction) {
@@ -328,7 +364,9 @@ public class ChatService {
                         this.chatRequestOptionsFactory.build(this.chatModel, chatOptions, chatHistory.extraOptions(),
                                 reasoning).mutate())
                 .advisors(advisor -> {
-                    advisor.param(CONVERSATION_ID, chatHistory.conversationId());
+                    advisor.param(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, chatHistory.conversationId());
+                    advisor.param(SessionMemoryAdvisor.EVENT_FILTER_CONTEXT_KEY,
+                            this.conversationMemory.promptWindow(chatHistory));
                     advisor.param(ATTACHED_USER_PROMPT, prompt == null ? "" : prompt);
                     if (Objects.nonNull(ragProcessMessageConsumer))
                         advisor.param(RAG_PROCESS_MESSAGE_CONSUMER, ragProcessMessageConsumer);

@@ -24,6 +24,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 import com.vaadin.flow.server.VaadinSession;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.tool.HumanQuestion;
 import org.springaicommunity.playground.service.tool.HumanQuestionHandler;
@@ -52,6 +53,33 @@ class ChatHumanQuestionDialogTest extends SpringBrowserlessTest {
                 CompletableFuture.supplyAsync(() -> handler.ask(List.of(question)));
         ConfirmDialog dialog = awaitAttached(() -> $(ConfirmDialog.class).all().stream()
                 .findFirst().orElse(null));
+        test(dialog).confirm();
+
+        assertThat(answer.get(10, TimeUnit.SECONDS)).containsEntry("run-tool", "Approve");
+    }
+
+    @Test
+    void longMultiLineArgumentsAreShownInFullInAScrollingBlock() throws Exception {
+        ChatHumanQuestionHandler handler = new ChatHumanQuestionHandler(UI.getCurrent(), 60);
+        StringBuilder arguments = new StringBuilder("Run writeFile with arguments:\n");
+        for (int line = 0; arguments.length() < 5_000; line++) {
+            arguments.append("  \"line").append(line).append("\": \"").append("v".repeat(60)).append("\",\n");
+        }
+        String questionText = arguments.toString();
+        HumanQuestion question = HumanQuestion.approval("run-tool", "Approve tool", questionText);
+
+        CompletableFuture<Map<String, String>> answer =
+                CompletableFuture.supplyAsync(() -> handler.ask(List.of(question)));
+        ConfirmDialog dialog = awaitAttached(() -> $(ConfirmDialog.class).all().stream()
+                .findFirst().orElse(null));
+
+        Span text = $(Span.class, dialog).withClassName("hitl-question-text").single();
+        assertThat(questionText.length()).isGreaterThanOrEqualTo(5_000);
+        assertThat(text.getText()).isEqualTo(questionText);
+        assertThat(text.getClassNames()).contains(LumoUtility.Whitespace.PRE_WRAP);
+        assertThat(text.getStyle().get("overflow-wrap")).isEqualTo("anywhere");
+        assertThat(text.getStyle().get("max-height")).isEqualTo("50vh");
+        assertThat(text.getStyle().get("overflow-y")).isEqualTo("auto");
         test(dialog).confirm();
 
         assertThat(answer.get(10, TimeUnit.SECONDS)).containsEntry("run-tool", "Approve");

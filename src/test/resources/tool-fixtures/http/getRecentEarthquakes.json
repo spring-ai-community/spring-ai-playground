@@ -1,0 +1,78 @@
+{
+  "routes": [
+    {
+      "pattern": "^https://earthquake\\.usgs\\.gov/fdsnws/event/1/query\\?format=geojson&starttime=\\d{4}-\\d{2}-\\d{2}T[0-9%A-Z.]+&minmagnitude=4\\.5&limit=20&orderby=time$",
+      "status": 200,
+      "contentType": "application/json",
+      "json": {
+        "type": "FeatureCollection",
+        "metadata": {
+          "generated": 1763164800000,
+          "url": "https://earthquake.usgs.gov/fdsnws/event/1/query",
+          "title": "USGS Earthquakes",
+          "status": 200,
+          "api": "1.14.1",
+          "limit": 20,
+          "offset": 1,
+          "count": 2
+        },
+        "features": [
+          {
+            "type": "Feature",
+            "id": "us7000r1ab",
+            "properties": {
+              "mag": 5.2,
+              "place": "112 km SSE of Hachijo-jima, Japan",
+              "time": 1763150400000,
+              "updated": 1763154000000,
+              "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000r1ab",
+              "tsunami": 0,
+              "magType": "mb",
+              "type": "earthquake",
+              "title": "M 5.2 - 112 km SSE of Hachijo-jima, Japan"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                140.3,
+                32.1,
+                35.0
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "id": "us7000r1a9",
+            "properties": {
+              "mag": 4.7,
+              "place": "Tonga Islands",
+              "time": 1763140000000,
+              "updated": 1763143000000,
+              "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000r1a9",
+              "tsunami": 0,
+              "magType": "mb",
+              "type": "earthquake",
+              "title": "M 4.7 - Tonga Islands"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                -174.8,
+                -18.9,
+                102.3
+              ]
+            }
+          }
+        ],
+        "bbox": [
+          -174.8,
+          -18.9,
+          35.0,
+          140.3,
+          32.1,
+          102.3
+        ]
+      }
+    }
+  ]
+}

@@ -16,7 +16,10 @@
 package org.springaicommunity.playground.webui.observability;
 
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.springaicommunity.playground.observability.Window;
+import org.springaicommunity.playground.observability.semconv.SemanticConventions;
+import org.springaicommunity.playground.observability.semconv.SpringObservationNames;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot;
 import org.springaicommunity.playground.observability.system.SystemMetricsSnapshot.Snapshot;
 import org.springaicommunity.playground.observability.system.SystemMetricsTimeSeries;
@@ -109,19 +112,18 @@ public class HostRuntimeTab extends BaseDashboardTab {
                 processCpuTimeCard, bufferPoolsCard);
 
         Div groupedKpis = new Div();
-        groupedKpis.getStyle().set("display", "flex")
-                .set("flex-direction", "column")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("width", "100%");
+        groupedKpis.addClassNames(LumoUtility.Display.FLEX,
+                LumoUtility.FlexDirection.COLUMN,
+                LumoUtility.Gap.XSMALL,
+                LumoUtility.Width.FULL);
         groupedKpis.add(DashboardLayout.kpiGroupHeader("Hero — live resource state"), heroKpis);
         groupedKpis.add(DashboardLayout.kpiGroupHeader("System — capacity & lifecycle"), systemKpis);
         groupedKpis.add(DashboardLayout.kpiGroupHeader("GC — collector activity"), gcKpis);
 
         Div topRow = new Div();
+        topRow.addClassNames(LumoUtility.Gap.MEDIUM, LumoUtility.Width.FULL);
         topRow.getStyle().set("display", "grid")
                 .set("grid-template-columns", "minmax(260px, 1fr) minmax(420px, 3fr)")
-                .set("gap", "var(--lumo-space-m)")
-                .set("width", "100%")
                 .set("align-items", "stretch");
         topRow.add(stats, groupedKpis);
 
@@ -130,31 +132,37 @@ public class HostRuntimeTab extends BaseDashboardTab {
                 DashboardLayout.chartCard("Heap usage over time",
                         "MB — used vs committed vs max + live data after GC",
                         "Time-series from SystemMetricsTimeSeries. used / committed / max from " +
-                                "jvm.memory.{used,committed,max}{area=heap}; live data after GC from jvm.gc.live.data.size.",
+                                "jvm.memory.{used,committed,limit}{jvm.memory.type=heap}; live data after GC from "
+                                + "jvm.gc.live.data.size.",
                         heapTrendChart),
                 DashboardLayout.chartCard("CPU usage over time",
                         "% — process vs system",
-                        "process.cpu.usage × 100 vs system.cpu.usage × 100, averaged per bucket.",
+                        "jvm.cpu.recent_utilization × 100 vs jvm.system.cpu.utilization × 100, averaged per bucket.",
                         cpuTrendChart),
                 DashboardLayout.chartCard("Threads over time",
                         "live / daemon / peak",
-                        "jvm.threads.live (current), jvm.threads.daemon (subset), jvm.threads.peak (max-since-start).",
+                        "jvm.thread.count (all states), jvm.threads.daemon (subset), jvm.threads.peak "
+                                + "(max-since-start).",
                         threadsTrendChart),
                 DashboardLayout.chartCard("GC activity over time",
                         "pause ms + GC count per bucket",
-                        "Δ jvm.gc.pause.totalTime (ms) and Δ jvm.gc.pause.count between consecutive samples in each bucket.",
+                        "Δ jvm.gc.duration.totalTime (ms) and Δ jvm.gc.duration.count between consecutive samples in "
+                                + "each bucket.",
                         gcTrendChart),
                 DashboardLayout.chartCard("Threads by state",
-                        "from jvm.threads.states",
-                        "jvm.threads.states gauge grouped by 'state' tag (runnable / blocked / waiting / timed-waiting / new / terminated).",
+                        "from jvm.thread.count",
+                        "jvm.thread.count gauge grouped by jvm.thread.state (runnable / blocked / waiting / "
+                                + "timed_waiting / new / terminated).",
                         threadsByStateDonut),
                 DashboardLayout.chartCard("Heap pool usage",
                         "per pool: Eden / Old Gen / Survivor / Metaspace",
-                        "jvm.memory.used{area=heap} grouped by id (pool name). Converted to MB for readability.",
+                        "jvm.memory.used{jvm.memory.type=heap} grouped by jvm.memory.pool.name. Converted to MB for "
+                                + "readability.",
                         heapPoolBar),
                 DashboardLayout.chartCard("Heap retention after GC (%)",
-                        "from jvm.memory.usage.after.gc — leak signal",
-                        "Per-pool % of heap retained immediately after a GC cycle. Steady upward trend = potential leak.",
+                        "jvm.memory.used_after_last_gc / jvm.memory.limit - leak signal",
+                        "Per-pool % of the pool limit still used right after the last GC. Pools without a limit are "
+                                + "left out. Steady upward trend = potential leak.",
                         memAfterGcBar),
                 DashboardLayout.chartCard("GC concurrent phase time",
                         "G1 background phases — jvm.gc.concurrent.phase.time",
@@ -178,34 +186,34 @@ public class HostRuntimeTab extends BaseDashboardTab {
                         ? "of " + FormatUtils.formatBytes(s.jvmHeapMaxBytes) + " max heap"
                         : null);
         cpuCard.setValue(FormatUtils.formatPercent(s.processCpuUsage),
-                "process.cpu.usage — fraction of CPU used by this JVM process");
+                "jvm.cpu.recent_utilization: fraction of CPU used by this JVM process");
         sysCpuCard.setValue(FormatUtils.formatPercent(s.systemCpuUsage),
-                "system.cpu.usage — total CPU load on the host (all processes)");
+                "jvm.system.cpu.utilization: total CPU load on the host (all processes)");
         if (s.systemLoadAverage1m >= 0 && s.systemCpuCount > 0) {
             double normalized = s.systemLoadAverage1m / s.systemCpuCount * 100.0;
             loadAvgCard.setValue(String.format(Locale.ROOT, "%.2f", s.systemLoadAverage1m),
-                    String.format(Locale.ROOT, "%.0f%% of %d logical cores · system.load.average.1m",
+                    String.format(Locale.ROOT, "%.0f%% of %d logical cores · jvm.system.cpu.load_1m",
                             normalized, s.systemCpuCount));
         } else if (s.systemLoadAverage1m >= 0) {
             loadAvgCard.setValue(String.format(Locale.ROOT, "%.2f", s.systemLoadAverage1m),
-                    "system.load.average.1m");
+                    SemanticConventions.JVM_SYSTEM_CPU_LOAD_1M);
         } else {
             loadAvgCard.setValue("—");
         }
         threadsCard.setValue(String.valueOf(s.jvmThreadsLive),
-                "peak " + s.jvmThreadsPeak + " · " + s.jvmThreadsDaemon + " daemon · jvm.threads.live");
+                "peak " + s.jvmThreadsPeak + " · " + s.jvmThreadsDaemon + " daemon · jvm.thread.count");
         uptimeCard.setValue(FormatUtils.formatDuration(Duration.ofSeconds((long) s.processUptimeSeconds)),
-                "process.uptime");
+                SpringObservationNames.PROCESS_UPTIME);
         classesCard.setValue(FormatUtils.formatNumber(s.jvmClassesLoaded),
-                s.jvmClassesUnloaded + " unloaded · jvm.classes.loaded");
+                s.jvmClassesUnloaded + " unloaded · jvm.class.count");
         fdCard.setValue(String.valueOf(s.processFilesOpen),
                 s.processFilesMax > 0
                         ? "of " + FormatUtils.formatNumber(s.processFilesMax) + " allowed · process.files.open"
-                        : "process.files.open");
+                        : SpringObservationNames.PROCESS_FILES_OPEN);
         diskCard.setValue(FormatUtils.formatBytes(s.diskFreeBytes),
                 s.diskTotalBytes > 0
-                        ? "of " + FormatUtils.formatBytes(s.diskTotalBytes) + " total · disk.free"
-                        : "disk.free");
+                        ? "of " + FormatUtils.formatBytes(s.diskTotalBytes) + " total · system.filesystem.usage"
+                        : SemanticConventions.SYSTEM_FILESYSTEM_USAGE);
 
         gcOverheadCard.setValue(s.gcOverheadFraction <= 0 ? "—"
                 : String.format(Locale.ROOT, "%.2f%%", s.gcOverheadFraction * 100),
@@ -216,17 +224,17 @@ public class HostRuntimeTab extends BaseDashboardTab {
         for (Long v : s.gcPauseCount.values()) if (v != null) gcCountTotal += v;
         double uptimeHours = Math.max(0.01, s.processUptimeSeconds / 3600.0);
         gcPauseCard.setValue(FormatUtils.formatLatencyMs(gcPauseTotalMs),
-                "Σ jvm.gc.pause.totalTime across all GC actions (lifetime)");
+                "Σ jvm.gc.duration.totalTime across all GC actions (lifetime)");
         if (gcCountTotal > 0 && s.processUptimeSeconds > 60) {
             double gcPerHour = gcCountTotal / uptimeHours;
             gcCountCard.setValue(String.valueOf(gcCountTotal),
-                    String.format(Locale.ROOT, "%.1f / hour · Σ jvm.gc.pause.count", gcPerHour));
+                    String.format(Locale.ROOT, "%.1f / hour · Σ jvm.gc.duration.count", gcPerHour));
         } else {
             gcCountCard.setValue(String.valueOf(gcCountTotal),
-                    "Σ jvm.gc.pause.count (lifetime)");
+                    "Σ jvm.gc.duration.count (lifetime)");
         }
         processCpuTimeCard.setValue(formatNanosDuration(s.processCpuTimeNs),
-                "process.cpu.time — cumulative CPU time used by this JVM (ns → human)");
+                "jvm.cpu.time: cumulative CPU time used by this JVM");
 
         StringBuilder bufferTooltip = new StringBuilder();
         long totalBuffers = 0;
@@ -262,18 +270,18 @@ public class HostRuntimeTab extends BaseDashboardTab {
         stats.setValue(ROW_JIT, FormatUtils.formatLatencyMs(s.jvmCompilationTimeMs));
 
         threadsByStateDonut.donutChart(new LinkedHashMap<>(s.jvmThreadsByState),
-                ChartCanvas.DEFAULT_PALETTE);
+                DashboardPalette.SERIES);
 
         Map<String, Long> heapPoolMb = new LinkedHashMap<>();
-        s.jvmHeapPoolUsed.forEach((k, v) -> heapPoolMb.put(k, v / (1024L * 1024L)));
+        s.jvmHeapPoolUsed.forEach((pool, bytes) -> heapPoolMb.put(pool, bytes / (1024L * 1024L)));
         heapPoolBar.horizontalBarChart(heapPoolMb, DashboardPalette.PRIMARY, 6, " MB");
 
-        Map<String, Long> memAfterGcTenths = new LinkedHashMap<>();
-        s.jvmMemoryUsageAfterGc.forEach((k, v) -> memAfterGcTenths.put(k, Math.round(v * 1000)));
-        memAfterGcBar.horizontalBarChart(memAfterGcTenths, DashboardPalette.ERROR, 6);
+        Map<String, Long> memAfterGcPercent = new LinkedHashMap<>();
+        s.jvmMemoryUsageAfterGc.forEach((pool, ratio) -> memAfterGcPercent.put(pool, Math.round(ratio * 100)));
+        memAfterGcBar.horizontalBarChart(memAfterGcPercent, DashboardPalette.ERROR, 6, " %");
 
         Map<String, Long> concurrentMs = new LinkedHashMap<>();
-        s.gcConcurrentPhaseSecondsSum.forEach((k, v) -> concurrentMs.put(k, Math.round(v * 1000)));
+        s.gcConcurrentPhaseSecondsSum.forEach((phase, seconds) -> concurrentMs.put(phase, Math.round(seconds * 1000)));
         gcConcurrentBar.horizontalBarChart(concurrentMs, DashboardPalette.WARN, 6, " ms");
 
         Map<String, long[]> bufferStacked = new LinkedHashMap<>();
@@ -285,7 +293,7 @@ public class HostRuntimeTab extends BaseDashboardTab {
         }
         bufferUsedBar.horizontalStackedBar(bufferStacked,
                 List.of("Used", "Free capacity"),
-                List.of(DashboardPalette.INFO, "#cfd8dc"));
+                List.of(DashboardPalette.INFO, DashboardPalette.TRACK));
 
         SystemMetricsTimeSeries.Series series = timeSeries.compute(
                 window == null ? Window.LAST_30M : window);

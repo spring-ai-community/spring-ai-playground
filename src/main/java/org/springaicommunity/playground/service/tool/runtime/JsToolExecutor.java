@@ -31,9 +31,16 @@ import org.graalvm.polyglot.io.IOAccess;
 import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.graalvm.polyglot.proxy.ProxyObject;
+import org.jsoup.Connection;
 
+import java.io.File;
 import java.io.IOException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Array;
+import java.net.URL;
+import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -49,13 +56,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 public class JsToolExecutor {
 
@@ -63,9 +74,19 @@ public class JsToolExecutor {
 
     public record JsExecutionResult(boolean isOk, Object result, String error, @JsonIgnore String debugInfo) {}
 
-    public record JsExecutionParams(Map<String, Object> params, String code, Collection<String> declaredNames) {
+    public record JsExecutionParams(Map<String, Object> params, String code, Collection<String> declaredNames,
+                                    Set<String> staticVariableNames) {
+
+        public JsExecutionParams {
+            staticVariableNames = staticVariableNames == null ? Set.of() : Set.copyOf(staticVariableNames);
+        }
+
         public JsExecutionParams(Map<String, Object> params, String code) {
-            this(params, code, List.of());
+            this(params, code, List.of(), Set.of());
+        }
+
+        public JsExecutionParams(Map<String, Object> params, String code, Collection<String> declaredNames) {
+            this(params, code, declaredNames, Set.of());
         }
     }
 
@@ -78,12 +99,16 @@ public class JsToolExecutor {
             Map.entry("js.new-set-methods", "true"),
             Map.entry("js.regexp-unicode-sets", "true"));
 
-    private static final Engine ENGINE = Engine.newBuilder()
-            .allowExperimentalOptions(true)
-            .options(JS_OPTIONS)
-            .build();
+    private static final List<Class<?>> HOST_CLASSES_THAT_ESCAPE_THE_SANDBOX = List.of(
+            Class.class, ClassLoader.class, AccessibleObject.class, MethodHandle.class, MethodHandles.Lookup.class,
+            Runtime.class, ProcessBuilder.class, Process.class, Thread.class, ThreadGroup.class, ServiceLoader.class,
+            Executor.class, File.class, Path.class, URL.class, URLConnection.class, Connection.class,
+            Throwable.class);
+    private static final char NESTED_CLASS_SEPARATOR = '$';
+    private static final double MAX_SAFE_INTEGER = 9_007_199_254_740_991d;
+    private static final Map<Set<Class<?>>, HostBoundary> HOST_BOUNDARY_BY_DENIED_CLASSES = new ConcurrentHashMap<>();
 
-    private static final HostAccess HOST_ACCESS = HostAccess.newBuilder().allowPublicAccess(true).build();
+    private record HostBoundary(Engine engine, HostAccess hostAccess) {}
 
     private static final Set<String> HOST_INJECTED_GLOBALS = JsRuntimeGlobals.INJECTED_NAMES;
 
@@ -91,8 +116,15 @@ public class JsToolExecutor {
     private final EffectivePolicy defaultPolicy;
     private final SafeFs.FsScope defaultScope;
     private final ExecutorService executor;
+    private final ToolHttpTransport httpTransport;
 
     public JsToolExecutor(Long timeoutSeconds, JsSandbox jsSandbox, Path workspaceBase) {
+        this(timeoutSeconds, jsSandbox, workspaceBase, ToolHttpTransport.LIVE);
+    }
+
+    public JsToolExecutor(Long timeoutSeconds, JsSandbox jsSandbox, Path workspaceBase,
+                          ToolHttpTransport httpTransport) {
+        this.httpTransport = httpTransport;
         this.timeoutSeconds = Optional.ofNullable(timeoutSeconds).orElse(30L);
         this.defaultPolicy = jsSandbox == null ? null : toDefaultPolicy(jsSandbox, this.timeoutSeconds);
         this.defaultScope = buildDefaultScope(workspaceBase);
@@ -126,17 +158,27 @@ public class JsToolExecutor {
     }
 
     static boolean isClassAllowed(String className, JsSandbox jsSandbox) {
-        if (matchesAnyPattern(className, jsSandbox.denyClasses())) {
-            return false;
-        }
-        return matchesAnyPattern(className, jsSandbox.allowClasses());
+        return isClassAllowed(className, jsSandbox.allowClasses(), jsSandbox.denyClasses());
     }
 
     static boolean isClassAllowed(String className, EffectivePolicy policy) {
-        if (matchesAnyPattern(className, policy.denyClasses())) {
+        return isClassAllowed(className, policy.allowClasses(), policy.denyClasses());
+    }
+
+    private static boolean isClassAllowed(String className, Set<String> allowPatterns, Set<String> denyPatterns) {
+        if (isDeniedOrNestedInADeniedClass(className, denyPatterns)) {
             return false;
         }
-        return matchesAnyPattern(className, policy.allowClasses());
+        return matchesAnyPattern(className, allowPatterns);
+    }
+
+    private static boolean isDeniedOrNestedInADeniedClass(String className, Set<String> denyPatterns) {
+        if (matchesAnyPattern(className, denyPatterns)) return true;
+        for (int nestedAt = className.indexOf(NESTED_CLASS_SEPARATOR); nestedAt > 0;
+             nestedAt = className.indexOf(NESTED_CLASS_SEPARATOR, nestedAt + 1)) {
+            if (matchesAnyPattern(className.substring(0, nestedAt), denyPatterns)) return true;
+        }
+        return false;
     }
 
     private static boolean matchesAnyPattern(String className, Set<String> patterns) {
@@ -222,15 +264,18 @@ public class JsToolExecutor {
 
                 Map<String, String> envBackedVariables = new HashMap<>();
                 Set<String> envSecretValues = new HashSet<>();
+                Set<String> staticVariableNames = jsExecutionParams.staticVariableNames();
                 filteredParams.forEach((name, rawValue) -> bindings.putMember(name,
-                        resolveParamValue(rawValue, name, envBackedVariables, envSecretValues)));
+                        staticVariableNames.contains(name)
+                                ? resolveStaticVariable(rawValue, name, envBackedVariables, envSecretValues)
+                                : materialiseForJs(rawValue)));
 
                 Map<String, String> initialState = snapshotVariables(bindings);
 
                 logList.add("=== Execution Log ===");
                 installConsoleLog(bindings, logList, envSecretValues);
                 SafeFs.FsScope scope = resolveScope(overrideFsBase, conversationId);
-                JsRuntimeGlobals.installAll(bindings, policy, scope);
+                JsRuntimeGlobals.installAll(bindings, policy, scope, this.httpTransport);
 
                 Value jsResultValue = awaitPromise(context.eval("js", jsCode));
                 Object jsResult = jsResultValue.isNull() ? "undefined" :
@@ -265,13 +310,19 @@ public class JsToolExecutor {
         }
     }
 
-    static String userFacingErrorMessage(Throwable e) {
-        if (e == null) return "unknown";
-        JsHelperException helper = unwrapHelper(e);
+    static String userFacingErrorMessage(Throwable error) {
+        String message = rawErrorMessage(error);
+        return JsDocumentHelpers.fileAccessHint(message).map(JsDocumentHelpers.FileAccessHint::message)
+                .orElse(message);
+    }
+
+    private static String rawErrorMessage(Throwable error) {
+        if (error == null) return "unknown";
+        JsHelperException helper = unwrapHelper(error);
         if (helper != null) {
             return helper.getMessage();
         }
-        Throwable cur = e;
+        Throwable cur = error;
         int hops = 0;
         while (cur != null && hops++ < 16) {
             if (cur instanceof org.graalvm.polyglot.PolyglotException pe) {
@@ -286,14 +337,15 @@ public class JsToolExecutor {
             }
             cur = cause;
         }
-        String msg = e.getMessage();
-        return msg != null ? msg : e.getClass().getSimpleName();
+        String msg = error.getMessage();
+        return msg != null ? msg : error.getClass().getSimpleName();
     }
 
     private Context.Builder buildContext(EffectivePolicy policy) {
+        HostBoundary hostBoundary = hostBoundaryFor(policy);
         Context.Builder builder = Context.newBuilder("js")
-                .engine(ENGINE)
-                .allowHostAccess(HOST_ACCESS)
+                .engine(hostBoundary.engine())
+                .allowHostAccess(hostBoundary.hostAccess())
                 .allowAllAccess(false);
         if (policy == null) {
             return builder.allowHostClassLookup(className -> false);
@@ -314,7 +366,26 @@ public class JsToolExecutor {
                 .resourceLimits(ResourceLimits.newBuilder().statementLimit(policy.maxStatements(), null).build());
     }
 
-    private Object resolveParamValue(Object rawValue, String paramName,
+    private static HostBoundary hostBoundaryFor(EffectivePolicy policy) {
+        return HOST_BOUNDARY_BY_DENIED_CLASSES.computeIfAbsent(hostClassesWithoutMemberAccess(policy),
+                JsToolExecutor::newHostBoundary);
+    }
+
+    static Set<Class<?>> hostClassesWithoutMemberAccess(EffectivePolicy policy) {
+        return HOST_CLASSES_THAT_ESCAPE_THE_SANDBOX.stream()
+                .filter(hostClass -> policy == null || !policy.javaInterop()
+                        || !isClassAllowed(hostClass.getName(), policy))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static HostBoundary newHostBoundary(Set<Class<?>> deniedClasses) {
+        HostAccess.Builder hostAccess = HostAccess.newBuilder().allowPublicAccess(true);
+        deniedClasses.forEach(hostAccess::denyAccess);
+        Engine engine = Engine.newBuilder().allowExperimentalOptions(true).options(JS_OPTIONS).build();
+        return new HostBoundary(engine, hostAccess.build());
+    }
+
+    private Object resolveStaticVariable(Object rawValue, String paramName,
             Map<String, String> envBackedVariables, Set<String> envSecretValues) {
         if (!(rawValue instanceof String str)) return materialiseForJs(rawValue);
         Optional<String> envName = EnvVarResolver.anchoredEnvName(str);
@@ -377,6 +448,11 @@ public class JsToolExecutor {
                 }
                 return copy;
             }
+            case Double number when Math.rint(number) == number && Math.abs(number) <= MAX_SAFE_INTEGER -> {
+                long whole = number.longValue();
+                if (whole == (int) whole) return (int) whole;
+                return whole;
+            }
             default -> {
             }
         }
@@ -395,8 +471,8 @@ public class JsToolExecutor {
         return String.join("\n", logList);
     }
 
-    private static JsHelperException unwrapHelper(Throwable e) {
-        Throwable cur = e;
+    private static JsHelperException unwrapHelper(Throwable error) {
+        Throwable cur = error;
         int hops = 0;
         while (cur != null && hops++ < 16) {
             if (cur instanceof JsHelperException he) return he;
@@ -415,12 +491,17 @@ public class JsToolExecutor {
             "Error", "TypeError", "ReferenceError", "SyntaxError",
             "RangeError", "URIError", "EvalError");
 
-    private static String classifyError(Throwable e) {
-        JsHelperException he = unwrapHelper(e);
+    private static String classifyError(Throwable error) {
+        Optional<JsDocumentHelpers.FileAccessHint> fileAccess =
+                JsDocumentHelpers.fileAccessHint(rawErrorMessage(error));
+        if (fileAccess.isPresent()) {
+            return "[SECURITY] sandbox: " + fileAccess.get().reason();
+        }
+        JsHelperException he = unwrapHelper(error);
         if (he != null) {
             return "[" + he.kind().name() + "] " + he.helper() + ": " + he.reason();
         }
-        Throwable cur = e;
+        Throwable cur = error;
         int hops = 0;
         while (cur != null && hops++ < 16) {
             if (cur instanceof org.graalvm.polyglot.PolyglotException pe) {
@@ -438,7 +519,7 @@ public class JsToolExecutor {
             }
             cur = cur.getCause();
         }
-        return "[RUNTIME_ERROR] execution: " + (e == null ? "null" : e.getClass().getSimpleName());
+        return "[RUNTIME_ERROR] execution: " + (error == null ? "null" : error.getClass().getSimpleName());
     }
 
     private static String matchJsErrorPrefix(String msg) {

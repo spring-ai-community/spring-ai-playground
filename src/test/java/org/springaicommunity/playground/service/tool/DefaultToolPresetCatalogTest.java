@@ -17,9 +17,13 @@ package org.springaicommunity.playground.service.tool;
 
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.playground.service.tool.DefaultToolPresetCatalog.Preset;
+import org.springaicommunity.playground.service.tool.runtime.DefaultToolSpecFixtures;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,11 +31,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DefaultToolPresetCatalogTest {
 
     @Test
-    void loadsFiveShippedPresets() throws IOException {
+    void loadsSevenShippedPresets() throws IOException {
         DefaultToolPresetCatalog catalog = new DefaultToolPresetCatalog();
-        assertThat(catalog.presets()).hasSize(5);
+        assertThat(catalog.presets()).hasSize(7);
         assertThat(catalog.presets()).extracting(Preset::id)
-                .containsExactly("starter-5", "dev-essentials", "korea-toolkit", "file-toolkit", "everything");
+                .containsExactly("starter-5", "coding-agent", "research", "dev-essentials", "korea-toolkit",
+                        "file-toolkit", "everything");
+    }
+
+    @Test
+    void everyPresetToolIsAShippedDefaultTool() throws IOException {
+        Set<String> shipped = DefaultToolSpecFixtures.allSpecs().stream()
+                .map(spec -> (String) spec.get("name"))
+                .collect(Collectors.toSet());
+        Map<String, List<String>> unknownByPreset = new DefaultToolPresetCatalog().presets().stream()
+                .collect(Collectors.toMap(Preset::id, preset -> preset.tools().stream()
+                        .filter(tool -> !shipped.contains(tool))
+                        .toList()));
+        assertThat(unknownByPreset).allSatisfy((presetId, unknown) ->
+                assertThat(unknown).as(presetId + " names tools that are not shipped").isEmpty());
+    }
+
+    @Test
+    void codingAgentCarriesTheEditAndPatchTools() throws IOException {
+        DefaultToolPresetCatalog catalog = new DefaultToolPresetCatalog();
+        Preset codingAgent = catalog.findById("coding-agent").orElseThrow();
+        assertThat(codingAgent.tools()).contains("readTextFile", "writeTextFile", "editTextFile",
+                "multiEditTextFile", "applyPatch", "findFiles", "searchInFiles", "askUserChoice");
     }
 
     @Test
